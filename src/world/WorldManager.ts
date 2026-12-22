@@ -1101,11 +1101,80 @@ export class WorldManager {
     );
     g.add(terrain);
 
-    // 3. Coastal Airport Island & High-Detail Textured Runway (shown ONLY when Launch Scenario requires Runway 36!)
+    // 3. Standalone Airport Runway 36 lives directly on this.group via ensureRunway36()
+    // so it works solidly in BOTH Google 3D Maps AND Procedural Coastal Bay!
+    const dummy = new THREE.Object3D();
+
+    // 4. Iconic Red Suspension Bridge across the Bay
+    const bridgeGroup = new THREE.Group();
+    bridgeGroup.position.set(-1450, 0, -2400);
+    bridgeGroup.rotation.y = 0.25;
+    const redMat = new THREE.MeshStandardMaterial({ color: 0xc23b22, roughness: 0.55 });
+    const deck = new THREE.Mesh(
+      new THREE.BoxGeometry(28, 8, 2200),
+      new THREE.MeshStandardMaterial({ color: 0x334155 })
+    );
+    deck.position.y = 68;
+    bridgeGroup.add(deck);
+    for (const tz of [-520, 520]) {
+      for (const tx of [-16, 16]) {
+        const leg = new THREE.Mesh(new THREE.BoxGeometry(9, 225, 11), redMat);
+        leg.position.set(tx, 112, tz);
+        bridgeGroup.add(leg);
+      }
+      for (const ty of [115, 165, 215]) {
+        const cross = new THREE.Mesh(new THREE.BoxGeometry(38, 8, 9), redMat);
+        cross.position.set(0, ty, tz);
+        bridgeGroup.add(cross);
+      }
+    }
+    g.add(bridgeGroup);
+
+    // 5. Instanced Downtown Skyline (2 draw calls instead of 42!)
+    const unitBox = new THREE.BoxGeometry(1, 1, 1);
+    const bldgMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.42, metalness: 0.35 });
+    const bldgGlassMat = new THREE.MeshStandardMaterial({ color: 0x38bdf8, roughness: 0.22, metalness: 0.58 });
+    const concreteInst = new THREE.InstancedMesh(unitBox, bldgMat, 32);
+    const glassInst = new THREE.InstancedMesh(unitBox, bldgGlassMat, 12);
+
+    let s = 42;
+    const rnd = () => {
+      s = (s * 16807) % 2147483647;
+      return (s - 1) / 2147483646;
+    };
+    let ci = 0;
+    let gi = 0;
+    for (let i = 0; i < 44; i++) {
+      const bx = 1350 + (rnd() - 0.5) * 1400;
+      const bz = -1800 + (rnd() - 0.5) * 1800;
+      const bw = 28 + rnd() * 55;
+      const bd = 28 + rnd() * 55;
+      const bh = 45 + rnd() * 235;
+      const groundY = Math.max(2, this.proceduralTerrainHeight(bx, bz));
+      // Extend building foundations cleanly down into the hillside / shoreline so ZERO buildings ever float!
+      const totalH = groundY + bh + 12;
+      dummy.position.set(bx, totalH / 2 - 12, bz);
+      dummy.rotation.set(0, 0, 0);
+      dummy.scale.set(bw, totalH, bd);
+      dummy.updateMatrix();
+      if (i % 4 === 0 && gi < 12) {
+        glassInst.setMatrixAt(gi++, dummy.matrix);
+      } else if (ci < 32) {
+        concreteInst.setMatrixAt(ci++, dummy.matrix);
+      }
+    }
+    concreteInst.instanceMatrix.needsUpdate = true;
+    glassInst.instanceMatrix.needsUpdate = true;
+    g.add(concreteInst, glassInst);
+
+    return g;
+  }
+
+  private ensureRunway36(): THREE.Group {
+    if (this.proceduralRunwayGroup) return this.proceduralRunwayGroup;
+
     const rwyGroup = new THREE.Group();
-    rwyGroup.name = 'procedural_runway_36';
-    rwyGroup.visible = this.showProceduralRunway;
-    this.proceduralRunwayGroup = rwyGroup;
+    rwyGroup.name = 'airport_runway_36';
 
     const rwyLen = 1800;
     const rwyW = 54;
@@ -1205,77 +1274,24 @@ export class WorldManager {
     }
     hangarInst.instanceMatrix.needsUpdate = true;
     rwyGroup.add(hangarInst);
-    g.add(rwyGroup);
 
-    // 4. Iconic Red Suspension Bridge across the Bay
-    const bridgeGroup = new THREE.Group();
-    bridgeGroup.position.set(-1450, 0, -2400);
-    bridgeGroup.rotation.y = 0.25;
-    const redMat = new THREE.MeshStandardMaterial({ color: 0xc23b22, roughness: 0.55 });
-    const deck = new THREE.Mesh(
-      new THREE.BoxGeometry(28, 8, 2200),
-      new THREE.MeshStandardMaterial({ color: 0x334155 })
-    );
-    deck.position.y = 68;
-    bridgeGroup.add(deck);
-    for (const tz of [-520, 520]) {
-      for (const tx of [-16, 16]) {
-        const leg = new THREE.Mesh(new THREE.BoxGeometry(9, 225, 11), redMat);
-        leg.position.set(tx, 112, tz);
-        bridgeGroup.add(leg);
-      }
-      for (const ty of [115, 165, 215]) {
-        const cross = new THREE.Mesh(new THREE.BoxGeometry(38, 8, 9), redMat);
-        cross.position.set(0, ty, tz);
-        bridgeGroup.add(cross);
-      }
-    }
-    g.add(bridgeGroup);
+    this.proceduralRunwayGroup = rwyGroup;
+    this.group.add(rwyGroup);
+    return rwyGroup;
+  }
 
-    // 5. Instanced Downtown Skyline (2 draw calls instead of 42!)
-    const unitBox = new THREE.BoxGeometry(1, 1, 1);
-    const bldgMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.42, metalness: 0.35 });
-    const bldgGlassMat = new THREE.MeshStandardMaterial({ color: 0x38bdf8, roughness: 0.22, metalness: 0.58 });
-    const concreteInst = new THREE.InstancedMesh(unitBox, bldgMat, 32);
-    const glassInst = new THREE.InstancedMesh(unitBox, bldgGlassMat, 12);
-
-    let s = 42;
-    const rnd = () => {
-      s = (s * 16807) % 2147483647;
-      return (s - 1) / 2147483646;
-    };
-    let ci = 0;
-    let gi = 0;
-    for (let i = 0; i < 44; i++) {
-      const bx = 1350 + (rnd() - 0.5) * 1400;
-      const bz = -1800 + (rnd() - 0.5) * 1800;
-      const bw = 28 + rnd() * 55;
-      const bd = 28 + rnd() * 55;
-      const bh = 45 + rnd() * 235;
-      const groundY = Math.max(2, this.proceduralTerrainHeight(bx, bz));
-      // Extend building foundations cleanly down into the hillside / shoreline so ZERO buildings ever float!
-      const totalH = groundY + bh + 12;
-      dummy.position.set(bx, totalH / 2 - 12, bz);
-      dummy.rotation.set(0, 0, 0);
-      dummy.scale.set(bw, totalH, bd);
-      dummy.updateMatrix();
-      if (i % 4 === 0 && gi < 12) {
-        glassInst.setMatrixAt(gi++, dummy.matrix);
-      } else if (ci < 32) {
-        concreteInst.setMatrixAt(ci++, dummy.matrix);
-      }
-    }
-    concreteInst.instanceMatrix.needsUpdate = true;
-    glassInst.instanceMatrix.needsUpdate = true;
-    g.add(concreteInst, glassInst);
-
-    return g;
+  public getRunwaySurfaceY(): number {
+    return (this.isUsingGoogleTiles ? 36 : 0) + 4.2;
   }
 
   public setProceduralRunwayVisible(visible: boolean): void {
     this.showProceduralRunway = visible;
-    if (this.proceduralRunwayGroup) {
-      this.proceduralRunwayGroup.visible = visible;
+    if (visible) {
+      const rwy = this.ensureRunway36();
+      rwy.position.y = this.isUsingGoogleTiles ? 36 : 0;
+      rwy.visible = true;
+    } else if (this.proceduralRunwayGroup) {
+      this.proceduralRunwayGroup.visible = false;
     }
   }
 
@@ -1308,6 +1324,12 @@ export class WorldManager {
   ): number {
     if (surfaceOverrideY !== undefined && surfaceOverrideY !== null) {
       return surfaceOverrideY;
+    }
+    if (this.showProceduralRunway) {
+      const rwyY = this.getRunwaySurfaceY();
+      if (Math.abs(x) < 135 && z > -1660 && z < 440 && currentAltM >= rwyY - 6) {
+        return rwyY;
+      }
     }
     if (!this.isUsingGoogleTiles || !this.tilesRenderer) {
       return Math.max(0, this.proceduralTerrainHeight(x, z));
@@ -1435,9 +1457,10 @@ export class WorldManager {
     }
 
     // Live PAPI glide-slope lights when approaching Runway 36 (touchdown zone z = 70, 3° nominal glidepath)
-    if (this.papiLights.length === 4 && this.proceduralGroup?.visible && this.showProceduralRunway) {
+    if (this.papiLights.length === 4 && this.showProceduralRunway) {
+      const rwyY = this.getRunwaySurfaceY();
       const dist = Math.max(30, aircraftPos.z - 70);
-      const glideAngleDeg = THREE.MathUtils.radToDeg(Math.atan2(Math.max(0, aircraftPos.y - 4.2), dist));
+      const glideAngleDeg = THREE.MathUtils.radToDeg(Math.atan2(Math.max(0, aircraftPos.y - rwyY), dist));
       this.papiLights[0].color.setHex(glideAngleDeg > 2.5 ? 0xffffff : 0xef4444);
       this.papiLights[1].color.setHex(glideAngleDeg > 2.83 ? 0xffffff : 0xef4444);
       this.papiLights[2].color.setHex(glideAngleDeg > 3.17 ? 0xffffff : 0xef4444);

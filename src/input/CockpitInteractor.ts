@@ -324,6 +324,23 @@ export class CockpitInteractor {
 
   private setupDesktopListeners(): void {
     window.addEventListener('keydown', (e) => {
+      if (e.metaKey || e.altKey) {
+        // Ignore OS screenshot / system hotkeys (e.g. Win+Shift+S, Cmd+Shift+4) so they never nudge throttle or pitch!
+        for (const code of [
+          'ShiftLeft',
+          'ShiftRight',
+          'ControlLeft',
+          'KeyW',
+          'KeyA',
+          'KeyS',
+          'KeyD',
+          'KeyR',
+          'KeyF'
+        ]) {
+          this.keysPressed.delete(code);
+        }
+        return;
+      }
       const target = e.target as HTMLElement | null;
       const tag = target?.tagName;
       if (tag === 'SELECT' || tag === 'TEXTAREA') return;

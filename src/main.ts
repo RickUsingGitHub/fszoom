@@ -952,13 +952,13 @@ class SkyQuestApp {
         } else if (this.simRunning) {
           this.closeMenu();
         }
-      } else if (e.code === 'KeyH' && !e.repeat) {
+      } else if (e.code === 'KeyH' && !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey) {
         if (this.helpModal.classList.contains('hidden')) {
           this.openHelp();
         } else {
           this.closeHelp();
         }
-      } else if (e.code === 'KeyO' && !e.repeat) {
+      } else if (e.code === 'KeyO' && !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey) {
         if (
           this.simRunning &&
           this.menuModal.classList.contains('hidden') &&
@@ -966,7 +966,7 @@ class SkyQuestApp {
         ) {
           this.setHide2dHud(!this.settings.hide2dHud);
         }
-      } else if (e.code === 'KeyX' && !e.repeat) {
+      } else if (e.code === 'KeyX' && !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey) {
         if (
           this.simRunning &&
           this.menuModal.classList.contains('hidden') &&
@@ -1747,14 +1747,20 @@ class SkyQuestApp {
         startCold = isColdStrict;
       }
     } else if (scenario === 'runway' || (scenario !== 'free_flight' && isColdStrict)) {
-      startOnGround = true;
-      startCold = isColdStrict;
-      if (!this.world.isUsingGoogleTiles) {
-        // Spawn cleanly lined up on our coastal airport Runway 36!
-        startPos = new THREE.Vector3(0, 4.2 + cfg.gearHeightM, 190);
-        headingDeg = 0;
+      if (this.settings.flightMode === 'arms_out') {
+        startPos = new THREE.Vector3(
+          0,
+          this.world.isUsingGoogleTiles ? coords.startAltM : 360,
+          this.world.isUsingGoogleTiles ? 0 : 450
+        );
+        headingDeg = this.world.isUsingGoogleTiles ? coords.headingDeg : 345;
       } else {
-        startPos = new THREE.Vector3(0, cfg.gearHeightM + 20, 0);
+        startOnGround = true;
+        startCold = isColdStrict;
+        this.world.setProceduralRunwayVisible(true);
+        // Spawn solidly lined up on Runway 36 tarmac in BOTH Google 3D Maps & Procedural Bay!
+        startPos = new THREE.Vector3(0, this.world.getRunwaySurfaceY() + cfg.gearHeightM, 190);
+        headingDeg = 0;
       }
     } else {
       // Airborne scenic launch facing the bay/city/bridge & first Sky-Ring!
