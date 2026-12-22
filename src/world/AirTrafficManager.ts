@@ -117,6 +117,7 @@ export class AirTrafficManager {
 
   public configureForLocation(opts: {
     locationId: string;
+    isAustralia?: boolean;
     isGoogleTiles: boolean;
     originLat: number;
     originLon: number;
@@ -130,7 +131,7 @@ export class AirTrafficManager {
 
     // Seed scenic local airliners immediately so the sky feels alive on frame 1,
     // then upgrade to live OpenSky Network ADS-B aircraft if available!
-    this.spawnRegionalAiTraffic(opts.locationId);
+    this.spawnRegionalAiTraffic(opts.isAustralia ? 'sydney' : opts.locationId);
     if (this.enabled && opts.isGoogleTiles) {
       this.fetchLiveOpenSky();
     }

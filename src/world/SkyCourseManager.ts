@@ -157,13 +157,15 @@ export class SkyCourseManager {
 
   public buildForLocation(opts: {
     locationId: string;
+    locationName?: string;
+    startAltM?: number;
     isGoogleTiles: boolean;
     originLat: number;
     originLon: number;
     baseElevationM: number;
   }): void {
     this.clearMeshes();
-    const { locationId, isGoogleTiles, originLat, originLon, baseElevationM } = opts;
+    const { locationId, locationName, startAltM, isGoogleTiles, originLat, originLon, baseElevationM } = opts;
 
     this.courseKey = isGoogleTiles ? locationId : 'procedural';
     this.bestSec = this.loadBestTime(this.courseKey);
@@ -261,14 +263,16 @@ export class SkyCourseManager {
         { pos: ll(35.6586, 139.7454, 390), title: 'TOKYO TOWER', subtitle: '333M SPIRE' }
       );
     } else {
-      // Grand Canyon / Swiss Alps / Custom coordinates: scenic slalom directly ahead of origin!
+      // Australian regional landmarks, Grand Canyon, Swiss Alps & custom coords: scenic circuit!
       this.courseName =
         locationId === 'grandcanyon'
           ? 'Grand Canyon Gorge Slalom'
           : locationId === 'alps'
           ? 'Matterhorn Alpine Ridge Run'
+          : locationName
+          ? `${locationName} Sky-Ring Tour`
           : 'Local Sky-Ring Circuit';
-      const altBase = locationId === 'grandcanyon' ? 280 : locationId === 'alps' ? 420 : 240;
+      const altBase = startAltM ? Math.max(190, startAltM - 20) : 260;
       const pts: Array<[number, number, number, string]> = [
         [0, altBase, -620, 'GATE 1 · ENTRY'],
         [340, altBase + 45, -1250, 'GATE 2 · RIDGE TURN'],

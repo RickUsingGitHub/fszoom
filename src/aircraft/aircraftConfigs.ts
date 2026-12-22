@@ -1,4 +1,17 @@
-import { AircraftConfig, AircraftId, LocationPreset } from '../types';
+import { AircraftConfig, AircraftId, LocationPreset, LocationRegionId } from '../types';
+
+export const LOCATION_REGIONS: Array<{ id: LocationRegionId; label: string }> = [
+  { id: 'nsw', label: 'New South Wales (NSW)' },
+  { id: 'vic', label: 'Victoria (VIC)' },
+  { id: 'qld', label: 'Queensland (QLD)' },
+  { id: 'wa', label: 'Western Australia (WA)' },
+  { id: 'sa', label: 'South Australia (SA)' },
+  { id: 'tas', label: 'Tasmania (TAS)' },
+  { id: 'nt', label: 'Northern Territory (NT)' },
+  { id: 'act', label: 'Australian Capital Territory (ACT)' },
+  { id: 'intl', label: 'International Icons' },
+  { id: 'custom', label: 'Custom Coordinates (Lat / Lng)' }
+];
 
 export const AIRCRAFT_CONFIGS: Record<AircraftId, AircraftConfig> = {
   cessna172: {
@@ -139,27 +152,496 @@ export const AIRCRAFT_CONFIGS: Record<AircraftId, AircraftConfig> = {
 };
 
 export const LOCATION_PRESETS: Record<string, LocationPreset> = {
-  sfo: {
-    id: 'sfo',
-    name: 'San Francisco Bay',
-    lat: 37.8295,
-    lon: -122.4950,
-    baseElevationM: -32,
-    startAltM: 280,
-    headingDeg: 118
-  },
+  // ==================== NEW SOUTH WALES (NSW) — DEFAULT ====================
   sydney: {
     id: 'sydney',
+    region: 'nsw',
     name: 'Sydney Harbour',
+    subtitle: 'Opera House & Harbour Bridge',
+    atcName: 'Sydney',
+    isAustralia: true,
     lat: -33.8445,
     lon: 151.2215,
     baseElevationM: 22,
     startAltM: 250,
     headingDeg: 202
   },
+  katoomba: {
+    id: 'katoomba',
+    region: 'nsw',
+    name: 'Katoomba',
+    subtitle: 'Three Sisters & Blue Mountains',
+    atcName: 'Katoomba',
+    isAustralia: true,
+    lat: -33.7320,
+    lon: 150.3120,
+    baseElevationM: 940,
+    startAltM: 360,
+    headingDeg: 210
+  },
+  hunter_valley: {
+    id: 'hunter_valley',
+    region: 'nsw',
+    name: 'Hunter Valley',
+    subtitle: 'Pokolbin Vineyards & Brokenback Range',
+    atcName: 'Hunter Valley',
+    isAustralia: true,
+    lat: -32.7850,
+    lon: 151.3180,
+    baseElevationM: 140,
+    startAltM: 290,
+    headingDeg: 300
+  },
+  newcastle: {
+    id: 'newcastle',
+    region: 'nsw',
+    name: 'Newcastle',
+    subtitle: 'Nobbys Head, Beaches & Harbour',
+    atcName: 'Newcastle',
+    isAustralia: true,
+    lat: -32.9225,
+    lon: 151.7920,
+    baseElevationM: 26,
+    startAltM: 250,
+    headingDeg: 250
+  },
+  byron_bay: {
+    id: 'byron_bay',
+    region: 'nsw',
+    name: 'Byron Bay',
+    subtitle: 'Cape Byron Lighthouse & Main Beach',
+    atcName: 'Byron Bay',
+    isAustralia: true,
+    lat: -28.6396,
+    lon: 153.6366,
+    baseElevationM: 36,
+    startAltM: 250,
+    headingDeg: 315
+  },
+  wollongong: {
+    id: 'wollongong',
+    region: 'nsw',
+    name: 'Wollongong & Sea Cliff Bridge',
+    subtitle: 'Illawarra Escarpment & Coast',
+    atcName: 'Wollongong',
+    isAustralia: true,
+    lat: -34.2547,
+    lon: 150.9735,
+    baseElevationM: 24,
+    startAltM: 280,
+    headingDeg: 205
+  },
+  kosciuszko: {
+    id: 'kosciuszko',
+    region: 'nsw',
+    name: 'Mount Kosciuszko',
+    subtitle: 'Snowy Mountains Alpine Crest',
+    atcName: 'Snowy Mountains',
+    isAustralia: true,
+    lat: -36.4559,
+    lon: 148.2636,
+    baseElevationM: 1980,
+    startAltM: 450,
+    headingDeg: 350
+  },
+
+  // ==================== VICTORIA (VIC) ====================
+  melbourne: {
+    id: 'melbourne',
+    region: 'vic',
+    name: 'Melbourne',
+    subtitle: 'CBD Skyline, Yarra River & MCG',
+    atcName: 'Melbourne',
+    isAustralia: true,
+    lat: -37.8199,
+    lon: 144.9834,
+    baseElevationM: 22,
+    startAltM: 270,
+    headingDeg: 285
+  },
+  twelve_apostles: {
+    id: 'twelve_apostles',
+    region: 'vic',
+    name: 'Twelve Apostles',
+    subtitle: 'Great Ocean Road Sea Stacks',
+    atcName: 'Port Campbell',
+    isAustralia: true,
+    lat: -38.6659,
+    lon: 143.1049,
+    baseElevationM: 8,
+    startAltM: 240,
+    headingDeg: 295
+  },
+  yarra_valley: {
+    id: 'yarra_valley',
+    region: 'vic',
+    name: 'Yarra Valley',
+    subtitle: 'Wineries & Dandenong Ranges',
+    atcName: 'Yarra Valley',
+    isAustralia: true,
+    lat: -37.6565,
+    lon: 145.5160,
+    baseElevationM: 110,
+    startAltM: 300,
+    headingDeg: 65
+  },
+  phillip_island: {
+    id: 'phillip_island',
+    region: 'vic',
+    name: 'Phillip Island',
+    subtitle: 'Grand Prix Circuit & Cape Woolamai',
+    atcName: 'Phillip Island',
+    isAustralia: true,
+    lat: -38.5085,
+    lon: 145.2355,
+    baseElevationM: 10,
+    startAltM: 240,
+    headingDeg: 260
+  },
+  wilsons_prom: {
+    id: 'wilsons_prom',
+    region: 'vic',
+    name: 'Wilsons Promontory',
+    subtitle: 'Squeaky Beach & Granite Headlands',
+    atcName: 'Promontory',
+    isAustralia: true,
+    lat: -39.0265,
+    lon: 146.3110,
+    baseElevationM: 12,
+    startAltM: 310,
+    headingDeg: 165
+  },
+
+  // ==================== QUEENSLAND (QLD) ====================
+  gold_coast: {
+    id: 'gold_coast',
+    region: 'qld',
+    name: 'Gold Coast',
+    subtitle: 'Surfers Paradise High-Rise Coast',
+    atcName: 'Gold Coast',
+    isAustralia: true,
+    lat: -28.0027,
+    lon: 153.4300,
+    baseElevationM: 38,
+    startAltM: 280,
+    headingDeg: 350
+  },
+  brisbane: {
+    id: 'brisbane',
+    region: 'qld',
+    name: 'Brisbane',
+    subtitle: 'Story Bridge & Brisbane River Loop',
+    atcName: 'Brisbane',
+    isAustralia: true,
+    lat: -27.4636,
+    lon: 153.0357,
+    baseElevationM: 42,
+    startAltM: 260,
+    headingDeg: 215
+  },
+  whitsundays: {
+    id: 'whitsundays',
+    region: 'qld',
+    name: 'Whitsundays',
+    subtitle: 'Whitehaven Beach & Hill Inlet',
+    atcName: 'Hamilton Island',
+    isAustralia: true,
+    lat: -20.2825,
+    lon: 149.0385,
+    baseElevationM: 52,
+    startAltM: 260,
+    headingDeg: 325
+  },
+  cairns: {
+    id: 'cairns',
+    region: 'qld',
+    name: 'Cairns',
+    subtitle: 'Trinity Inlet, Rainforest & Reef Coast',
+    atcName: 'Cairns',
+    isAustralia: true,
+    lat: -16.9186,
+    lon: 145.7781,
+    baseElevationM: 60,
+    startAltM: 280,
+    headingDeg: 20
+  },
+  noosa: {
+    id: 'noosa',
+    region: 'qld',
+    name: 'Noosa Heads',
+    subtitle: 'National Park Headland & Laguna Bay',
+    atcName: 'Sunshine Coast',
+    isAustralia: true,
+    lat: -26.3820,
+    lon: 153.1125,
+    baseElevationM: 40,
+    startAltM: 240,
+    headingDeg: 250
+  },
+
+  // ==================== WESTERN AUSTRALIA (WA) ====================
+  perth: {
+    id: 'perth',
+    region: 'wa',
+    name: 'Perth',
+    subtitle: 'Kings Park, Swan River & CBD',
+    atcName: 'Perth',
+    isAustralia: true,
+    lat: -31.9614,
+    lon: 115.8416,
+    baseElevationM: -22,
+    startAltM: 260,
+    headingDeg: 55
+  },
+  rottnest: {
+    id: 'rottnest',
+    region: 'wa',
+    name: 'Rottnest Island',
+    subtitle: 'Wadjemup Lighthouse & Turquoise Bays',
+    atcName: 'Rottnest',
+    isAustralia: true,
+    lat: -32.0062,
+    lon: 115.5123,
+    baseElevationM: -28,
+    startAltM: 230,
+    headingDeg: 275
+  },
+  margaret_river: {
+    id: 'margaret_river',
+    region: 'wa',
+    name: 'Margaret River',
+    subtitle: 'Vineyards & Surfers Point Coast',
+    atcName: 'Margaret River',
+    isAustralia: true,
+    lat: -33.9544,
+    lon: 115.0753,
+    baseElevationM: 12,
+    startAltM: 270,
+    headingDeg: 260
+  },
+  broome: {
+    id: 'broome',
+    region: 'wa',
+    name: 'Broome',
+    subtitle: 'Cable Beach & Roebuck Bay',
+    atcName: 'Broome',
+    isAustralia: true,
+    lat: -17.9344,
+    lon: 122.2122,
+    baseElevationM: 12,
+    startAltM: 240,
+    headingDeg: 185
+  },
+
+  // ==================== SOUTH AUSTRALIA (SA) ====================
+  adelaide: {
+    id: 'adelaide',
+    region: 'sa',
+    name: 'Adelaide',
+    subtitle: 'Adelaide Oval, CBD & Glenelg Coast',
+    atcName: 'Adelaide',
+    isAustralia: true,
+    lat: -34.9155,
+    lon: 138.5961,
+    baseElevationM: 28,
+    startAltM: 260,
+    headingDeg: 220
+  },
+  barossa: {
+    id: 'barossa',
+    region: 'sa',
+    name: 'Barossa Valley',
+    subtitle: 'Tanunda Vineyards & Rolling Hills',
+    atcName: 'Barossa',
+    isAustralia: true,
+    lat: -34.5250,
+    lon: 138.9585,
+    baseElevationM: 265,
+    startAltM: 290,
+    headingDeg: 35
+  },
+  kangaroo_island: {
+    id: 'kangaroo_island',
+    region: 'sa',
+    name: 'Kangaroo Island',
+    subtitle: 'Remarkable Rocks & Flinders Chase',
+    atcName: 'Kingscote',
+    isAustralia: true,
+    lat: -36.0480,
+    lon: 136.7570,
+    baseElevationM: 10,
+    startAltM: 260,
+    headingDeg: 290
+  },
+  flinders_ranges: {
+    id: 'flinders_ranges',
+    region: 'sa',
+    name: 'Flinders Ranges',
+    subtitle: 'Wilpena Pound Natural Amphitheatre',
+    atcName: 'Wilpena',
+    isAustralia: true,
+    lat: -31.5470,
+    lon: 138.6040,
+    baseElevationM: 560,
+    startAltM: 400,
+    headingDeg: 310
+  },
+
+  // ==================== TASMANIA (TAS) ====================
+  hobart: {
+    id: 'hobart',
+    region: 'tas',
+    name: 'Hobart',
+    subtitle: 'Mount Wellington & Derwent River',
+    atcName: 'Hobart',
+    isAustralia: true,
+    lat: -42.8821,
+    lon: 147.3272,
+    baseElevationM: 4,
+    startAltM: 320,
+    headingDeg: 255
+  },
+  cradle_mountain: {
+    id: 'cradle_mountain',
+    region: 'tas',
+    name: 'Cradle Mountain',
+    subtitle: 'Dove Lake & Highland Peaks',
+    atcName: 'Cradle Valley',
+    isAustralia: true,
+    lat: -41.6530,
+    lon: 145.9590,
+    baseElevationM: 940,
+    startAltM: 440,
+    headingDeg: 180
+  },
+  wineglass_bay: {
+    id: 'wineglass_bay',
+    region: 'tas',
+    name: 'Freycinet & Wineglass Bay',
+    subtitle: 'The Hazards & White Sand Crescent',
+    atcName: 'Freycinet',
+    isAustralia: true,
+    lat: -42.1636,
+    lon: 148.2912,
+    baseElevationM: 6,
+    startAltM: 280,
+    headingDeg: 195
+  },
+  port_arthur: {
+    id: 'port_arthur',
+    region: 'tas',
+    name: 'Port Arthur & Tasman Cliffs',
+    subtitle: 'Cape Pillar Sea Cliffs & Bay',
+    atcName: 'Tasman',
+    isAustralia: true,
+    lat: -43.1460,
+    lon: 147.8510,
+    baseElevationM: 4,
+    startAltM: 290,
+    headingDeg: 145
+  },
+
+  // ==================== NORTHERN TERRITORY (NT) ====================
+  uluru: {
+    id: 'uluru',
+    region: 'nt',
+    name: 'Uluru (Ayers Rock)',
+    subtitle: 'Red Centre Monolith',
+    atcName: 'Yulara',
+    isAustralia: true,
+    lat: -25.3444,
+    lon: 131.0369,
+    baseElevationM: 535,
+    startAltM: 360,
+    headingDeg: 290
+  },
+  kata_tjuta: {
+    id: 'kata_tjuta',
+    region: 'nt',
+    name: 'Kata Tjuta (The Olgas)',
+    subtitle: 'Red Sandstone Domes',
+    atcName: 'Yulara',
+    isAustralia: true,
+    lat: -25.3000,
+    lon: 130.7350,
+    baseElevationM: 550,
+    startAltM: 400,
+    headingDeg: 270
+  },
+  darwin: {
+    id: 'darwin',
+    region: 'nt',
+    name: 'Darwin',
+    subtitle: 'Mindil Beach, Waterfront & Harbour',
+    atcName: 'Darwin',
+    isAustralia: true,
+    lat: -12.4634,
+    lon: 130.8456,
+    baseElevationM: 46,
+    startAltM: 250,
+    headingDeg: 310
+  },
+  kakadu: {
+    id: 'kakadu',
+    region: 'nt',
+    name: 'Kakadu Escarpment',
+    subtitle: 'Jim Jim Falls & Arnhem Land Plateau',
+    atcName: 'Jabiru',
+    isAustralia: true,
+    lat: -13.2715,
+    lon: 132.8390,
+    baseElevationM: 210,
+    startAltM: 340,
+    headingDeg: 110
+  },
+
+  // ==================== AUSTRALIAN CAPITAL TERRITORY (ACT) ====================
+  canberra: {
+    id: 'canberra',
+    region: 'act',
+    name: 'Canberra',
+    subtitle: 'Lake Burley Griffin & Parliament House',
+    atcName: 'Canberra',
+    isAustralia: true,
+    lat: -35.3082,
+    lon: 149.1244,
+    baseElevationM: 575,
+    startAltM: 280,
+    headingDeg: 15
+  },
+  namadgi: {
+    id: 'namadgi',
+    region: 'act',
+    name: 'Namadgi & Brindabella Ranges',
+    subtitle: 'Mountain Ridges & Tidbinbilla Valley',
+    atcName: 'Canberra',
+    isAustralia: true,
+    lat: -35.5610,
+    lon: 148.9520,
+    baseElevationM: 1050,
+    startAltM: 390,
+    headingDeg: 240
+  },
+
+  // ==================== INTERNATIONAL ICONS ====================
+  sfo: {
+    id: 'sfo',
+    region: 'intl',
+    name: 'San Francisco Bay',
+    subtitle: 'Golden Gate Bridge & Alcatraz',
+    atcName: 'San Francisco',
+    lat: 37.8295,
+    lon: -122.4950,
+    baseElevationM: -32,
+    startAltM: 280,
+    headingDeg: 118
+  },
   nyc: {
     id: 'nyc',
-    name: 'New York — Manhattan',
+    region: 'intl',
+    name: 'New York City',
+    subtitle: 'Lower Manhattan & Statue of Liberty',
+    atcName: 'New York',
     lat: 40.6860,
     lon: -74.0270,
     baseElevationM: -32,
@@ -168,7 +650,10 @@ export const LOCATION_PRESETS: Record<string, LocationPreset> = {
   },
   grandcanyon: {
     id: 'grandcanyon',
+    region: 'intl',
     name: 'Grand Canyon',
+    subtitle: 'South Rim Gorge',
+    atcName: 'Grand Canyon',
     lat: 36.0680,
     lon: -112.1150,
     baseElevationM: 1450,
@@ -177,7 +662,10 @@ export const LOCATION_PRESETS: Record<string, LocationPreset> = {
   },
   alps: {
     id: 'alps',
+    region: 'intl',
     name: 'Swiss Alps — Matterhorn',
+    subtitle: 'Zermatt Alpine Valley',
+    atcName: 'Zermatt',
     lat: 45.9980,
     lon: 7.6850,
     baseElevationM: 2200,
@@ -186,7 +674,10 @@ export const LOCATION_PRESETS: Record<string, LocationPreset> = {
   },
   tokyo: {
     id: 'tokyo',
+    region: 'intl',
     name: 'Tokyo Bay',
+    subtitle: 'Rainbow Bridge & Tokyo Tower',
+    atcName: 'Tokyo',
     lat: 35.6220,
     lon: 139.7760,
     baseElevationM: 36,

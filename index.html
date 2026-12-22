@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
-    <title>SkyQuest VR v1.2.8 — Google 3D Maps Flight Simulator</title>
+    <title>SkyQuest VR v1.2.9 — Google 3D Maps Flight Simulator</title>
     <link rel="stylesheet" href="/src/styles.css" />
   </head>
   <body>
@@ -16,7 +16,7 @@
     <div id="hud-overlay" class="hidden">
       <div class="hud-card hud-telemetry">
         <div class="hud-title-row">
-          <span id="hud-version-badge" class="badge badge-muted">v1.2.8</span>
+          <span id="hud-version-badge" class="badge badge-muted">v1.2.9</span>
           <span id="hud-aircraft-name" class="badge">CESSNA 172</span>
           <span id="hud-mode-badge" class="badge badge-accent">COCKPIT · FORGIVING</span>
           <span id="hud-scenery-badge" class="badge badge-muted">PROCEDURAL BAY</span>
@@ -108,7 +108,7 @@
       <div class="modal-shell">
         <header class="modal-header">
           <div>
-            <h1>SkyQuest VR <span id="app-version-label" class="ver-tag">v1.2.8</span></h1>
+            <h1>SkyQuest VR <span id="app-version-label" class="ver-tag">v1.2.9</span></h1>
             <p class="subtitle">Meta Quest 2 WebXR Flight Simulator · Google Maps Photorealistic 3D Tiles</p>
           </div>
           <div class="header-right-actions">
@@ -248,31 +248,29 @@
               </select>
             </div>
 
-            <div class="field-group">
-              <label for="select-location">Starting Location</label>
-              <select id="select-location">
-                <option value="sfo">San Francisco Bay — Golden Gate Bridge (37.8199, -122.4783)</option>
-                <option value="sydney">Sydney Harbour — Opera House &amp; Bridge (-33.8568, 151.2153)</option>
-                <option value="nyc">New York City — Lower Manhattan &amp; Statue of Liberty (40.7061, -74.0113)</option>
-                <option value="grandcanyon">Grand Canyon — South Rim Gorge (36.0544, -112.1401)</option>
-                <option value="alps">Swiss Alps — Matterhorn Valley (45.9766, 7.6586)</option>
-                <option value="tokyo">Tokyo Bay — Rainbow Bridge &amp; Tower (35.6366, 139.7632)</option>
-                <option value="custom">Custom Coordinates (Lat / Lng)</option>
-              </select>
+            <div class="env-grid" style="margin-bottom: 12px;">
+              <div class="field-group" style="margin-bottom: 0;">
+                <label for="select-region">State / Region</label>
+                <select id="select-region"></select>
+              </div>
+              <div class="field-group" style="margin-bottom: 0;" id="location-sub-group">
+                <label for="select-location">Place of Interest</label>
+                <select id="select-location"></select>
+              </div>
             </div>
 
             <div id="custom-coords-row" class="coords-row hidden">
               <div>
                 <label for="input-lat">Latitude</label>
-                <input id="input-lat" type="number" step="0.0001" value="37.8199" />
+                <input id="input-lat" type="number" step="0.0001" value="-33.8568" />
               </div>
               <div>
                 <label for="input-lng">Longitude</label>
-                <input id="input-lng" type="number" step="0.0001" value="-122.4783" />
+                <input id="input-lng" type="number" step="0.0001" value="151.2153" />
               </div>
               <div>
                 <label for="input-alt">Start Alt (m)</label>
-                <input id="input-alt" type="number" step="10" value="320" />
+                <input id="input-alt" type="number" step="10" value="280" />
               </div>
             </div>
 

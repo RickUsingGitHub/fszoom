@@ -4,9 +4,25 @@ export type AircraftId = 'cessna172' | 'fighter' | 'bushplane';
 
 export type FlightMode = 'arms_out' | 'cockpit_forgiving' | 'cockpit_strict';
 
+export type LocationRegionId =
+  | 'nsw'
+  | 'vic'
+  | 'qld'
+  | 'wa'
+  | 'sa'
+  | 'tas'
+  | 'nt'
+  | 'act'
+  | 'intl'
+  | 'custom';
+
 export interface LocationPreset {
   id: string;
+  region: Exclude<LocationRegionId, 'custom'>;
   name: string;
+  subtitle: string;
+  atcName: string;
+  isAustralia?: boolean;
   lat: number;
   lon: number;
   baseElevationM: number;

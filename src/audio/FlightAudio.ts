@@ -85,7 +85,8 @@ export class FlightAudio {
   private atcBusy = false;
   // Local /api/atc-tts neural middleware only runs on Vite dev server; static hosts (GitHub Pages) cleanly use browser voices without 404s
   private neuralApiAvailable = import.meta.env.DEV;
-  private currentLocationId = 'sfo';
+  private currentLocationId = 'sydney';
+  private currentIsAustralia = true;
 
   private stallOsc: OscillatorNode | null = null;
   private stallGain: GainNode | null = null;
@@ -271,8 +272,9 @@ export class FlightAudio {
     }
   }
 
-  public setLocationContext(locationId: string): void {
+  public setLocationContext(locationId: string, isAustralia = false): void {
     this.currentLocationId = locationId;
+    this.currentIsAustralia = isAustralia || locationId === 'sydney';
   }
 
   private stopActiveAtc(clearQueue: boolean): void {
@@ -452,10 +454,10 @@ export class FlightAudio {
     if (role === 'carrier') {
       return { voice: 'en-US-ChristopherNeural', rate: '+10%', lang: 'en-US' };
     }
-    if (locationId === 'sydney') {
+    if (this.currentIsAustralia || locationId === 'sydney') {
       if (role === 'tower') return { voice: 'en-AU-WilliamNeural', rate: '+7%', lang: 'en-AU' };
       if (role === 'approach') return { voice: 'en-AU-NatashaNeural', rate: '+6%', lang: 'en-AU' };
-      return { voice: 'en-GB-RyanNeural', rate: '+5%', lang: 'en-GB' };
+      return { voice: 'en-AU-WilliamNeural', rate: '+5%', lang: 'en-AU' };
     }
     if (locationId === 'alps' || locationId === 'tokyo') {
       if (role === 'tower') return { voice: 'en-GB-RyanNeural', rate: '+6%', lang: 'en-GB' };

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { Scheduler } from '3d-tiles-renderer';
-import { AIRCRAFT_CONFIGS, LOCATION_PRESETS } from './aircraft/aircraftConfigs';
+import { AIRCRAFT_CONFIGS, LOCATION_PRESETS, LOCATION_REGIONS } from './aircraft/aircraftConfigs';
 import { AircraftRig, buildAircraftRig } from './aircraft/AircraftBuilder';
 import { FlightAudio } from './audio/FlightAudio';
 import { CockpitInteractor, DesktopCameraPreset } from './input/CockpitInteractor';
@@ -14,6 +14,7 @@ import {
   LaunchScenario,
   LightingMode,
   LiveWeatherState,
+  LocationRegionId,
   SimSettings,
   TilesQuality,
   WeatherMode
@@ -298,7 +299,7 @@ class SkyQuestApp {
   private hudAccum = 0;
   private liveSunAccum = 0;
   private currentWeather: LiveWeatherState = getPresetWeather('partly_cloudy');
-  private currentSolar: SolarState = computeSolarState(37.8199, -122.4783, 'day', 13);
+  private currentSolar: SolarState = computeSolarState(-33.8445, 151.2215, 'day', 13);
   private envRequestSeq = 0;
   private lastCourseTel: CourseTelemetry | null = null;
   private lastOpsStatus: OpsEventStatus | null = null;
@@ -398,7 +399,10 @@ class SkyQuestApp {
     this.audio = new FlightAudio();
     this.audio.setAtcEnabled(this.settings.enableAtcRadio);
     this.audio.setEngineVolume(this.settings.engineVolume);
-    this.audio.setLocationContext(this.settings.locationId);
+    this.audio.setLocationContext(
+      this.settings.locationId,
+      Boolean(LOCATION_PRESETS[this.settings.locationId]?.isAustralia)
+    );
     this.voiceMic = new VoiceEngineMic();
     this.world = new WorldManager(this.scene, this.camera, this.renderer);
     this.world.setOnLightning(() => this.audio.playThunder());
@@ -523,11 +527,12 @@ class SkyQuestApp {
       googleMapsApiKey: '',
       useProceduralBay: false,
       tilesQuality: 'high',
-      locationId: 'sfo',
-      customLat: 37.8199,
-      customLon: -122.4783,
-      customAltM: 320
+      locationId: 'sydney',
+      customLat: -33.8568,
+      customLon: 151.2153,
+      customAltM: 280
     };
+    const auDefaultFlagKey = 'skyquest_au_default_v1';
     try {
       const saved = localStorage.getItem(STORAGE_KEY);
       if (saved) {
@@ -538,12 +543,25 @@ class SkyQuestApp {
           parsed.googleMapsApiKey.trim() !== this.bundledApiKey
             ? parsed.googleMapsApiKey.trim()
             : '';
+        let loadedLocationId: string =
+          typeof parsed.locationId === 'string' ? parsed.locationId : defaults.locationId;
+        if (!localStorage.getItem(auDefaultFlagKey)) {
+          localStorage.setItem(auDefaultFlagKey, '1');
+          if (loadedLocationId === 'sfo' || !loadedLocationId) {
+            loadedLocationId = 'sydney';
+          }
+        }
+        if (loadedLocationId !== 'custom' && !LOCATION_PRESETS[loadedLocationId]) {
+          loadedLocationId = 'sydney';
+        }
         return {
           ...defaults,
           ...parsed,
+          locationId: loadedLocationId,
           googleMapsApiKey: savedUserKey
         };
       }
+      localStorage.setItem(auDefaultFlagKey, '1');
     } catch {
       // ignore storage errors
     }
@@ -674,10 +692,25 @@ class SkyQuestApp {
       this.saveSettings();
     });
 
+    const selectRegion = document.getElementById('select-region') as HTMLSelectElement;
     const selectLoc = document.getElementById('select-location') as HTMLSelectElement;
+    this.populateRegionOptions();
+
+    selectRegion.addEventListener('change', () => {
+      const region = selectRegion.value as LocationRegionId;
+      const nextId = this.populatePlacesForRegion(region, this.settings.locationId);
+      this.settings.locationId = nextId;
+      this.audio.setLocationContext(nextId, Boolean(LOCATION_PRESETS[nextId]?.isAustralia));
+      this.saveSettings();
+      this.refreshEnvironment(true);
+    });
+
     selectLoc.addEventListener('change', () => {
       this.settings.locationId = selectLoc.value;
-      this.audio.setLocationContext(this.settings.locationId);
+      this.audio.setLocationContext(
+        this.settings.locationId,
+        Boolean(LOCATION_PRESETS[this.settings.locationId]?.isAustralia)
+      );
       document
         .getElementById('custom-coords-row')!
         .classList.toggle('hidden', this.settings.locationId !== 'custom');
@@ -689,9 +722,9 @@ class SkyQuestApp {
     const inLon = document.getElementById('input-lng') as HTMLInputElement;
     const inAlt = document.getElementById('input-alt') as HTMLInputElement;
     const syncCustom = () => {
-      this.settings.customLat = parseFloat(inLat.value) || 37.8199;
-      this.settings.customLon = parseFloat(inLon.value) || -122.4783;
-      this.settings.customAltM = parseFloat(inAlt.value) || 320;
+      this.settings.customLat = parseFloat(inLat.value) || -33.8568;
+      this.settings.customLon = parseFloat(inLon.value) || 151.2153;
+      this.settings.customAltM = parseFloat(inAlt.value) || 280;
       this.saveSettings();
       this.refreshEnvironment(true);
     };
@@ -741,7 +774,10 @@ class SkyQuestApp {
 
     document.getElementById('btn-test-atc')!.addEventListener('click', () => {
       const city = this.getCityDisplayName();
-      this.audio.setLocationContext(this.settings.locationId);
+      this.audio.setLocationContext(
+        this.settings.locationId,
+        Boolean(LOCATION_PRESETS[this.settings.locationId]?.isAustralia)
+      );
       this.audio.speakAtcExchange(
         [
           { text: `${city} Tower, SkyQuest One, radio check.`, role: 'pilot' },
@@ -900,13 +936,59 @@ class SkyQuestApp {
     }
     (document.getElementById('chk-procedural-bay') as HTMLInputElement).checked = this.settings.useProceduralBay;
     (document.getElementById('select-tiles-quality') as HTMLSelectElement).value = this.settings.tilesQuality;
-    (document.getElementById('select-location') as HTMLSelectElement).value = this.settings.locationId;
+    const activeRegion: LocationRegionId =
+      this.settings.locationId === 'custom'
+        ? 'custom'
+        : LOCATION_PRESETS[this.settings.locationId]?.region || 'nsw';
+    (document.getElementById('select-region') as HTMLSelectElement).value = activeRegion;
+    this.populatePlacesForRegion(activeRegion, this.settings.locationId);
     (document.getElementById('input-lat') as HTMLInputElement).value = String(this.settings.customLat);
     (document.getElementById('input-lng') as HTMLInputElement).value = String(this.settings.customLon);
     (document.getElementById('input-alt') as HTMLInputElement).value = String(this.settings.customAltM);
-    document
-      .getElementById('custom-coords-row')!
-      .classList.toggle('hidden', this.settings.locationId !== 'custom');
+  }
+
+  private populateRegionOptions(): void {
+    const selectRegion = document.getElementById('select-region') as HTMLSelectElement;
+    selectRegion.innerHTML = '';
+    for (const r of LOCATION_REGIONS) {
+      const opt = document.createElement('option');
+      opt.value = r.id;
+      opt.textContent = r.label;
+      selectRegion.appendChild(opt);
+    }
+  }
+
+  private populatePlacesForRegion(region: LocationRegionId, preferredLocationId?: string): string {
+    const selectLoc = document.getElementById('select-location') as HTMLSelectElement;
+    const customRow = document.getElementById('custom-coords-row')!;
+    selectLoc.innerHTML = '';
+
+    if (region === 'custom') {
+      const opt = document.createElement('option');
+      opt.value = 'custom';
+      opt.textContent = 'Custom Lat / Lng Below';
+      selectLoc.appendChild(opt);
+      selectLoc.value = 'custom';
+      selectLoc.disabled = true;
+      customRow.classList.remove('hidden');
+      return 'custom';
+    }
+
+    selectLoc.disabled = false;
+    customRow.classList.add('hidden');
+    const places = Object.values(LOCATION_PRESETS).filter((p) => p.region === region);
+    for (const p of places) {
+      const opt = document.createElement('option');
+      opt.value = p.id;
+      opt.textContent = `${p.name} — ${p.subtitle}`;
+      selectLoc.appendChild(opt);
+    }
+    const chosen =
+      preferredLocationId && places.some((p) => p.id === preferredLocationId)
+        ? preferredLocationId
+        : places[0]?.id || 'sydney';
+    selectLoc.value = chosen;
+    return chosen;
   }
 
   private setSeatHeight(offsetM: number): void {
@@ -1204,7 +1286,7 @@ class SkyQuestApp {
         headingDeg: 0
       };
     }
-    const preset = LOCATION_PRESETS[this.settings.locationId] || LOCATION_PRESETS.sfo;
+    const preset = LOCATION_PRESETS[this.settings.locationId] || LOCATION_PRESETS.sydney;
     return {
       lat: preset.lat,
       lon: preset.lon,
@@ -1228,25 +1310,25 @@ class SkyQuestApp {
   }
 
   private getCityDisplayName(): string {
-    if (!this.world.isUsingGoogleTiles) return 'Bayshore';
-    const names: Record<string, string> = {
-      sfo: 'San Francisco',
-      sydney: 'Sydney',
-      nyc: 'New York',
-      grandcanyon: 'Grand Canyon',
-      alps: 'Zermatt',
-      tokyo: 'Tokyo'
-    };
-    return names[this.settings.locationId] || 'Regional';
+    const usingRealWorld =
+      this.world.isUsingGoogleTiles || (!this.simRunning && Boolean(this.getEffectiveGoogleApiKey()));
+    if (!usingRealWorld) return 'Bayshore';
+    return LOCATION_PRESETS[this.settings.locationId]?.atcName || 'Regional';
   }
 
   private loadSelectedWorld(previewOnly = false): void {
     const coords = this.getSelectedCoords();
+    const preset = LOCATION_PRESETS[this.settings.locationId];
+    const isAustralia = Boolean(preset?.isAustralia);
     const apiKeyToUse = previewOnly ? '' : this.getEffectiveGoogleApiKey();
+    this.audio.setLocationContext(this.settings.locationId, isAustralia);
 
     const syncLocationManagers = (isGoogle: boolean) => {
       const locConfig = {
         locationId: this.settings.locationId,
+        locationName: preset?.name,
+        startAltM: coords.startAltM,
+        isAustralia,
         isGoogleTiles: isGoogle,
         originLat: coords.lat,
         originLon: coords.lon,
