@@ -413,7 +413,8 @@ class SkyQuestApp {
     this.audio.setEngineVolume(this.settings.engineVolume);
     this.audio.setLocationContext(
       this.settings.locationId,
-      Boolean(LOCATION_PRESETS[this.settings.locationId]?.isAustralia)
+      Boolean(LOCATION_PRESETS[this.settings.locationId]?.isAustralia),
+      Boolean(LOCATION_PRESETS[this.settings.locationId]?.isUk)
     );
     this.voiceMic = new VoiceEngineMic();
     this.world = new WorldManager(this.scene, this.camera, this.renderer);
@@ -741,7 +742,11 @@ class SkyQuestApp {
       const region = selectRegion.value as LocationRegionId;
       const nextId = this.populatePlacesForRegion(region, this.settings.locationId);
       this.settings.locationId = nextId;
-      this.audio.setLocationContext(nextId, Boolean(LOCATION_PRESETS[nextId]?.isAustralia));
+      this.audio.setLocationContext(
+        nextId,
+        Boolean(LOCATION_PRESETS[nextId]?.isAustralia),
+        Boolean(LOCATION_PRESETS[nextId]?.isUk)
+      );
       this.saveSettings();
       this.refreshEnvironment(true);
     });
@@ -750,7 +755,8 @@ class SkyQuestApp {
       this.settings.locationId = selectLoc.value;
       this.audio.setLocationContext(
         this.settings.locationId,
-        Boolean(LOCATION_PRESETS[this.settings.locationId]?.isAustralia)
+        Boolean(LOCATION_PRESETS[this.settings.locationId]?.isAustralia),
+        Boolean(LOCATION_PRESETS[this.settings.locationId]?.isUk)
       );
       document
         .getElementById('custom-coords-row')!
@@ -817,7 +823,8 @@ class SkyQuestApp {
       const city = this.getCityDisplayName();
       this.audio.setLocationContext(
         this.settings.locationId,
-        Boolean(LOCATION_PRESETS[this.settings.locationId]?.isAustralia)
+        Boolean(LOCATION_PRESETS[this.settings.locationId]?.isAustralia),
+        Boolean(LOCATION_PRESETS[this.settings.locationId]?.isUk)
       );
       this.audio.speakAtcExchange(
         [
@@ -1615,8 +1622,9 @@ class SkyQuestApp {
     const coords = this.getSelectedCoords();
     const preset = LOCATION_PRESETS[this.settings.locationId];
     const isAustralia = Boolean(preset?.isAustralia);
+    const isUk = Boolean(preset?.isUk);
     const apiKeyToUse = previewOnly ? '' : this.getEffectiveGoogleApiKey();
-    this.audio.setLocationContext(this.settings.locationId, isAustralia);
+    this.audio.setLocationContext(this.settings.locationId, isAustralia, isUk);
 
     const syncLocationManagers = (isGoogle: boolean) => {
       const locConfig = {
@@ -1624,6 +1632,7 @@ class SkyQuestApp {
         locationName: preset?.name,
         startAltM: coords.startAltM,
         isAustralia,
+        isUk,
         isGoogleTiles: isGoogle,
         originLat: coords.lat,
         originLon: coords.lon,
@@ -1863,6 +1872,7 @@ class SkyQuestApp {
           locationId: this.settings.locationId,
           cityLabel: this.getCityDisplayName(),
           isAustralia: Boolean(activePreset?.isAustralia),
+          isUk: Boolean(activePreset?.isUk),
           isGoogleTiles: this.world.isUsingGoogleTiles,
           windDirDeg: this.currentWeather.windDirDeg,
           windKts: Math.round(this.currentWeather.windSpeedMps * 1.94384),

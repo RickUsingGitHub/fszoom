@@ -206,6 +206,25 @@ export class SkyCourseManager {
         { pos: ll(-33.8523, 151.2108, 200), title: 'HARBOUR BRIDGE', subtitle: 'ARCH CLEARANCE 134M' },
         { pos: ll(-33.8567, 151.2255, 100), title: 'FORT DENISON', subtitle: 'SYDNEY HARBOUR' }
       );
+    } else if (locationId === 'london') {
+      this.courseName = 'London Thames Grand Tour';
+      const ll = (lat: number, lon: number, alt: number) =>
+        latLonToLocal(lat, lon, alt, originLat, originLon, baseElevationM);
+      rawGates.push(
+        { pos: ll(51.5055, -0.0754, 175), label: 'GATE 1 · TOWER BRIDGE' },
+        { pos: ll(51.5045, -0.0865, 295), label: 'GATE 2 · THE SHARD' },
+        { pos: ll(51.5110, -0.0983, 215), label: "GATE 3 · ST PAUL'S" },
+        { pos: ll(51.5033, -0.1195, 210), label: 'GATE 4 · LONDON EYE' },
+        { pos: ll(51.5007, -0.1246, 195), label: 'GATE 5 · BIG BEN' },
+        { pos: ll(51.5052, -0.0940, 185), label: 'GATE 6 · SOUTH BANK' },
+        { pos: ll(51.5054, -0.0235, 275), label: 'FINISH · CANARY WHARF' }
+      );
+      landmarks.push(
+        { pos: ll(51.5055, -0.0754, 130), title: 'TOWER BRIDGE', subtitle: 'RIVER THAMES' },
+        { pos: ll(51.5045, -0.0865, 365), title: 'THE SHARD', subtitle: '310M SPIRE' },
+        { pos: ll(51.5033, -0.1195, 195), title: 'LONDON EYE', subtitle: 'SOUTH BANK' },
+        { pos: ll(51.5054, -0.0235, 320), title: 'CANARY WHARF', subtitle: 'DOCKLANDS' }
+      );
     } else if (locationId === 'sfo') {
       this.courseName = 'Golden Gate & Alcatraz Run';
       const ll = (lat: number, lon: number, alt: number) =>

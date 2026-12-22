@@ -10,6 +10,7 @@ export interface AmbientAtcContext {
   locationId: string;
   cityLabel: string;
   isAustralia: boolean;
+  isUk?: boolean;
   isGoogleTiles: boolean;
   windDirDeg: number;
   windKts: number;
@@ -53,6 +54,10 @@ const AIRLINE_CALLSIGNS: Record<string, string> = {
   AAL: 'American',
   JBU: 'JetBlue',
   BAW: 'Speedbird',
+  VIR: 'Virgin',
+  EXS: 'Channex',
+  RYR: 'Ryanair',
+  LOG: 'Logan',
   ANA: 'All Nippon',
   JAL: 'Japan Air',
   AFR: 'Air France',
@@ -710,6 +715,208 @@ const LOCATION_PACKS: Record<string, LocationChatterPack> = {
     ]
   },
 
+  // ==================== UNITED KINGDOM (UK) ====================
+  london: {
+    freq: 'one one eight decimal zero eight zero',
+    facility: 'Tower',
+    useQnh: true,
+    exchanges: [
+      (c) => [
+        { text: `London City Tower, SkyQuest One, tracking Heli-Route Hotel Four westbound along the Thames past Tower Bridge.`, role: 'pilot' },
+        { text: `SkyQuest One, London City Tower, cleared Thames transit not above two thousand feet, ${c.pressureCall}.`, role: 'tower' }
+      ],
+      (c) => [
+        { text: `London Heathrow Director, ${c.call1}, passing Canary Wharf descending on the visual for runway two seven left.`, role: 'pilot2' },
+        { text: `${c.call1}, Heathrow Director, wind ${c.windDir} at ${c.windKts} knots, ${c.weather}, report established.`, role: 'approach' }
+      ],
+      () => [
+        { text: `Thames Radar, Police Nine Nine, orbiting Battersea and Westminster at one thousand five hundred, remaining clear of City departures.`, role: 'pilot2' },
+        { text: `Roger Police Nine Nine, Thames Radar, traffic passing London Eye westbound at two thousand.`, role: 'approach' }
+      ],
+      (c) => [
+        { text: `${c.call1}, contact London Control on ${c.freq}, cheerio.`, role: 'tower' },
+        { text: `${c.freq}, ${c.call1}, good day.`, role: 'pilot2' }
+      ]
+    ]
+  },
+  brighton: {
+    freq: 'one two three decimal one five five',
+    facility: 'Tower',
+    useQnh: true,
+    exchanges: [
+      (c) => [
+        { text: `Shoreham Tower, SkyQuest One, coastal scenic passing Brighton Palace Pier and Marina at ${c.altRounded} feet.`, role: 'pilot' },
+        { text: `SkyQuest One, Shoreham Tower, ${c.pressureCall}, wind ${c.windDir} at ${c.windKts} knots off the Channel, watch South Downs glider traffic north of the A27.`, role: 'tower' }
+      ],
+      (c) => [
+        { text: `Shoreham Approach, ${c.call1}, three miles south of Brighton Pier inbound runway two zero.`, role: 'pilot2' },
+        { text: `${c.call1}, report right base runway two zero, ${c.weather}.`, role: 'approach' }
+      ],
+      () => [
+        { text: `South Downs Traffic, glider tug Golf Charlie Bravo climbing off Parham ridge toward Devil's Dyke at two thousand five hundred.`, role: 'pilot2' }
+      ]
+    ]
+  },
+  dover: {
+    freq: 'one two four decimal six',
+    facility: 'Centre',
+    useQnh: true,
+    exchanges: [
+      (c) => [
+        { text: `London Information, SkyQuest One, coastal pass along the White Cliffs of Dover abeam Dover Castle.`, role: 'pilot' },
+        { text: `SkyQuest One, London Information, Basic Service, ${c.pressureCall}, Channel breeze ${c.windDir} at ${c.windKts} knots, watch cross-Channel light traffic.`, role: 'approach' }
+      ],
+      () => [
+        { text: `Dover Coastal Traffic, Spitfire Golf Mike Hotel, heritage flight out of Biggin Hill orbiting the chalk cliffs at two thousand feet.`, role: 'pilot2' },
+        { text: `Lovely sight Golf Mike Hotel, SkyQuest One keeping clear seaward over the Strait of Dover.`, role: 'pilot' }
+      ],
+      (c) => [
+        { text: `Lydd Approach, ${c.call1}, coasting in from Cap Gris-Nez approaching Dover Harbour, ${c.weather}.`, role: 'pilot2' },
+        { text: `${c.call1}, Lydd Approach, identified, track direct Dungeness.`, role: 'approach' }
+      ]
+    ]
+  },
+  stonehenge: {
+    freq: 'one two six decimal seven',
+    facility: 'Approach',
+    useQnh: true,
+    exchanges: [
+      (c) => [
+        { text: `Boscombe Radar, SkyQuest One, VFR scenic over Salisbury Plain approaching Stonehenge at ${c.altRounded} feet.`, role: 'pilot' },
+        { text: `SkyQuest One, Boscombe Radar, ${c.pressureCall}, Salisbury Plain Danger Area One Two Three is active to the north, remain south of the A303.`, role: 'approach' }
+      ],
+      (c) => [
+        { text: `Middle Wallop Traffic, Army Air Corps Apache Two, low level westbound across Salisbury Plain, wind ${c.windDir} at ${c.windKts} knots.`, role: 'pilot2' },
+        { text: `Copied Apache Two, SkyQuest One climbing five hundred over the stone circle.`, role: 'pilot' }
+      ],
+      (c) => [
+        { text: `Boscombe Zone, ${c.call1}, transiting Old Sarum to Andover at three thousand five hundred, ${c.weather}.`, role: 'pilot2' },
+        { text: `${c.call1}, Boscombe Radar, Traffic Service, squawk four five two one.`, role: 'tower' }
+      ]
+    ]
+  },
+  edinburgh: {
+    freq: 'one one eight decimal seven',
+    facility: 'Tower',
+    useQnh: true,
+    exchanges: [
+      (c) => [
+        { text: `Edinburgh Tower, SkyQuest One, city scenic approaching Arthur's Seat and Edinburgh Castle.`, role: 'pilot' },
+        { text: `SkyQuest One, Edinburgh Tower, remain south of the runway two four extended centreline, ${c.pressureCall}, wind ${c.windDir} at ${c.windKts} knots.`, role: 'tower' }
+      ],
+      (c) => [
+        { text: `Edinburgh Approach, ${c.call1}, crossing the Firth of Forth by the Forth Bridges descending for runway two four.`, role: 'pilot2' },
+        { text: `${c.call1}, Edinburgh Approach, cleared visual runway two four, ${c.weather}.`, role: 'approach' }
+      ],
+      () => [
+        { text: `Scottish Information, Coastguard Helicopter Nine Five One, routing north over Leith and the Royal Mile at fifteen hundred.`, role: 'pilot2' }
+      ]
+    ]
+  },
+  lake_district: {
+    freq: 'one one nine decimal eight seven five',
+    facility: 'Centre',
+    useQnh: true,
+    exchanges: [
+      (c) => [
+        { text: `Scottish Information, SkyQuest One, tracking northbound up Lake Windermere toward Helvellyn and Scafell Pike.`, role: 'pilot' },
+        { text: `SkyQuest One, Scottish Information, ${c.pressureCall}, caution RAF fast jet low-level training active in Low Flying Area Seventeen.`, role: 'approach' }
+      ],
+      (c) => [
+        { text: `Lakes Valley Traffic, RAF Typhoon pair inbound from Keswick tracking south through Thirlmere at five hundred feet.`, role: 'pilot2' },
+        { text: `Good copy Typhoon pair, SkyQuest One holding east over Windermere at ${c.altRounded} feet.`, role: 'pilot' }
+      ],
+      (c) => [
+        { text: `Scottish Information, ${c.call1}, passing Ullswater, wind ${c.windDir} at ${c.windKts} knots, ${c.weather}, light ridge wave off the Cumbrian fells.`, role: 'pilot2' }
+      ]
+    ]
+  },
+  snowdonia: {
+    freq: 'one two five decimal two two five',
+    facility: 'Approach',
+    useQnh: true,
+    exchanges: [
+      (c) => [
+        { text: `Valley Radar, SkyQuest One, mountain scenic approaching Yr Wyddfa Snowdon at ${c.altRounded} feet.`, role: 'pilot' },
+        { text: `SkyQuest One, Valley Radar, ${c.pressureCall}, be advised Mach Loop low-flying valleys are active today, keep a sharp lookout.`, role: 'approach' }
+      ],
+      () => [
+        { text: `Mach Loop Traffic, RAF Hawk formation exiting Cad West westbound climbing out of two thousand feet.`, role: 'pilot2' },
+        { text: `Copied Hawk flight, SkyQuest One visual and clear over Llanberis Pass.`, role: 'pilot' }
+      ],
+      (c) => [
+        { text: `Valley Radar, ${c.call1}, passing Anglesey southbound, wind ${c.windDir} at ${c.windKts} knots, ${c.weather}.`, role: 'pilot2' },
+        { text: `${c.call1}, Valley Radar, Traffic Service, watch leeward turbulence off Snowdon ridge.`, role: 'tower' }
+      ]
+    ]
+  },
+  ben_nevis: {
+    freq: 'one one nine decimal eight seven five',
+    facility: 'Centre',
+    useQnh: true,
+    exchanges: [
+      (c) => [
+        { text: `Scottish Information, SkyQuest One, climbing up Glen Nevis past Fort William toward Ben Nevis.`, role: 'pilot' },
+        { text: `SkyQuest One, Scottish Information, ${c.pressureCall}, Highland wind ${c.windDir} at ${c.windKts} knots, watch sudden cloudbase drops around the summit.`, role: 'approach' }
+      ],
+      () => [
+        { text: `Loch Linnhe Traffic, Loch Lomond Seaplane Golf Oscar, descending onto the loch south of Fort William.`, role: 'pilot2' },
+        { text: `Copied Golf Oscar, SkyQuest One orbiting high north of Glen Coe.`, role: 'pilot' }
+      ],
+      (c) => [
+        { text: `Scottish Control, ${c.call1}, passing Great Glen westbound at six thousand, ${c.weather}, smooth above the peaks.`, role: 'pilot2' }
+      ]
+    ]
+  },
+  giants_causeway: {
+    freq: 'one two eight decimal five',
+    facility: 'Approach',
+    useQnh: true,
+    exchanges: [
+      (c) => [
+        { text: `Belfast Approach, SkyQuest One, Causeway Coast scenic westbound past Rathlin Island and the Giant's Causeway.`, role: 'pilot' },
+        { text: `SkyQuest One, Belfast Approach, ${c.pressureCall}, Atlantic breeze ${c.windDir} at ${c.windKts} knots off the Antrim cliffs, enjoy the flight.`, role: 'approach' }
+      ],
+      (c) => [
+        { text: `Belfast Approach, ${c.call1}, passing Portrush inbound Aldergrove runway two five, ${c.weather}.`, role: 'pilot2' },
+        { text: `${c.call1}, Belfast Approach, cleared visual runway two five.`, role: 'tower' }
+      ]
+    ]
+  },
+  cornwall: {
+    freq: 'one three four decimal zero five',
+    facility: 'Approach',
+    useQnh: true,
+    exchanges: [
+      (c) => [
+        { text: `Culdrose Radar, SkyQuest One, coastal scenic rounding St Michael's Mount toward Land's End.`, role: 'pilot' },
+        { text: `SkyQuest One, Culdrose Radar, ${c.pressureCall}, watch Isles of Scilly Skybus shuttles departing Land's End airfield.`, role: 'approach' }
+      ],
+      (c) => [
+        { text: `Land's End Traffic, Skybus Twin Otter Two, climbing out of runway two five westbound for St Mary's, wind ${c.windDir} at ${c.windKts} knots.`, role: 'pilot2' },
+        { text: `Copied Skybus Two, SkyQuest One remaining south over Mount's Bay.`, role: 'pilot' }
+      ],
+      (c) => [
+        { text: `Newquay Radar, ${c.call1}, passing Lizard Point, ${c.weather}, Atlantic swell heavy along the granite cliffs.`, role: 'pilot2' }
+      ]
+    ]
+  },
+  oxford: {
+    freq: 'one three three decimal four three zero',
+    facility: 'Tower',
+    useQnh: true,
+    exchanges: [
+      (c) => [
+        { text: `Oxford Tower, SkyQuest One, Thames Valley scenic flight passing the Oxford spires and Radcliffe Camera.`, role: 'pilot' },
+        { text: `SkyQuest One, Oxford Tower, ${c.pressureCall}, watch Kidlington training circuit traffic north of the city, wind ${c.windDir} at ${c.windKts} knots.`, role: 'tower' }
+      ],
+      (c) => [
+        { text: `Brize Radar, ${c.call1}, requesting zone transit south of Oxford at three thousand, ${c.weather}.`, role: 'pilot2' },
+        { text: `${c.call1}, Brize Radar, cleared transit not above three thousand five hundred, watch heavy military departures.`, role: 'approach' }
+      ]
+    ]
+  },
+
   // ==================== INTERNATIONAL ICONS ====================
   sfo: {
     freq: 'one three five decimal one',
@@ -862,17 +1069,21 @@ export function buildAmbientAtcExchange(ctx: AmbientAtcContext): AtcLine[] {
       ? ctx.callsigns[Math.floor(Math.random() * ctx.callsigns.length)]
       : ctx.isAustralia
       ? 'QFA421'
+      : ctx.isUk
+      ? 'BAW117'
       : 'UAL863';
   const raw2 =
     ctx.callsigns.length > 1
       ? ctx.callsigns[(ctx.callsigns.indexOf(raw1) + 1) % ctx.callsigns.length]
       : ctx.isAustralia
       ? 'VOZ812'
+      : ctx.isUk
+      ? 'EZY402'
       : 'DAL402';
 
   const packKey = !ctx.isGoogleTiles ? 'procedural_bay' : ctx.locationId;
   const pack = LOCATION_PACKS[packKey];
-  const useQnh = pack ? pack.useQnh : ctx.isAustralia;
+  const useQnh = pack ? pack.useQnh : ctx.isAustralia || Boolean(ctx.isUk);
   const pressureCall = makePressurePhrase(useQnh);
 
   const resolved: ResolvedChatterCtx = {
@@ -916,11 +1127,11 @@ export function buildAmbientAtcExchange(ctx: AmbientAtcContext): AtcLine[] {
     ],
     () => [
       {
-        text: `${resolved.call1}, contact ${resolved.city} Centre on ${resolved.freq}, ${ctx.isAustralia ? "g'day" : 'good day'}.`,
+        text: `${resolved.call1}, contact ${resolved.city} Centre on ${resolved.freq}, ${ctx.isAustralia ? "g'day" : ctx.isUk ? 'cheerio' : 'good day'}.`,
         role: 'tower'
       },
       {
-        text: `${resolved.freq}, ${resolved.call1}, ${ctx.isAustralia ? 'cheers' : 'see ya'}.`,
+        text: `${resolved.freq}, ${resolved.call1}, ${ctx.isAustralia ? 'cheers' : ctx.isUk ? 'good day' : 'see ya'}.`,
         role: 'pilot2'
       }
     ]

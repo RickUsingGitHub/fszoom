@@ -48,6 +48,7 @@ export class FlightAudio {
   private neuralApiAvailable = import.meta.env.DEV;
   private currentLocationId = 'sydney';
   private currentIsAustralia = true;
+  private currentIsUk = false;
   private speakerSpin = 0;
 
   private stallOsc: OscillatorNode | null = null;
@@ -244,9 +245,10 @@ export class FlightAudio {
     }
   }
 
-  public setLocationContext(locationId: string, isAustralia = false): void {
+  public setLocationContext(locationId: string, isAustralia = false, isUk = false): void {
     this.currentLocationId = locationId;
     this.currentIsAustralia = isAustralia || locationId === 'sydney';
+    this.currentIsUk = isUk;
   }
 
   private stopActiveAtc(clearQueue: boolean): void {
@@ -444,6 +446,20 @@ export class FlightAudio {
       const pilotVoices = ['en-GB-OliverNeural', 'en-NZ-MitchellNeural', 'en-US-AndrewNeural'];
       return { voice: pilotVoices[(spin + 1) % pilotVoices.length], rate: '+3%', lang: 'en-AU' };
     }
+    if (this.currentIsUk) {
+      if (role === 'tower') {
+        return { voice: 'en-GB-OliverNeural', rate: '+4%', lang: 'en-GB' };
+      }
+      if (role === 'approach') {
+        return { voice: 'en-GB-HollieNeural', rate: '+4%', lang: 'en-GB' };
+      }
+      if (role === 'pilot2') {
+        const voices = ['en-AU-WilliamMultilingualNeural', 'en-US-AndrewNeural', 'en-NZ-MitchellNeural'];
+        return { voice: voices[spin % voices.length], rate: '+3%', lang: 'en-GB' };
+      }
+      const pilotVoices = ['en-US-AndrewNeural', 'en-AU-WilliamMultilingualNeural', 'en-NZ-MitchellNeural'];
+      return { voice: pilotVoices[(spin + 1) % pilotVoices.length], rate: '+3%', lang: 'en-GB' };
+    }
     if (locationId === 'alps' || locationId === 'tokyo') {
       if (role === 'tower') return { voice: 'en-GB-OliverNeural', rate: '+4%', lang: 'en-GB' };
       if (role === 'approach') return { voice: 'en-GB-HollieNeural', rate: '+4%', lang: 'en-GB' };
@@ -626,6 +642,7 @@ export class FlightAudio {
       // Accent preference (important, but never enough to override a neural voice with a robotic SAPI voice!)
       if (v.lang.toLowerCase().startsWith(langPref.toLowerCase())) s += 26;
       else if (this.currentIsAustralia && /^(en-au|en-nz|en-gb)/i.test(v.lang)) s += 14;
+      else if (this.currentIsUk && /^(en-gb|en-ie|en-au)/i.test(v.lang)) s += 14;
 
       if (role === 'approach' && femaleHintRe.test(name)) s += 16;
       if ((role === 'tower' || role === 'carrier' || role === 'pilot' || role === 'pilot2') && maleHintRe.test(name)) {

@@ -118,6 +118,7 @@ export class AirTrafficManager {
   public configureForLocation(opts: {
     locationId: string;
     isAustralia?: boolean;
+    isUk?: boolean;
     isGoogleTiles: boolean;
     originLat: number;
     originLon: number;
@@ -131,7 +132,8 @@ export class AirTrafficManager {
 
     // Seed scenic local airliners immediately so the sky feels alive on frame 1,
     // then upgrade to live OpenSky Network ADS-B aircraft if available!
-    this.spawnRegionalAiTraffic(opts.isAustralia ? 'sydney' : opts.locationId);
+    const poolKey = opts.isAustralia ? 'sydney' : opts.isUk ? 'uk' : opts.locationId;
+    this.spawnRegionalAiTraffic(poolKey);
     if (this.enabled && opts.isGoogleTiles) {
       this.fetchLiveOpenSky();
     }
@@ -170,6 +172,7 @@ export class AirTrafficManager {
 
     const pools: Record<string, string[]> = {
       sydney: ['QFA421', 'VOZ812', 'JST504', 'ANZ108', 'REX215', 'QFA007', 'SIA231', 'UAE414'],
+      uk: ['BAW117', 'EZY402', 'VIR025', 'EXS814', 'RYR612', 'LOG318', 'KLM921', 'BAW472'],
       sfo: ['UAL863', 'SWA419', 'ASA112', 'DAL904', 'AAL205', 'JBU615', 'BAW285', 'ANA008'],
       nyc: ['JBU114', 'DAL402', 'UAL191', 'AAL002', 'BAW177', 'AFR023', 'SWA708', 'N172NY'],
       tokyo: ['ANA241', 'JAL518', 'SKY702', 'ADO014', 'UAL039', 'SIA634', 'KAL706', 'CPA543'],

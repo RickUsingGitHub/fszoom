@@ -13,6 +13,7 @@ export type LocationRegionId =
   | 'tas'
   | 'nt'
   | 'act'
+  | 'uk'
   | 'intl'
   | 'custom';
 
@@ -23,6 +24,7 @@ export interface LocationPreset {
   subtitle: string;
   atcName: string;
   isAustralia?: boolean;
+  isUk?: boolean;
   lat: number;
   lon: number;
   baseElevationM: number;
