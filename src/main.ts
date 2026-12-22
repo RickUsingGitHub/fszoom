@@ -5,7 +5,7 @@ import { AircraftRig, buildAircraftRig } from './aircraft/AircraftBuilder';
 import { FlightAudio } from './audio/FlightAudio';
 import { CockpitInteractor, DesktopCameraPreset } from './input/CockpitInteractor';
 import { VoiceEngineMic } from './input/VoiceEngineMic';
-import { FlightDynamics } from './physics/FlightDynamics';
+import { FlightDynamics, SupermanPose } from './physics/FlightDynamics';
 import {
   AircraftId,
   ControlInputs,
@@ -30,6 +30,7 @@ import {
 } from './world/LiveEnvironment';
 import { CourseTelemetry, SkyCourseManager } from './world/SkyCourseManager';
 import { OpsEventStatus, SpecialOpsManager } from './world/SpecialOpsManager';
+import { SpeedLinesEffect } from './world/SpeedLinesEffect';
 import { WorldManager } from './world/WorldManager';
 
 // Workaround for Three.js r173-r174 + Meta Quest 2 WebXR black-screen bug:
@@ -198,7 +199,8 @@ class VrStatusPlaque {
     micLevel: number,
     warning: string,
     seatCm: number,
-    envLabel: string
+    envLabel: string,
+    supermanInfo?: { active: boolean; pose: SupermanPose; speedKmh: number; boostNorm: number }
   ): void {
     if (this.shrunk) return;
     this.accum += dt;
@@ -207,27 +209,35 @@ class VrStatusPlaque {
 
     // Skip GPU texture upload when panel content hasn't changed!
     const micBucket = mode === 'arms_out' ? Math.round(micLevel * 25) : 0;
-    const sig = `${mode}|${hint}|${micEnabled}|${micBucket}|${warning}|${seatCm}|${envLabel}`;
+    const smSig = supermanInfo?.active
+      ? `SM|${supermanInfo.pose}|${Math.round(supermanInfo.speedKmh / 2)}|${Math.round(supermanInfo.boostNorm * 10)}`
+      : '';
+    const sig = `${mode}|${smSig}|${hint}|${micEnabled}|${micBucket}|${warning}|${seatCm}|${envLabel}`;
     if (sig === this.lastSignature) return;
     this.lastSignature = sig;
 
     const ctx = this.ctx;
     ctx.clearRect(0, 0, 512, 160);
     ctx.fillStyle = 'rgba(7, 17, 30, 0.86)';
-    ctx.strokeStyle = warning ? '#ef4444' : '#38bdf8';
+    ctx.strokeStyle = warning
+      ? '#ef4444'
+      : supermanInfo?.active && supermanInfo.boostNorm > 0.65
+      ? '#fbbf24'
+      : '#38bdf8';
     ctx.lineWidth = 4;
     ctx.fillRect(4, 4, 504, 152);
     ctx.strokeRect(4, 4, 504, 152);
 
     ctx.font = 'bold 20px monospace';
     ctx.textAlign = 'left';
-    ctx.fillStyle = '#7dd3fc';
-    const modeTitle =
-      mode === 'arms_out'
-        ? `ARMS-OUT · v${APP_VERSION}`
-        : mode === 'cockpit_strict'
-        ? `STRICT · v${APP_VERSION}`
-        : `FORGIVING · v${APP_VERSION}`;
+    ctx.fillStyle = supermanInfo?.active && supermanInfo.boostNorm > 0.65 ? '#fde047' : '#7dd3fc';
+    const modeTitle = supermanInfo?.active
+      ? `SUPERMAN · v${APP_VERSION}`
+      : mode === 'arms_out'
+      ? `ARMS-OUT · v${APP_VERSION}`
+      : mode === 'cockpit_strict'
+      ? `STRICT · v${APP_VERSION}`
+      : `FORGIVING · v${APP_VERSION}`;
     ctx.fillText(modeTitle, 18, 34);
 
     if (warning) {
@@ -243,7 +253,35 @@ class VrStatusPlaque {
       ctx.textAlign = 'left';
     }
 
-    if (mode === 'arms_out') {
+    if (supermanInfo?.active) {
+      const kmh = Math.round(supermanInfo.speedKmh);
+      const isBoost = supermanInfo.pose === 'superman' && supermanInfo.boostNorm > 0.65;
+      const poseLine =
+        supermanInfo.pose === 'hover'
+          ? `FLOAT IN PLACE · ${kmh} km/h`
+          : supermanInfo.pose === 'glide'
+          ? `EAGLE GLIDE · ${kmh} km/h`
+          : isBoost
+          ? `SUPERSONIC · ${kmh} km/h`
+          : `SUPERMAN · ${kmh} km/h`;
+      ctx.fillStyle = isBoost ? '#fef08a' : '#e2e8f0';
+      ctx.font = 'bold 18px monospace';
+      ctx.fillText(poseLine, 18, 70);
+      ctx.fillStyle = '#1e293b';
+      ctx.fillRect(18, 84, 476, 26);
+      ctx.fillStyle =
+        supermanInfo.pose === 'hover'
+          ? '#34d399'
+          : isBoost
+          ? '#f59e0b'
+          : supermanInfo.pose === 'glide'
+          ? '#818cf8'
+          : '#38bdf8';
+      ctx.fillRect(18, 84, 476 * THREE.MathUtils.clamp(kmh / 500, 0, 1), 26);
+      ctx.fillStyle = '#94a3b8';
+      ctx.font = '13px monospace';
+      ctx.fillText('Fists Fwd:200 · Trig:500 · Sides:Hover · A/X:Plane', 18, 136);
+    } else if (mode === 'arms_out') {
       ctx.fillStyle = '#e2e8f0';
       ctx.font = '17px monospace';
       ctx.fillText(
@@ -287,6 +325,7 @@ class FszoomApp {
 
   private aircraftRig: AircraftRig | null = null;
   private vrPlaque: VrStatusPlaque;
+  private speedLines: SpeedLinesEffect;
   private vrVignetteMesh: THREE.Mesh;
   private vrVignetteMat: THREE.MeshBasicMaterial;
   private settings: SimSettings;
@@ -307,6 +346,10 @@ class FszoomApp {
   private lastTrafficSummary: TrafficSummary | null = null;
   private fallbackBannerText = '';
   private fallbackBannerTimer = 0;
+  private lastSupermanPose: SupermanPose = 'superman';
+  private lastSupermanBoost = false;
+  private lastSupermanBoostNorm = 0;
+  private lastSupermanSpeedKmh = 0;
 
   // DOM Elements
   private canvas = document.getElementById('sim-canvas') as HTMLCanvasElement;
@@ -330,6 +373,7 @@ class FszoomApp {
   private scenarioTriggerLabel = document.getElementById('scenario-trigger-label')!;
   private scenarioMenu = document.getElementById('scenario-menu')!;
   private armsHudPanel = document.getElementById('arms-hud-panel')!;
+  private armsHudTitle = document.getElementById('arms-hud-title')!;
   private micBarFill = document.getElementById('mic-bar-fill')!;
   private btnMicToggle = document.getElementById('btn-mic-toggle') as HTMLButtonElement;
   private cockpitTooltip = document.getElementById('cockpit-tooltip')!;
@@ -472,6 +516,9 @@ class FszoomApp {
     this.camera.add(this.vrVignetteMesh);
 
     this.vrPlaque = new VrStatusPlaque();
+    this.speedLines = new SpeedLinesEffect();
+    this.interactor.xrRig.add(this.speedLines.root);
+    this.interactor.setToggleHideAircraftHook(() => this.setHideAircraft(!this.settings.hideAircraft));
     this.interactor.setSeatHeightOffset(this.settings.seatHeightOffsetM);
     this.interactor.setVrPanelHooks(
       this.vrPlaque.root,
@@ -645,11 +692,16 @@ class FszoomApp {
       });
     });
 
-    // Mode cards
+    // Mode cards (including 1-click Superman preset = Arms-Out + Hide Aircraft)
     document.querySelectorAll('#mode-selector .select-card').forEach((btn) => {
       btn.addEventListener('click', () => {
-        const mode = (btn as HTMLElement).dataset.mode as FlightMode;
+        const el = btn as HTMLElement;
+        const mode = el.dataset.mode as FlightMode;
+        const isSupermanCard = el.dataset.superman === 'true';
         this.settings.flightMode = mode;
+        this.settings.hideAircraft = isSupermanCard;
+        this.chkHideAircraft.checked = this.settings.hideAircraft;
+        this.aircraftRig?.setAircraftVisible(!this.settings.hideAircraft);
         this.syncScenarioWorldObjects();
         this.syncUiFromSettings();
         this.saveSettings();
@@ -991,7 +1043,13 @@ class FszoomApp {
       el.classList.toggle('active', (el as HTMLElement).dataset.aircraft === this.settings.aircraftId);
     });
     document.querySelectorAll('#mode-selector .select-card').forEach((el) => {
-      el.classList.toggle('active', (el as HTMLElement).dataset.mode === this.settings.flightMode);
+      const card = el as HTMLElement;
+      const isSupermanCard = card.dataset.superman === 'true';
+      const matches = isSupermanCard
+        ? this.settings.flightMode === 'arms_out' && this.settings.hideAircraft
+        : card.dataset.mode === this.settings.flightMode &&
+          !(card.dataset.mode === 'arms_out' && this.settings.hideAircraft);
+      card.classList.toggle('active', matches);
     });
 
     this.syncScenarioUi();
@@ -1435,10 +1493,16 @@ class FszoomApp {
     this.applyHudVisibility();
   }
 
+  private isSupermanActive(): boolean {
+    return this.settings.flightMode === 'arms_out' && this.settings.hideAircraft;
+  }
+
   private setHideAircraft(hide: boolean): void {
     this.settings.hideAircraft = hide;
     this.chkHideAircraft.checked = hide;
     this.aircraftRig?.setAircraftVisible(!hide);
+    this.syncUiFromSettings();
+    this.updateModeHudLabels();
     this.saveSettings();
   }
 
@@ -1517,20 +1581,34 @@ class FszoomApp {
 
   private updateModeHudLabels(): void {
     const cfg = AIRCRAFT_CONFIGS[this.settings.aircraftId];
-    this.hudAircraftName.textContent = cfg.shortName;
+    const superman = this.isSupermanActive();
+    this.hudAircraftName.textContent = superman ? 'NO PLANE' : cfg.shortName;
 
-    const modeLabel =
-      this.settings.flightMode === 'arms_out'
-        ? 'ARMS-OUT'
-        : this.settings.flightMode === 'cockpit_strict'
-        ? 'STRICT'
-        : 'FORGIVING';
+    const modeLabel = superman
+      ? 'SUPERMAN'
+      : this.settings.flightMode === 'arms_out'
+      ? 'ARMS-OUT'
+      : this.settings.flightMode === 'cockpit_strict'
+      ? 'STRICT'
+      : 'FORGIVING';
     this.hudModeBadge.textContent = modeLabel;
     this.armsHudPanel.classList.toggle('hidden', this.settings.flightMode !== 'arms_out');
+    if (superman) {
+      this.armsHudTitle.textContent = 'SUPERMAN · 200 km/h';
+      this.armsHudPanel.dataset.tip =
+        'VR: Hands together in front (or 1 fist forward) = 200 km/h in hand direction · Trigger = 500 km/h · Hands by sides = Float in place · Arms wide = Eagle glide · A/X = Toggle plane. Desktop: WASD/Mouse steer · Space/Shift = 500 km/h · B = Hover · Ctrl = Air-Brake · R/F = Float Up/Down · X = Toggle plane.';
+    } else {
+      this.armsHudTitle.textContent = 'ARMS-OUT';
+      this.armsHudPanel.dataset.tip =
+        'VR: Spread arms wide & bank! Hum or roar "vrrrroooom!" into mic for thrust, pull Trigger to boost. Desktop: Move mouse or WASD to tilt arms, hold Space/Shift for boost.';
+    }
 
     const helpBtn = document.getElementById('btn-help-hud');
     if (helpBtn) {
-      if (this.settings.flightMode === 'arms_out') {
+      if (superman) {
+        helpBtn.dataset.tip =
+          'Controls Guide (Key H) · Superman: WASD/Mouse Steer · Space 500 km/h · B/Ctrl Hover · R/F Float Up/Down · X Toggle Plane';
+      } else if (this.settings.flightMode === 'arms_out') {
         helpBtn.dataset.tip =
           'Controls Guide (Key H) · Arms-Out: Tilt mouse/WASD like wings · Space boost · Enable Mic for engine noise · +/- Seat';
       } else if (this.settings.flightMode === 'cockpit_strict') {
@@ -1794,8 +1872,13 @@ class FszoomApp {
       headingDeg,
       coldAndDark: startCold,
       startOnGround,
+      supermanMode: this.isSupermanActive(),
       controls: this.controls
     });
+    this.lastSupermanPose = 'superman';
+    this.lastSupermanBoost = false;
+    this.lastSupermanBoostNorm = 0;
+    this.lastSupermanSpeedKmh = this.isSupermanActive() ? 200 : 0;
 
     if (this.aircraftRig) {
       this.aircraftRig.root.position.copy(this.physics.state.position);
@@ -1825,6 +1908,7 @@ class FszoomApp {
         this.helpModal.classList.contains('hidden')
       ) {
         const catapultKey = this.interactor.consumeOneShotKey('KeyC');
+        const supermanActive = this.isSupermanActive();
         const { armsInput } = this.interactor.update(
           dt,
           this.settings.flightMode,
@@ -1832,7 +1916,8 @@ class FszoomApp {
           this.controls,
           this.physics.state,
           micLevel,
-          this.voiceMic.enabled
+          this.voiceMic.enabled,
+          supermanActive
         );
 
         const opsSurfaceY = this.specialOps.sampleSurfaceHeight(
@@ -1849,6 +1934,31 @@ class FszoomApp {
         );
 
         this.physics.step(dt, this.controls, groundY, armsInput, rawDt, this.currentWeather);
+
+        const sm = armsInput?.superman;
+        const smBoostNorm = supermanActive && sm ? sm.boostNorm : 0;
+        const smBoostActive = supermanActive && smBoostNorm > 0.65;
+        if (supermanActive && sm) {
+          if (smBoostActive && !this.lastSupermanBoost) {
+            this.audio.playSonicBoom();
+          }
+          if (
+            sm.pose === 'hover' &&
+            this.lastSupermanPose !== 'hover' &&
+            this.physics.state.airspeedMps > 38
+          ) {
+            this.audio.playHoverBrake();
+          }
+          this.lastSupermanPose = sm.pose;
+          this.lastSupermanBoost = smBoostActive;
+          this.lastSupermanBoostNorm = smBoostNorm;
+          this.lastSupermanSpeedKmh = this.physics.state.airspeedMps * 3.6;
+        } else {
+          this.lastSupermanBoost = false;
+          this.lastSupermanBoostNorm = 0;
+        }
+
+        this.speedLines.update(dt, this.physics.state.airspeedMps, supermanActive, smBoostNorm);
 
         if (catapultKey && this.lastOpsStatus?.onCatapult) {
           this.fireCarrierCatapult();
@@ -1879,7 +1989,9 @@ class FszoomApp {
           this.physics.state,
           this.settings.flightMode === 'arms_out' && this.voiceMic.enabled,
           this.physics.isCranking,
-          this.currentWeather.rainIntensity
+          this.currentWeather.rainIntensity,
+          supermanActive,
+          smBoostActive
         );
         const activePreset = LOCATION_PRESETS[this.settings.locationId];
         this.audio.tickAmbientAtc(dt, {
@@ -1951,7 +2063,13 @@ class FszoomApp {
             micLevel,
             this.physics.state.warnings[0] || this.physics.state.cautions[0] || '',
             Math.round(this.settings.seatHeightOffsetM * 100),
-            envShort
+            envShort,
+            {
+              active: this.isSupermanActive(),
+              pose: this.lastSupermanPose,
+              speedKmh: this.physics.state.airspeedMps * 3.6,
+              boostNorm: this.lastSupermanBoostNorm
+            }
           );
         }
       }
@@ -2038,11 +2156,25 @@ class FszoomApp {
       return;
     }
 
-    this.hudIas.textContent = `${Math.round(s.airspeedKts)} kt`;
+    const superman = this.isSupermanActive();
+    if (superman) {
+      const kmh = Math.round(s.airspeedMps * 3.6);
+      this.hudIas.textContent = `${kmh} km/h`;
+      this.hudThr.textContent =
+        this.lastSupermanPose === 'hover'
+          ? 'HOVER'
+          : this.lastSupermanBoost
+          ? '500 BOOST'
+          : this.lastSupermanPose === 'glide'
+          ? 'GLIDE'
+          : 'CRUISE';
+    } else {
+      this.hudIas.textContent = `${Math.round(s.airspeedKts)} kt`;
+      this.hudThr.textContent = `${Math.round(this.controls.throttle * 100)}%${s.afterburnerActive ? ' AB' : ''}`;
+    }
     this.hudAlt.textContent = `${Math.round(s.altitudeFt)} ft`;
     this.hudHdg.textContent = `${Math.round(s.headingDeg).toString().padStart(3, '0')}°`;
     this.hudVsi.textContent = `${s.verticalSpeedFpm >= 0 ? '+' : ''}${Math.round(s.verticalSpeedFpm)} fpm`;
-    this.hudThr.textContent = `${Math.round(this.controls.throttle * 100)}%${s.afterburnerActive ? ' AB' : ''}`;
     this.hudG.textContent = `${s.gForce.toFixed(1)}G · ${s.aoaDeg.toFixed(0)}°`;
 
     const tileInfo = this.world.getTilesLoadProgress();
@@ -2061,8 +2193,20 @@ class FszoomApp {
       this.hudWarnings.innerHTML = html;
     }
 
-    // Arms-Out mic bar
-    if (this.settings.flightMode === 'arms_out') {
+    // Arms-Out / Superman HUD bar
+    if (superman) {
+      const kmh = Math.round(s.airspeedMps * 3.6);
+      this.armsHudTitle.textContent =
+        this.lastSupermanPose === 'hover'
+          ? `HOVERING · ${kmh} km/h`
+          : this.lastSupermanPose === 'glide'
+          ? `EAGLE GLIDE · ${kmh} km/h`
+          : this.lastSupermanBoost
+          ? `SUPERSONIC · ${kmh} km/h`
+          : `SUPERMAN · ${kmh} km/h`;
+      const pct = this.voiceMic.enabled ? micLevel : THREE.MathUtils.clamp(kmh / 500, 0, 1);
+      this.micBarFill.style.width = `${Math.round(pct * 100)}%`;
+    } else if (this.settings.flightMode === 'arms_out') {
       this.micBarFill.style.width = `${Math.round(micLevel * 100)}%`;
     }
 

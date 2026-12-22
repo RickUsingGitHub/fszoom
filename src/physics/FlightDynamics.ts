@@ -7,11 +7,27 @@ const MPS_TO_KTS = 1.943844;
 const M_TO_FT = 3.28084;
 const MPS_TO_FPM = 196.8504;
 
+export type SupermanPose = 'superman' | 'hover' | 'glide';
+
+export interface SupermanInput {
+  active: boolean;
+  pose: SupermanPose;
+  inVr: boolean;
+  targetSpeedMps: number;       // 0 (hover), 55.56 (200 km/h), up to 138.89 (500 km/h), or glide
+  aimDirLocal: THREE.Vector3;   // Normalized desired flight direction in body frame (+X right, +Y up, -Z forward)
+  hoverTurnRate: number;        // -1..1 yaw turn rate while hovering (thumbstick X / Q,E)
+  hoverClimbMps: number;        // Vertical float m/s while hovering (thumbstick Y / R,F)
+  hoverDriftForwardMps: number; // Gentle horizontal drift while hovering (right stick Y / W,S)
+  hoverDriftRightMps: number;   // Gentle horizontal strafe while hovering (A,D)
+  boostNorm: number;            // 0..1 supersonic boost amount (Trigger / Space / Shift / Mic)
+}
+
 export interface ArmsOutInput {
   pitch: number;      // -1..1
   roll: number;       // -1..1
   yaw: number;        // -1..1
   throttle: number;   // 0..1 (from mic noise or auto-cruise/boost)
+  superman?: SupermanInput;
 }
 
 export class FlightDynamics {
@@ -32,6 +48,10 @@ export class FlightDynamics {
   private readonly _vUp = new THREE.Vector3();
   private readonly _vLocalVel = new THREE.Vector3();
   private readonly _vForce = new THREE.Vector3();
+  private readonly _vTargetVel = new THREE.Vector3();
+  private readonly _vWorldAim = new THREE.Vector3();
+  private readonly _yAxis = new THREE.Vector3(0, 1, 0);
+  private readonly _yawQuat = new THREE.Quaternion();
   private readonly _invQuat = new THREE.Quaternion();
   private readonly _dq = new THREE.Quaternion();
   private readonly _euler = new THREE.Euler(0, 0, 0, 'YXZ');
@@ -90,9 +110,17 @@ export class FlightDynamics {
     headingDeg: number;
     coldAndDark: boolean;
     startOnGround?: boolean;
+    supermanMode?: boolean;
     controls: ControlInputs;
   }): void {
-    const { startPos, headingDeg, coldAndDark, startOnGround = false, controls } = options;
+    const {
+      startPos,
+      headingDeg,
+      coldAndDark,
+      startOnGround = false,
+      supermanMode = false,
+      controls
+    } = options;
     this.starterTimer = 0;
     this.starterLatchTime = 0;
     this.justTouchedDown = false;
@@ -147,20 +175,22 @@ export class FlightDynamics {
       controls.trim = 0;
     } else {
       // Launch at healthy, energetic cruise speed with slight positive pitch trim for instant 1G level flight!
+      const isSupermanLaunch = this.mode === 'arms_out' && supermanMode;
       const cruiseLaunchKts = Math.min(this.config.cruiseSpeedKts * 0.96, 340);
-      const initSpeedMps =
-        this.mode === 'arms_out'
-          ? this.config.armsCruiseSpeedMps
-          : cruiseLaunchKts / MPS_TO_KTS;
-      this._tmpEuler.set(THREE.MathUtils.degToRad(1.4), headingRad, 0, 'YXZ');
+      const initSpeedMps = isSupermanLaunch
+        ? 200 / 3.6
+        : this.mode === 'arms_out'
+        ? this.config.armsCruiseSpeedMps
+        : cruiseLaunchKts / MPS_TO_KTS;
+      this._tmpEuler.set(isSupermanLaunch ? 0 : THREE.MathUtils.degToRad(1.4), headingRad, 0, 'YXZ');
       this.state.quaternion.setFromEuler(this._tmpEuler);
       this._vForward.set(0, 0, -1).applyQuaternion(this.state.quaternion);
       this.state.velocity.copy(this._vForward).multiplyScalar(initSpeedMps);
       this.state.velocity.y = 0; // Perfectly level horizontal velocity vector at spawn
       this.state.onGround = false;
       this.wasOnGround = false;
-      this.state.engineRunning = true;
-      this.state.engineRpmNorm = 0.84;
+      this.state.engineRunning = !isSupermanLaunch;
+      this.state.engineRpmNorm = isSupermanLaunch ? 0 : 0.84;
       controls.pitch = 0;
       controls.roll = 0;
       controls.yaw = 0;
@@ -207,6 +237,11 @@ export class FlightDynamics {
     groundHeightM: number,
     weather?: LiveWeatherState
   ): void {
+    if (arms.superman?.active) {
+      this.stepSuperman(dt, arms, groundHeightM, weather);
+      return;
+    }
+
     const s = this.state;
     const cfg = this.config;
 
@@ -271,6 +306,143 @@ export class FlightDynamics {
     s.cautions.length = 0;
 
     const gApprox = 1.0 / Math.max(0.35, Math.cos(newRoll));
+    this.updateDerivedMetrics(groundHeightM, gApprox);
+  }
+
+  private stepSuperman(
+    dt: number,
+    arms: ArmsOutInput,
+    groundHeightM: number,
+    weather?: LiveWeatherState
+  ): void {
+    const s = this.state;
+    const sm = arms.superman!;
+
+    s.engineRunning = false;
+    s.engineCranking = false;
+    s.engineRpmNorm = sm.boostNorm;
+    s.afterburnerActive = sm.boostNorm > 0.65;
+
+    this._euler.setFromQuaternion(s.quaternion, 'YXZ');
+    let newPitch = this._euler.x;
+    let newYaw = this._euler.y;
+    let newRoll = this._euler.z;
+    let gApprox = 1.0;
+
+    if (sm.pose === 'hover') {
+      const levelLerp = 1 - Math.exp(-dt * 6.5);
+      newPitch = THREE.MathUtils.lerp(this._euler.x, 0, levelLerp);
+      newRoll = THREE.MathUtils.lerp(this._euler.z, 0, levelLerp);
+      newYaw = this._euler.y - sm.hoverTurnRate * 1.45 * dt;
+
+      this._yawQuat.setFromAxisAngle(this._yAxis, newYaw);
+      this._vTargetVel
+        .set(sm.hoverDriftRightMps, 0, -sm.hoverDriftForwardMps)
+        .applyQuaternion(this._yawQuat);
+      this._vTargetVel.y = sm.hoverClimbMps;
+
+      s.velocity.lerp(this._vTargetVel, 1 - Math.exp(-dt * 5.0));
+      const noHoverInput =
+        Math.abs(sm.hoverClimbMps) < 0.05 &&
+        Math.abs(sm.hoverDriftForwardMps) < 0.05 &&
+        Math.abs(sm.hoverDriftRightMps) < 0.05;
+      if (noHoverInput && s.velocity.lengthSq() < 0.0064) {
+        s.velocity.set(0, 0, 0);
+      }
+      gApprox = 1.0;
+    } else if (sm.pose === 'superman') {
+      const aim = sm.aimDirLocal;
+      const rawAimYaw = Math.atan2(aim.x, Math.max(0.18, -aim.z));
+      const aimYaw =
+        Math.abs(rawAimYaw) < 0.06
+          ? 0
+          : THREE.MathUtils.clamp(rawAimYaw - Math.sign(rawAimYaw) * 0.06, -1.35, 1.35);
+      newYaw = this._euler.y - aimYaw * 1.65 * dt;
+
+      const aimPitch = THREE.MathUtils.clamp(
+        Math.asin(THREE.MathUtils.clamp(aim.y, -0.95, 0.95)),
+        -1.36,
+        1.36
+      );
+
+      const orientLerp = 1 - Math.exp(-dt * 5.6);
+      if (sm.inVr) {
+        // Gentle VR comfort tilt while true 3D velocity vector follows exact hand aim!
+        const comfortPitch = THREE.MathUtils.clamp(aimPitch * 0.28, -0.26, 0.26);
+        const comfortRoll = THREE.MathUtils.clamp(-aimYaw * 0.38, -0.36, 0.36);
+        newPitch = THREE.MathUtils.lerp(this._euler.x, comfortPitch, orientLerp);
+        newRoll = THREE.MathUtils.lerp(this._euler.z, comfortRoll, orientLerp);
+      } else {
+        const targetPitch = THREE.MathUtils.clamp(aimPitch, -1.15, 1.15);
+        const targetRoll = THREE.MathUtils.clamp(-aimYaw * 0.45, -0.45, 0.45);
+        newPitch = THREE.MathUtils.lerp(this._euler.x, targetPitch, orientLerp);
+        newRoll = THREE.MathUtils.lerp(this._euler.z, targetRoll, orientLerp);
+      }
+
+      this._yawQuat.setFromAxisAngle(this._yAxis, newYaw);
+      this._vWorldAim.set(aim.x * 0.55, aim.y, Math.min(-0.08, aim.z));
+      if (this._vWorldAim.lengthSq() > 0.0001) {
+        this._vWorldAim.normalize();
+      } else {
+        this._vWorldAim.set(0, 0, -1);
+      }
+      this._vWorldAim.applyQuaternion(this._yawQuat);
+      this._vTargetVel.copy(this._vWorldAim).multiplyScalar(sm.targetSpeedMps);
+
+      s.velocity.lerp(this._vTargetVel, 1 - Math.exp(-dt * 3.4));
+      gApprox = 1.0 / Math.max(0.55, Math.cos(newRoll));
+    } else {
+      // Eagle Glide (arms spread wide in Superman mode)
+      const maxRoll = sm.inVr ? 0.75 : 1.05;
+      const targetRoll = THREE.MathUtils.clamp(-arms.roll * maxRoll, -maxRoll, maxRoll);
+      const targetPitch = THREE.MathUtils.clamp(arms.pitch * 0.78, -0.78, 0.78);
+
+      newRoll = THREE.MathUtils.lerp(this._euler.z, targetRoll, 1 - Math.exp(-dt * 5.0));
+      newPitch = THREE.MathUtils.lerp(this._euler.x, targetPitch, 1 - Math.exp(-dt * 4.6));
+
+      const bankTurnRate = Math.sin(newRoll) * 0.95;
+      const directYawRate = -arms.yaw * 0.65;
+      newYaw = this._euler.y + (bankTurnRate + directYawRate) * dt;
+
+      this._tmpEuler.set(newPitch, newYaw, newRoll, 'YXZ');
+      this._vWorldAim.set(0, 0, -1).applyEuler(this._tmpEuler);
+      this._vTargetVel.copy(this._vWorldAim).multiplyScalar(sm.targetSpeedMps);
+      s.velocity.lerp(this._vTargetVel, 1 - Math.exp(-dt * 3.0));
+      gApprox = 1.0 / Math.max(0.45, Math.cos(newRoll));
+    }
+
+    this._tmpEuler.set(newPitch, newYaw, newRoll, 'YXZ');
+    s.quaternion.setFromEuler(this._tmpEuler);
+
+    if (weather && weather.turbulence > 0.2 && sm.pose !== 'hover') {
+      const t = this.turbClock;
+      const bump = weather.turbulence * 0.8;
+      s.velocity.y += (Math.sin(t * 2.5) * 0.55 + Math.cos(t * 4.9) * 0.45) * bump;
+    }
+
+    s.position.addScaledVector(s.velocity, dt);
+
+    // Soft ground cushion so player can hover right over landmarks without crashing
+    const minAlt = groundHeightM + 3.5;
+    if (s.position.y < minAlt) {
+      s.position.y = minAlt;
+      if (s.velocity.y < 0) s.velocity.y = 0;
+    }
+
+    s.onGround = false;
+    this.wasOnGround = false;
+    s.stalled = false;
+    s.overspeed = false;
+    s.flapOverspeed = false;
+    s.gearWarning = false;
+    s.crashed = false;
+    s.blackoutAlpha = 0;
+    s.redoutAlpha = 0;
+    s.aoaDeg = 0;
+    s.slipDeg = 0;
+    s.warnings.length = 0;
+    s.cautions.length = 0;
+
     this.updateDerivedMetrics(groundHeightM, gApprox);
   }
 

@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
-    <title>Fszoom v1.3.0 — Flight Simulator Zoom (VR &amp; Desktop)</title>
+    <title>Fszoom v1.3.1 — Flight Simulator Zoom (VR &amp; Desktop)</title>
     <link
       rel="icon"
       type="image/svg+xml"
@@ -21,7 +21,7 @@
     <div id="hud-overlay" class="hidden">
       <div class="hud-card hud-telemetry">
         <div class="hud-title-row">
-          <span id="hud-version-badge" class="badge badge-muted">v1.3.0</span>
+          <span id="hud-version-badge" class="badge badge-muted">v1.3.1</span>
           <span id="hud-aircraft-name" class="badge">CESSNA 172</span>
           <span id="hud-mode-badge" class="badge badge-accent">COCKPIT · FORGIVING</span>
           <span id="hud-scenery-badge" class="badge badge-muted">PROCEDURAL BAY</span>
@@ -46,7 +46,7 @@
         data-tip="VR: Spread arms wide &amp; bank! Hum or roar &quot;vrrrroooom!&quot; into mic for thrust, pull Trigger to boost. Desktop: Move mouse or WASD to tilt arms, hold Space/Shift for boost."
       >
         <div class="arms-header">
-          <span>ARMS-OUT</span>
+          <span id="arms-hud-title">ARMS-OUT</span>
           <button id="btn-mic-toggle" class="btn-mini" data-tip="Toggle microphone engine-noise throttle">Enable Mic</button>
         </div>
         <div class="mic-bar-track">
@@ -149,7 +149,7 @@
       <div class="modal-shell">
         <header class="modal-header">
           <div>
-            <h1>Fszoom <span id="app-version-label" class="ver-tag">v1.3.0</span></h1>
+            <h1>Fszoom <span id="app-version-label" class="ver-tag">v1.3.1</span></h1>
             <p class="subtitle">Flight Simulator Zoom · WebXR &amp; Desktop · Google 3D Maps</p>
           </div>
           <div class="header-right-actions">
@@ -216,6 +216,14 @@
                 data-tip="Spread your arms wide like wings to bank &amp; pitch (or move mouse / WASD on desktop). Optional mic detects your &quot;vrrrrooom!&quot; engine noises for throttle!"
               >
                 <div class="card-name">🙌 Arms-Out</div>
+              </button>
+              <button
+                class="select-card mode-card-compact"
+                data-mode="arms_out"
+                data-superman="true"
+                data-tip="No-plane Superman flight! VR: Hands together in front (or 1 fist forward) = 200 km/h in hand direction, Trigger = 500 km/h sonic dash, Hands by sides = Float in place, Arms wide = Eagle glide. Desktop: WASD/Mouse steer, Space = 500 km/h, B/Ctrl = Hover."
+              >
+                <div class="card-name">🦸 Superman</div>
               </button>
               <button
                 class="select-card mode-card-compact active"
@@ -529,11 +537,12 @@
               <div><dt>Floating VR Panel Top Bar</dt><dd>Grab dark bar to move · Grey/Green = Seat −/+ · Blue = Shrink</dd></div>
             </dl>
 
-            <h2 style="margin-top: 14px;">🙌 Arms-Out Mode</h2>
+            <h2 style="margin-top: 14px;">🙌 Arms-Out &amp; 🦸 Superman Mode</h2>
             <ul class="help-bullets">
               <li><strong>VR (Controllers or Bare Hands):</strong> Hold arms out like wings — tilt left/right to bank, raise/lower to climb/dive, twist to yaw. Pull <strong>Trigger</strong> for boost!</li>
-              <li><strong>Desktop / Mac:</strong> Move mouse or press <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> to tilt wings; hold <kbd>Space</kbd> or <kbd>Shift</kbd> for boost.</li>
-              <li><strong>Engine-Noise Mic (Optional):</strong> Enable mic and hum or roar <em>"vrrrroooom!"</em> for live voice-controlled throttle!</li>
+              <li><strong>🦸 Superman VR (No Plane):</strong> Hands together in front (or 1 fist punched forward) = <strong>200 km/h</strong> in hand direction · <strong>Trigger</strong> = <strong>500 km/h</strong> sonic dash · Hands by sides = <strong>Float in place</strong> (Thumbsticks float up/down/turn) · Arms wide = <strong>Eagle Glide</strong> · <kbd>A</kbd>/<kbd>X</kbd> = toggle plane.</li>
+              <li><strong>🦸 Superman Desktop / Mac:</strong> <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or Mouse steer · Hold <kbd>Space</kbd>/<kbd>Shift</kbd> = <strong>500 km/h</strong> · <kbd>B</kbd> = toggle Hover · Hold <kbd>Ctrl</kbd> = air-brake Hover · <kbd>R</kbd>/<kbd>F</kbd> = float up/down while hovering · <kbd>X</kbd> = toggle plane.</li>
+              <li><strong>Engine-Noise Mic (Optional):</strong> Enable mic and hum or roar <em>"vrrrroooom!"</em> for live voice-controlled throttle or Superman boost!</li>
             </ul>
 
             <h2 style="margin-top: 14px;">🚀 Cold &amp; Dark, Carrier &amp; Bush Ops</h2>

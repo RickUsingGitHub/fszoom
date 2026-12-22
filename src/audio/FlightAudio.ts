@@ -61,6 +61,8 @@ export class FlightAudio {
   private atcCooldown = 7;
   private engineVolume = 0.45;
   private isAtcSpeaking = false;
+  private lastSonicBoomAt = 0;
+  private lastHoverBrakeAt = 0;
 
   constructor() {
     // Pre-warm asynchronous browser speechSynthesis voice list (Chrome/Safari/Edge load it lazily)
@@ -742,11 +744,86 @@ export class FlightAudio {
     src.start(start);
   }
 
+  public playSonicBoom(): void {
+    if (this.paused || !this.ctx || !this.masterGain) return;
+    const now = this.ctx.currentTime;
+    if (now - this.lastSonicBoomAt < 2.5) return;
+    this.lastSonicBoomAt = now;
+
+    // Deep sub-bass punch
+    const sub = this.ctx.createOscillator();
+    sub.type = 'sine';
+    sub.frequency.setValueAtTime(92, now);
+    sub.frequency.exponentialRampToValueAtTime(26, now + 0.38);
+    const subGain = this.ctx.createGain();
+    subGain.gain.setValueAtTime(0.65, now);
+    subGain.gain.exponentialRampToValueAtTime(0.008, now + 0.42);
+    sub.connect(subGain);
+    subGain.connect(this.masterGain);
+    sub.start(now);
+    sub.stop(now + 0.44);
+
+    // Filtered pressure crack burst
+    const dur = 0.28;
+    const bufSize = Math.floor(this.ctx.sampleRate * dur);
+    const buf = this.ctx.createBuffer(1, bufSize, this.ctx.sampleRate);
+    const ch = buf.getChannelData(0);
+    for (let i = 0; i < bufSize; i++) {
+      const t = i / bufSize;
+      ch[i] = (Math.random() * 2 - 1) * Math.pow(1 - t, 2.2);
+    }
+    const src = this.ctx.createBufferSource();
+    src.buffer = buf;
+    const bp = this.ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.setValueAtTime(650, now);
+    bp.frequency.exponentialRampToValueAtTime(190, now + dur);
+    bp.Q.value = 0.9;
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0.42, now);
+    g.gain.exponentialRampToValueAtTime(0.008, now + dur);
+    src.connect(bp);
+    bp.connect(g);
+    g.connect(this.masterGain);
+    src.start(now);
+  }
+
+  public playHoverBrake(): void {
+    if (this.paused || !this.ctx || !this.masterGain) return;
+    const now = this.ctx.currentTime;
+    if (now - this.lastHoverBrakeAt < 1.5) return;
+    this.lastHoverBrakeAt = now;
+
+    const dur = 0.45;
+    const bufSize = Math.floor(this.ctx.sampleRate * dur);
+    const buf = this.ctx.createBuffer(1, bufSize, this.ctx.sampleRate);
+    const ch = buf.getChannelData(0);
+    for (let i = 0; i < bufSize; i++) {
+      const t = i / bufSize;
+      ch[i] = (Math.random() * 2 - 1) * Math.sin(t * Math.PI) * 0.9;
+    }
+    const src = this.ctx.createBufferSource();
+    src.buffer = buf;
+    const lp = this.ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.setValueAtTime(900, now);
+    lp.frequency.exponentialRampToValueAtTime(180, now + dur);
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0.30, now);
+    g.gain.exponentialRampToValueAtTime(0.008, now + dur);
+    src.connect(lp);
+    lp.connect(g);
+    g.connect(this.masterGain);
+    src.start(now);
+  }
+
   public update(
     state: FlightState,
     suppressEngineForMic: boolean,
     isCranking = false,
-    rainIntensity = 0
+    rainIntensity = 0,
+    supermanMode = false,
+    supermanBoost = false
   ): void {
     if (
       this.paused ||
@@ -769,6 +846,38 @@ export class FlightAudio {
     const micDuck = suppressEngineForMic ? 0.32 : 1.0;
     const atcDuck = this.isAtcSpeaking ? 0.42 : 1.0;
     const engScale = this.engineVolume * micDuck * atcDuck;
+
+    if (supermanMode) {
+      // Pure superhero wind rush — silence mechanical prop/jet engine oscillators!
+      this.engineGain.gain.setTargetAtTime(0, now, 0.08);
+      const kmh = state.airspeedMps * 3.6;
+      const speedNorm = THREE.MathUtils.clamp(kmh / 500, 0, 1.15);
+      const freq =
+        kmh < 200
+          ? THREE.MathUtils.lerp(180, 460, kmh / 200)
+          : THREE.MathUtils.lerp(460, 1150, Math.min(1, (kmh - 200) / 300));
+      const windLevel =
+        kmh < 200
+          ? THREE.MathUtils.lerp(0.012, 0.18, kmh / 200)
+          : THREE.MathUtils.lerp(0.18, 0.48, Math.min(1, (kmh - 200) / 300));
+      this.windFilter.frequency.setTargetAtTime(freq + (supermanBoost ? 140 : 0), now, 0.08);
+      this.windGain.gain.setTargetAtTime(
+        Math.min(0.62, windLevel * (0.25 + this.engineVolume * 0.75) * (0.85 + speedNorm * 0.15)) *
+          micDuck *
+          atcDuck,
+        now,
+        0.08
+      );
+      if (this.rainGain) {
+        this.rainGain.gain.setTargetAtTime(
+          THREE.MathUtils.clamp(rainIntensity, 0, 1) * 0.22 * micDuck,
+          now,
+          0.15
+        );
+      }
+      this.stallGain.gain.setTargetAtTime(0, now, 0.04);
+      return;
+    }
 
     if (isCranking && !state.engineRunning) {
       // Rhythmic starter motor chug-chug-chug!
