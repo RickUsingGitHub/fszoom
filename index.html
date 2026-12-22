@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
-    <title>SkyQuest VR v1.2.7 — Google 3D Maps Flight Simulator</title>
+    <title>SkyQuest VR v1.2.8 — Google 3D Maps Flight Simulator</title>
     <link rel="stylesheet" href="/src/styles.css" />
   </head>
   <body>
@@ -16,7 +16,7 @@
     <div id="hud-overlay" class="hidden">
       <div class="hud-card hud-telemetry">
         <div class="hud-title-row">
-          <span id="hud-version-badge" class="badge badge-muted">v1.2.7</span>
+          <span id="hud-version-badge" class="badge badge-muted">v1.2.8</span>
           <span id="hud-aircraft-name" class="badge">CESSNA 172</span>
           <span id="hud-mode-badge" class="badge badge-accent">COCKPIT · FORGIVING</span>
           <span id="hud-scenery-badge" class="badge badge-muted">PROCEDURAL BAY</span>
@@ -71,6 +71,7 @@
         <button id="btn-catapult" class="btn-catapult hidden" type="button" title="Key C">🔥 Catapult Launch</button>
         <button id="btn-enter-vr" class="btn-vr">Enter Quest 2 VR</button>
         <button id="btn-recenter" class="btn-ghost" title="Reset Flight / Respawn">Reset Flight</button>
+        <button id="btn-help-hud" class="btn-ghost" type="button" title="Controls & Help (Key H)">? Help</button>
         <button id="btn-menu" class="btn-ghost">Menu / Settings</button>
       </div>
       <div class="topbar-sub-row">
@@ -107,10 +108,13 @@
       <div class="modal-shell">
         <header class="modal-header">
           <div>
-            <h1>SkyQuest VR <span id="app-version-label" class="ver-tag">v1.2.7</span></h1>
+            <h1>SkyQuest VR <span id="app-version-label" class="ver-tag">v1.2.8</span></h1>
             <p class="subtitle">Meta Quest 2 WebXR Flight Simulator · Google Maps Photorealistic 3D Tiles</p>
           </div>
-          <div class="vr-status-pill" id="vr-support-pill">Checking WebXR...</div>
+          <div class="header-right-actions">
+            <button id="btn-help-menu" class="btn-ghost btn-help-pill" type="button">? Controls &amp; Help</button>
+            <div class="vr-status-pill" id="vr-support-pill">Checking WebXR...</div>
+          </div>
         </header>
 
         <div class="modal-grid">
@@ -316,6 +320,79 @@
           <div class="footer-buttons">
             <button id="btn-launch-desktop" class="btn-primary">Launch Flight (Desktop / Preview)</button>
             <button id="btn-launch-vr" class="btn-vr">Launch in Quest 2 VR</button>
+          </div>
+        </footer>
+      </div>
+    </div>
+
+    <!-- Controls & Help Reference Modal -->
+    <div id="help-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="help-modal-title">
+      <div class="modal-shell help-shell">
+        <header class="modal-header">
+          <div>
+            <h1 id="help-modal-title">Controls &amp; Flight Guide</h1>
+            <p class="subtitle">Desktop / Mac Keyboard &amp; Mouse · Meta Quest 2 VR · Cold &amp; Dark &amp; Carrier Ops</p>
+          </div>
+          <button id="btn-help-close-top" class="btn-ghost" type="button">✕ Close (Esc / H)</button>
+        </header>
+
+        <div class="help-grid">
+          <section class="panel">
+            <h2>⌨️ Desktop / Mac — Flight &amp; Camera</h2>
+            <dl class="key-list">
+              <div><dt><kbd>W</kbd> / <kbd>S</kbd> or <kbd>↑</kbd> / <kbd>↓</kbd></dt><dd>Pitch nose down / up</dd></div>
+              <div><dt><kbd>A</kbd> / <kbd>D</kbd> or <kbd>←</kbd> / <kbd>→</kbd></dt><dd>Bank / Roll left &amp; right</dd></div>
+              <div><dt><kbd>Q</kbd> / <kbd>E</kbd></dt><dd>Rudder (Yaw left / right)</dd></div>
+              <div><dt><kbd>R</kbd> / <kbd>Shift</kbd> · <kbd>F</kbd> / <kbd>Ctrl</kbd></dt><dd>Throttle up / down (F/A-18 &gt;85% = Afterburner)</dd></div>
+              <div><dt><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> <kbd>4</kbd></dt><dd>Cockpit Views: Pilot · Left · Center/Lower · Right</dd></div>
+              <div><dt>Drag Sky / Right-Drag</dt><dd>Free-look around the cockpit &amp; scenery</dd></div>
+              <div><dt>Mouse Wheel</dt><dd>Zoom cockpit FOV in / out</dd></div>
+              <div><dt><kbd>+</kbd> / <kbd>−</kbd> or <kbd>PgUp</kbd> / <kbd>PgDn</kbd></dt><dd>Raise / lower Pilot Seat Height (see over nose)</dd></div>
+              <div><dt>Click / Drag 3D Controls</dt><dd>Grab Yoke/Stick, Throttle, Mixture, Trim &amp; flip any switch</dd></div>
+              <div><dt><kbd>H</kbd> · <kbd>Esc</kbd></dt><dd>Toggle Help · Open/Close Hangar Menu</dd></div>
+            </dl>
+
+            <h2 style="margin-top: 14px;">🎛️ Aircraft Systems &amp; Special Ops</h2>
+            <dl class="key-list">
+              <div><dt><kbd>M</kbd> · <kbd>V</kbd> · <kbd>I</kbd></dt><dd>Master Battery · Avionics/HUD · Tap/Hold Starter</dd></div>
+              <div><dt><kbd>[</kbd> / <kbd>]</kbd></dt><dd>Flaps retract / extend (0° · 10° · 20° · 30°)</dd></div>
+              <div><dt><kbd>G</kbd> · <kbd>K</kbd></dt><dd>Landing Gear · Speedbrake (F/A-18 Hornet)</dd></div>
+              <div><dt><kbd>P</kbd> · <kbd>B</kbd></dt><dd>Toggle Parking Brake · Hold Wheel Brakes</dd></div>
+              <div><dt><kbd>U</kbd> / <kbd>J</kbd> · <kbd>T</kbd> / <kbd>Y</kbd></dt><dd>Fuel Mixture Rich/Cutoff · Elevator Pitch Trim</dd></div>
+              <div><dt><kbd>C</kbd></dt><dd>Fire Steam Catapult #1 on USS SkyQuest Carrier</dd></div>
+            </dl>
+          </section>
+
+          <section class="panel">
+            <h2>🥽 Meta Quest 2 VR Controls</h2>
+            <dl class="key-list">
+              <div><dt>Trigger / Grip (Reach or Ray)</dt><dd>Grab Yoke/Stick, drag Throttle/Mixture/Trim, flip switches</dd></div>
+              <div><dt>Left / Right Thumbsticks</dt><dd>Backup Rudder &amp; Throttle (L) · Backup Pitch &amp; Roll (R)</dd></div>
+              <div><dt>Thumbstick Click or <kbd>B</kbd> / <kbd>Y</kbd></dt><dd>Recenter seated pilot position</dd></div>
+              <div><dt>Floating VR Panel Top Bar</dt><dd>Grab dark bar to move · Grey/Green = Seat −/+ · Blue = Shrink</dd></div>
+            </dl>
+
+            <h2 style="margin-top: 14px;">🙌 Arms-Out Mode</h2>
+            <ul class="help-bullets">
+              <li><strong>VR (Controllers or Bare Hands):</strong> Hold arms out like wings — tilt left/right to bank, raise/lower to climb/dive, twist to yaw. Pull <strong>Trigger</strong> for boost!</li>
+              <li><strong>Desktop / Mac:</strong> Move mouse or press <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> to tilt wings; hold <kbd>Space</kbd> or <kbd>Shift</kbd> for boost.</li>
+              <li><strong>Engine-Noise Mic (Optional):</strong> Enable mic and hum or roar <em>"vrrrroooom!"</em> for live voice-controlled throttle!</li>
+            </ul>
+
+            <h2 style="margin-top: 14px;">🚀 Cold &amp; Dark, Carrier &amp; Bush Ops</h2>
+            <ul class="help-bullets">
+              <li><strong>Cold &amp; Dark Start (Strict):</strong> Flip <strong>Master (<kbd>M</kbd>)</strong> → <strong>Avionics (<kbd>V</kbd>)</strong> → push <strong>Mixture Rich (<kbd>U</kbd>)</strong> on props → tap/hold <strong>Starter (<kbd>I</kbd>)</strong> → release <strong>Park Brake (<kbd>P</kbd>)</strong>!</li>
+              <li><strong>USS SkyQuest Carrier:</strong> Push full throttle (&gt;85%) or press <kbd>C</kbd> / click <em>Catapult Launch</em>. On landing, follow the glowing port-side <strong>Fresnel "Meatball"</strong> and touch down across the 4 stern wires to trap!</li>
+              <li><strong>STOL Bush Strip:</strong> Extend full Flaps (<kbd>]</kbd>) in the Carbon Cub, touch down slow (~35 kt), and brake short to score your rollout distance in feet.</li>
+              <li><strong>ANC Engine Volume:</strong> Use the top-right 🔊 slider or Mute button to dial down engine roar so ATC radio chatter stays crystal clear.</li>
+            </ul>
+          </section>
+        </div>
+
+        <footer class="modal-footer">
+          <div class="footer-status">Tip: You can open this guide anytime mid-flight by pressing <strong>H</strong> or clicking <strong>? Help</strong>.</div>
+          <div class="footer-buttons">
+            <button id="btn-help-close" class="btn-primary" type="button">Got It — Back to Cockpit</button>
           </div>
         </footer>
       </div>

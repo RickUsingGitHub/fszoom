@@ -309,6 +309,7 @@ class SkyQuestApp {
   // DOM Elements
   private canvas = document.getElementById('sim-canvas') as HTMLCanvasElement;
   private menuModal = document.getElementById('menu-modal')!;
+  private helpModal = document.getElementById('help-modal')!;
   private hudOverlay = document.getElementById('hud-overlay')!;
   private topbarActions = document.getElementById('topbar-actions')!;
   private cameraViewsBar = document.getElementById('camera-views-bar')!;
@@ -806,6 +807,24 @@ class SkyQuestApp {
       this.openMenu();
     });
 
+    // Help & Controls Modal (accessible from both Hangar & live in-flight HUD + H key!)
+    document.getElementById('btn-help-hud')!.addEventListener('click', () => {
+      if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+      this.openHelp();
+    });
+    document.getElementById('btn-help-menu')!.addEventListener('click', () => {
+      this.openHelp();
+    });
+    document.getElementById('btn-help-close')!.addEventListener('click', () => {
+      this.closeHelp();
+    });
+    document.getElementById('btn-help-close-top')!.addEventListener('click', () => {
+      this.closeHelp();
+    });
+    this.helpModal.addEventListener('click', (e) => {
+      if (e.target === this.helpModal) this.closeHelp();
+    });
+
     // Mic Toggle inside Arms-Out HUD
     this.btnMicToggle.addEventListener('click', async () => {
       if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
@@ -821,11 +840,22 @@ class SkyQuestApp {
     });
 
     window.addEventListener('keydown', (e) => {
+      const tag = (e.target as HTMLElement)?.tagName;
+      if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;
+
       if (e.code === 'Escape') {
-        if (this.menuModal.classList.contains('hidden')) {
+        if (!this.helpModal.classList.contains('hidden')) {
+          this.closeHelp();
+        } else if (this.menuModal.classList.contains('hidden')) {
           this.openMenu();
         } else if (this.simRunning) {
           this.closeMenu();
+        }
+      } else if (e.code === 'KeyH' && !e.repeat) {
+        if (this.helpModal.classList.contains('hidden')) {
+          this.openHelp();
+        } else {
+          this.closeHelp();
         }
       }
     });
@@ -1051,7 +1081,27 @@ class SkyQuestApp {
     }
   }
 
+  private openHelp(): void {
+    this.interactor.clearTransientInputs();
+    if (this.menuModal.classList.contains('hidden')) {
+      this.audio.setPaused(true);
+    }
+    this.helpModal.classList.remove('hidden');
+  }
+
+  private closeHelp(): void {
+    this.helpModal.classList.add('hidden');
+    this.interactor.clearTransientInputs();
+    if (this.simRunning && this.menuModal.classList.contains('hidden')) {
+      this.audio.setPaused(false);
+    }
+    if (document.activeElement instanceof HTMLElement) {
+      document.activeElement.blur();
+    }
+  }
+
   private openMenu(): void {
+    this.helpModal.classList.add('hidden');
     this.audio.setPaused(true);
     this.interactor.clearTransientInputs();
     this.menuModal.classList.remove('hidden');
@@ -1337,7 +1387,11 @@ class SkyQuestApp {
         sendVrLog('vr_seat_recentered', { aircraft: this.settings.aircraftId });
       }
 
-      if (this.simRunning && this.menuModal.classList.contains('hidden')) {
+      if (
+        this.simRunning &&
+        this.menuModal.classList.contains('hidden') &&
+        this.helpModal.classList.contains('hidden')
+      ) {
         const catapultKey = this.interactor.consumeOneShotKey('KeyC');
         const { armsInput } = this.interactor.update(
           dt,
