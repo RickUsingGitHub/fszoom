@@ -324,6 +324,10 @@ class SkyQuestApp {
   private skyTooltip = document.getElementById('sky-tooltip')!;
   private tooltipTarget: HTMLElement | null = null;
   private tooltipPinned = false;
+  private scenarioWrap = document.getElementById('scenario-select-wrap')!;
+  private scenarioTrigger = document.getElementById('scenario-trigger') as HTMLButtonElement;
+  private scenarioTriggerLabel = document.getElementById('scenario-trigger-label')!;
+  private scenarioMenu = document.getElementById('scenario-menu')!;
   private armsHudPanel = document.getElementById('arms-hud-panel')!;
   private micBarFill = document.getElementById('mic-bar-fill')!;
   private btnMicToggle = document.getElementById('btn-mic-toggle') as HTMLButtonElement;
@@ -420,9 +424,6 @@ class SkyQuestApp {
         this.audio.speakAtc('SkyQuest One, fantastic run, course complete!');
       }
     });
-    this.skyCourse.setEnabled(
-      this.settings.enableSkyRings && this.settings.launchScenario !== 'free_flight'
-    );
     this.specialOps = new SpecialOpsManager(this.scene, {
       onCatapultFire: () => {
         this.audio.playCatapultLaunch();
@@ -640,38 +641,51 @@ class SkyQuestApp {
       btn.addEventListener('click', () => {
         const mode = (btn as HTMLElement).dataset.mode as FlightMode;
         this.settings.flightMode = mode;
+        this.syncScenarioWorldObjects();
         this.syncUiFromSettings();
         this.saveSettings();
       });
     });
 
-    const selectScenario = document.getElementById('select-scenario') as HTMLSelectElement;
-    selectScenario.addEventListener('change', () => {
-      this.settings.launchScenario = selectScenario.value as LaunchScenario;
-      this.skyCourse.setEnabled(
-        this.settings.enableSkyRings && this.settings.launchScenario !== 'free_flight'
-      );
-      this.saveSettings();
+    // Custom Launch Scenario dropdown (with per-option hover tooltips!)
+    const closeScenarioMenu = () => {
+      this.scenarioMenu.classList.add('hidden');
+      this.scenarioTrigger.setAttribute('aria-expanded', 'false');
+      this.hideTooltip();
+    };
+    this.scenarioTrigger.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const willOpen = this.scenarioMenu.classList.contains('hidden');
+      this.scenarioMenu.classList.toggle('hidden', !willOpen);
+      this.scenarioTrigger.setAttribute('aria-expanded', String(willOpen));
+      if (!willOpen) this.hideTooltip();
+    });
+    this.scenarioMenu.querySelectorAll('.custom-select-option').forEach((optBtn) => {
+      optBtn.addEventListener('click', () => {
+        const val = (optBtn as HTMLElement).dataset.value as LaunchScenario;
+        this.settings.launchScenario = val;
+        this.syncScenarioUi();
+        this.syncScenarioWorldObjects();
+        this.saveSettings();
+        closeScenarioMenu();
+      });
+    });
+    document.addEventListener('pointerdown', (e) => {
+      if (this.scenarioMenu.classList.contains('hidden')) return;
+      if (e.target instanceof Node && this.scenarioWrap.contains(e.target)) return;
+      closeScenarioMenu();
     });
 
     const chkCold = document.getElementById('chk-cold-dark') as HTMLInputElement;
     chkCold.addEventListener('change', () => {
       this.settings.coldAndDark = chkCold.checked;
+      this.syncScenarioWorldObjects();
       this.saveSettings();
     });
 
     const chkArmsMic = document.getElementById('chk-arms-mic') as HTMLInputElement;
     chkArmsMic.addEventListener('change', () => {
       this.settings.armsMicAutoEnable = chkArmsMic.checked;
-      this.saveSettings();
-    });
-
-    const chkSkyRings = document.getElementById('chk-sky-rings') as HTMLInputElement;
-    chkSkyRings.addEventListener('change', () => {
-      this.settings.enableSkyRings = chkSkyRings.checked;
-      this.skyCourse.setEnabled(
-        this.settings.enableSkyRings && this.settings.launchScenario !== 'free_flight'
-      );
       this.saveSettings();
     });
 
@@ -918,7 +932,11 @@ class SkyQuestApp {
       if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;
 
       if (e.code === 'Escape') {
-        if (!this.helpModal.classList.contains('hidden')) {
+        if (!this.scenarioMenu.classList.contains('hidden')) {
+          this.scenarioMenu.classList.add('hidden');
+          this.scenarioTrigger.setAttribute('aria-expanded', 'false');
+          this.hideTooltip();
+        } else if (!this.helpModal.classList.contains('hidden')) {
           this.closeHelp();
         } else if (!this.cogPopover.classList.contains('hidden')) {
           this.closeCogMenu();
@@ -961,10 +979,9 @@ class SkyQuestApp {
       el.classList.toggle('active', (el as HTMLElement).dataset.mode === this.settings.flightMode);
     });
 
-    (document.getElementById('select-scenario') as HTMLSelectElement).value = this.settings.launchScenario;
+    this.syncScenarioUi();
     (document.getElementById('chk-cold-dark') as HTMLInputElement).checked = this.settings.coldAndDark;
     (document.getElementById('chk-arms-mic') as HTMLInputElement).checked = this.settings.armsMicAutoEnable;
-    (document.getElementById('chk-sky-rings') as HTMLInputElement).checked = this.settings.enableSkyRings;
     (document.getElementById('chk-air-traffic') as HTMLInputElement).checked = this.settings.enableAirTraffic;
     (document.getElementById('chk-atc-radio') as HTMLInputElement).checked = this.settings.enableAtcRadio;
     this.chkHide2dHud.checked = this.settings.hide2dHud;
@@ -987,11 +1004,11 @@ class SkyQuestApp {
     const bundledPill = document.getElementById('bundled-key-pill');
     const keyTip = document.getElementById('tip-google-key');
     if (this.bundledApiKey) {
-      keyInputEl.placeholder = 'Built-in key active · paste to override';
+      keyInputEl.placeholder = 'Built-in key active · enter yours if you like';
       bundledPill?.classList.remove('hidden');
       if (keyTip) {
         keyTip.dataset.tip =
-          'A built-in Google Maps 3D key is active automatically (hidden from the input box). Paste your own key only to override it, or check Procedural Coastal Bay.';
+          'A built-in Google Maps 3D key is active automatically (hidden from the input box). Enter yours if you like, or check Procedural Coastal Bay.';
       }
     } else {
       bundledPill?.classList.add('hidden');
@@ -1240,12 +1257,28 @@ class SkyQuestApp {
       const tipRect = this.skyTooltip.getBoundingClientRect();
       const pad = 10;
 
-      let left = rect.left + rect.width / 2 - tipRect.width / 2;
-      left = Math.max(pad, Math.min(left, window.innerWidth - tipRect.width - pad));
+      let left: number;
+      let top: number;
+      if (el.classList.contains('custom-select-option')) {
+        // Place beside dropdown option so neighboring options stay unobstructed!
+        const roomRight = window.innerWidth - rect.right - pad;
+        if (roomRight >= tipRect.width + 10) {
+          left = rect.right + 10;
+        } else {
+          left = Math.max(pad, rect.left - tipRect.width - 10);
+        }
+        top = Math.max(
+          pad,
+          Math.min(rect.top + rect.height / 2 - tipRect.height / 2, window.innerHeight - tipRect.height - pad)
+        );
+      } else {
+        left = rect.left + rect.width / 2 - tipRect.width / 2;
+        left = Math.max(pad, Math.min(left, window.innerWidth - tipRect.width - pad));
 
-      let top = rect.top - tipRect.height - 9;
-      if (top < pad) {
-        top = Math.min(rect.bottom + 9, window.innerHeight - tipRect.height - pad);
+        top = rect.top - tipRect.height - 9;
+        if (top < pad) {
+          top = Math.min(rect.bottom + 9, window.innerHeight - tipRect.height - pad);
+        }
       }
 
       this.skyTooltip.style.left = `${Math.round(left)}px`;
@@ -1597,12 +1630,10 @@ class SkyQuestApp {
         baseElevationM: coords.baseElevationM
       };
       this.skyCourse.buildForLocation(locConfig);
-      this.skyCourse.setEnabled(
-        this.settings.enableSkyRings && this.settings.launchScenario !== 'free_flight'
-      );
       this.specialOps.configureForLocation(locConfig);
       this.airTraffic.configureForLocation(locConfig);
       this.airTraffic.setEnabled(this.settings.enableAirTraffic);
+      this.syncScenarioWorldObjects();
     };
 
     this.world.loadWorld({
@@ -1638,7 +1669,41 @@ class SkyQuestApp {
     syncLocationManagers(this.world.isUsingGoogleTiles);
   }
 
+  private syncScenarioUi(): void {
+    const val = this.settings.launchScenario;
+    this.scenarioMenu.querySelectorAll('.custom-select-option').forEach((optEl) => {
+      const el = optEl as HTMLElement;
+      const isSelected = el.dataset.value === val;
+      el.classList.toggle('active', isSelected);
+      el.setAttribute('aria-selected', String(isSelected));
+      if (isSelected) {
+        this.scenarioTriggerLabel.textContent = el.textContent?.trim() || '';
+        if (el.dataset.tip) {
+          this.scenarioTrigger.dataset.tip = el.dataset.tip;
+        }
+      }
+    });
+  }
+
+  private syncScenarioWorldObjects(): void {
+    const scenario = this.settings.launchScenario;
+    const isColdStrict =
+      this.settings.coldAndDark && this.settings.flightMode === 'cockpit_strict';
+
+    const showRings = scenario === 'airborne';
+    const showCarrier = scenario === 'carrier';
+    const showBush = scenario === 'bush_strip';
+    const showRunway =
+      scenario === 'runway' ||
+      (isColdStrict && scenario !== 'free_flight' && scenario !== 'carrier' && scenario !== 'bush_strip');
+
+    this.skyCourse.setEnabled(showRings);
+    this.specialOps.setVisibility(showCarrier, showBush);
+    this.world.setProceduralRunwayVisible(showRunway);
+  }
+
   private resetFlight(): void {
+    this.syncScenarioWorldObjects();
     const cfg = AIRCRAFT_CONFIGS[this.settings.aircraftId];
     const coords = this.getSelectedCoords();
     const scenario = this.settings.launchScenario;

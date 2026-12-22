@@ -623,6 +623,16 @@ button:active {
 
 .card-icon {
   font-size: 20px;
+  height: 24px;
+  display: inline-flex;
+  align-items: center;
+}
+
+.fighter-svg-icon {
+  width: 34px;
+  height: 24px;
+  display: block;
+  filter: drop-shadow(0 0 6px rgba(56, 189, 248, 0.35));
 }
 
 .card-name {
@@ -1017,7 +1027,9 @@ kbd {
 
 .mode-card-compact {
   padding: 10px 11px;
+  align-items: center;
   justify-content: center;
+  text-align: center;
 }
 
 .label-row {
@@ -1027,16 +1039,10 @@ kbd {
   gap: 8px;
 }
 
-.label-with-tip {
-  display: inline-flex !important;
-  align-items: center;
-  gap: 6px;
-}
-
 .two-col-checks {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 8px;
+  gap: 8px 12px;
 }
 
 .mini-status-pill {
@@ -1050,34 +1056,82 @@ kbd {
   white-space: nowrap;
 }
 
-.tip-dot {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 15px;
-  height: 15px;
-  flex-shrink: 0;
-  border-radius: 999px;
-  font-size: 10px;
-  font-weight: 800;
-  font-style: italic;
-  font-family: Georgia, serif;
-  line-height: 1;
-  color: #93c5fd;
-  background: rgba(56, 189, 248, 0.14);
-  border: 1px solid rgba(56, 189, 248, 0.42);
-  cursor: help;
-  transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+/* Custom Launch Scenario Dropdown (enables crisp per-option hover tooltips!) */
+.custom-select {
+  position: relative;
 }
 
-.select-card:hover .tip-dot,
-.checkbox-label:hover .tip-dot,
-.tip-dot:hover,
-.tip-dot:focus {
-  background: rgba(56, 189, 248, 0.34);
-  border-color: #7dd3fc;
+.custom-select-trigger {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  background: rgba(7, 15, 28, 0.9);
+  border: 1px solid rgba(148, 163, 184, 0.35);
+  color: var(--text);
+  padding: 9px 11px;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 500;
+  text-align: left;
+}
+
+.custom-select-trigger:hover,
+.custom-select-trigger[aria-expanded="true"] {
+  border-color: var(--accent);
+}
+
+.custom-select-chevron {
+  font-size: 12px;
+  color: #94a3b8;
+  transition: transform 0.15s ease;
+}
+
+.custom-select-trigger[aria-expanded="true"] .custom-select-chevron {
+  transform: rotate(180deg);
+  color: var(--accent);
+}
+
+.custom-select-menu {
+  position: absolute;
+  top: calc(100% + 5px);
+  left: 0;
+  right: 0;
+  z-index: 50;
+  background: rgba(7, 17, 30, 0.98);
+  border: 1px solid rgba(56, 189, 248, 0.5);
+  border-radius: 10px;
+  padding: 5px;
+  box-shadow: 0 16px 38px rgba(0, 0, 0, 0.72);
+  backdrop-filter: blur(12px);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.custom-select-option {
+  width: 100%;
+  text-align: left;
+  padding: 8px 10px;
+  border-radius: 7px;
+  background: transparent;
+  color: #e2e8f0;
+  font-size: 12.5px;
+  font-weight: 500;
+}
+
+.custom-select-option:hover,
+.custom-select-option:focus {
+  background: rgba(56, 189, 248, 0.2);
   color: #ffffff;
   outline: none;
+}
+
+.custom-select-option.active {
+  background: rgba(14, 165, 233, 0.28);
+  color: #e0f2fe;
+  font-weight: 700;
 }
 
 .sky-tooltip {

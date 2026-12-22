@@ -174,20 +174,18 @@ export class SkyCourseManager {
     const rawGates: Array<{ pos: THREE.Vector3; label?: string }> = [];
 
     if (!isGoogleTiles) {
-      this.courseName = 'Bay Bridge & Carrier Slalom';
+      this.courseName = 'Bay Bridge & Harbour Slalom';
       rawGates.push(
         { pos: new THREE.Vector3(-80, 230, -180), label: 'GATE 1 · HARBOUR ENTRY' },
-        { pos: new THREE.Vector3(-340, 175, -720), label: 'GATE 2 · CARRIER FLYBY' },
+        { pos: new THREE.Vector3(-340, 175, -720), label: 'GATE 2 · OPEN CHANNEL' },
         { pos: new THREE.Vector3(-760, 165, -1380), label: 'GATE 3 · BAY APPROACH' },
         { pos: new THREE.Vector3(-1380, 165, -2250), label: 'GATE 4 · RED BRIDGE ARCH' },
         { pos: new THREE.Vector3(-620, 230, -2550), label: 'GATE 5 · NORTH TURN' },
         { pos: new THREE.Vector3(680, 220, -1650), label: 'GATE 6 · SKYLINE RUN' },
-        { pos: new THREE.Vector3(1150, 140, -450), label: 'FINISH · BUSH PENINSULA' }
+        { pos: new THREE.Vector3(1150, 140, -450), label: 'FINISH · COASTAL POINT' }
       );
       landmarks.push(
         { pos: new THREE.Vector3(-1450, 295, -2400), title: 'BAY SUSPENSION BRIDGE', subtitle: 'THREAD THE TOWERS' },
-        { pos: new THREE.Vector3(-560, 125, -980), title: 'USS SKYQUEST CVN-78', subtitle: 'CARRIER DECK · 18M' },
-        { pos: new THREE.Vector3(-1920, 115, -760), title: 'STOL BUSH STRIP', subtitle: '240M WILDERNESS STRIP' },
         { pos: new THREE.Vector3(1450, 320, -1400), title: 'DOWNTOWN SKYLINE', subtitle: 'BAYSIDE DISTRICT' }
       );
     } else if (locationId === 'sydney') {
@@ -199,15 +197,14 @@ export class SkyCourseManager {
         { pos: ll(-33.8522, 151.2108, 175), label: 'GATE 2 · HARBOUR BRIDGE' },
         { pos: ll(-33.8485, 151.2185, 160), label: 'GATE 3 · KIRRIBILLI' },
         { pos: ll(-33.8555, 151.2265, 145), label: 'GATE 4 · FORT DENISON' },
-        { pos: ll(-33.8510, 151.2360, 130), label: 'GATE 5 · CARRIER FLYBY' },
+        { pos: ll(-33.8510, 151.2360, 130), label: 'GATE 5 · MAIN HARBOUR' },
         { pos: ll(-33.8445, 151.2420, 195), label: 'GATE 6 · BRADLEYS HEAD' },
         { pos: ll(-33.8548, 151.2210, 170), label: 'FINISH · SYDNEY COVE' }
       );
       landmarks.push(
         { pos: ll(-33.8568, 151.2153, 125), title: 'SYDNEY OPERA HOUSE', subtitle: 'BENNELONG POINT' },
         { pos: ll(-33.8523, 151.2108, 200), title: 'HARBOUR BRIDGE', subtitle: 'ARCH CLEARANCE 134M' },
-        { pos: ll(-33.8567, 151.2255, 100), title: 'FORT DENISON', subtitle: 'SYDNEY HARBOUR' },
-        { pos: ll(-33.8515, 151.2360, 105), title: 'USS SKYQUEST CVN-78', subtitle: 'HARBOUR CARRIER' }
+        { pos: ll(-33.8567, 151.2255, 100), title: 'FORT DENISON', subtitle: 'SYDNEY HARBOUR' }
       );
     } else if (locationId === 'sfo') {
       this.courseName = 'Golden Gate & Alcatraz Run';
@@ -218,14 +215,13 @@ export class SkyCourseManager {
         { pos: ll(37.8285, -122.4780, 225), label: 'GATE 2 · MARIN TOWER' },
         { pos: ll(37.8320, -122.4540, 200), label: 'GATE 3 · SAUSALITO BAY' },
         { pos: ll(37.8270, -122.4230, 175), label: 'GATE 4 · ALCATRAZ' },
-        { pos: ll(37.8170, -122.4480, 140), label: 'GATE 5 · CARRIER PASS' },
+        { pos: ll(37.8170, -122.4480, 140), label: 'GATE 5 · BAY CHANNEL' },
         { pos: ll(37.8085, -122.4650, 180), label: 'GATE 6 · CRISSY FIELD' },
         { pos: ll(37.8175, -122.4775, 220), label: 'FINISH · BRIDGE SPAN' }
       );
       landmarks.push(
         { pos: ll(37.8199, -122.4783, 290), title: 'GOLDEN GATE BRIDGE', subtitle: 'TOWERS 227M' },
-        { pos: ll(37.8270, -122.4230, 145), title: 'ALCATRAZ ISLAND', subtitle: 'SAN FRANCISCO BAY' },
-        { pos: ll(37.8170, -122.4480, 115), title: 'USS SKYQUEST CVN-78', subtitle: 'CARRIER OPS' }
+        { pos: ll(37.8270, -122.4230, 145), title: 'ALCATRAZ ISLAND', subtitle: 'SAN FRANCISCO BAY' }
       );
     } else if (locationId === 'nyc') {
       this.courseName = 'Liberty & Hudson Skyline Run';
@@ -237,7 +233,7 @@ export class SkyCourseManager {
         { pos: ll(40.7127, -74.0185, 290), label: 'GATE 3 · HUDSON TOWER' },
         { pos: ll(40.7061, -74.0000, 230), label: 'GATE 4 · BROOKLYN BRIDGE' },
         { pos: ll(40.6915, -74.0170, 180), label: 'GATE 5 · GOVERNORS ISLE' },
-        { pos: ll(40.6845, -74.0320, 145), label: 'GATE 6 · CARRIER PASS' },
+        { pos: ll(40.6845, -74.0320, 145), label: 'GATE 6 · HARBOUR CHANNEL' },
         { pos: ll(40.6955, -74.0410, 200), label: 'FINISH · UPPER BAY' }
       );
       landmarks.push(
@@ -255,7 +251,7 @@ export class SkyCourseManager {
         { pos: ll(35.6410, 139.7820, 185), label: 'GATE 3 · TOYOSU BAY' },
         { pos: ll(35.6586, 139.7454, 345), label: 'GATE 4 · TOKYO TOWER' },
         { pos: ll(35.6480, 139.7540, 220), label: 'GATE 5 · SHIBAURA' },
-        { pos: ll(35.6250, 139.7600, 145), label: 'GATE 6 · CARRIER PASS' },
+        { pos: ll(35.6250, 139.7600, 145), label: 'GATE 6 · BAY CHANNEL' },
         { pos: ll(35.6350, 139.7660, 190), label: 'FINISH · TOKYO BAY' }
       );
       landmarks.push(

@@ -155,6 +155,8 @@ export class SpecialOpsManager {
   private windsockPivot: THREE.Group | null = null;
 
   // Active ops state
+  private carrierEnabled = false;
+  private bushEnabled = false;
   private catapultTimer = 0;
   private arrestedWireCooldown = 0;
   private bannerText = '';
@@ -182,9 +184,21 @@ export class SpecialOpsManager {
 
     this.buildCarrierMesh();
     this.buildBushStripMesh();
+    this.carrierGroup.visible = false;
+    this.bushGroup.visible = false;
 
     this.group.add(this.carrierGroup, this.bushGroup);
     scene.add(this.group);
+  }
+
+  public setVisibility(showCarrier: boolean, showBushStrip: boolean): void {
+    this.carrierEnabled = showCarrier;
+    this.bushEnabled = showBushStrip;
+    this.carrierGroup.visible = showCarrier;
+    this.bushGroup.visible = showBushStrip;
+    if (!showCarrier && !showBushStrip) {
+      this.resetOpsState();
+    }
   }
 
   private buildCarrierMesh(): void {
@@ -445,16 +459,18 @@ export class SpecialOpsManager {
    * Returns elevated ground surface height if the aircraft is directly over the Carrier Deck or Bush Strip!
    */
   public sampleSurfaceHeight(x: number, z: number, currentAltM: number): number | null {
-    // Check USS SkyQuest flight deck
+    // Check USS SkyQuest flight deck (only when Carrier scenario is active)
     if (
+      this.carrierEnabled &&
       Math.abs(x - this.carrierCenter.x) <= this.carrierHalfW &&
       Math.abs(z - this.carrierCenter.z) <= this.carrierHalfL &&
       currentAltM >= this.carrierDeckY - 6
     ) {
       return this.carrierDeckY;
     }
-    // Check STOL Bush Strip surface
+    // Check STOL Bush Strip surface (only when Bush Strip scenario is active)
     if (
+      this.bushEnabled &&
       Math.abs(x - this.bushCenter.x) <= this.bushHalfW + 3 &&
       Math.abs(z - this.bushCenter.z) <= this.bushHalfL + 5 &&
       currentAltM >= this.bushStripY - 6
@@ -491,16 +507,30 @@ export class SpecialOpsManager {
       if (this.bannerTimer === 0) this.bannerText = '';
     }
 
+    if (!this.carrierEnabled && !this.bushEnabled) {
+      return {
+        onCarrierDeck: false,
+        onCatapult: false,
+        catapultActive: false,
+        catapultReadyHint: '',
+        onBushStrip: false,
+        bannerText: '',
+        meatballStatus: ''
+      };
+    }
+
     // Animate subtle low deck-hugging steam wisps along Catapult #1 track
-    for (let i = 0; i < this.steamPuffs.length; i++) {
-      const p = this.steamPuffs[i];
-      const phase = (this.animClock * 0.65 + i * 0.25) % 1;
-      p.position.y = 18.38 + phase * 1.1;
-      p.scale.set(0.8 + phase * 1.1, 0.7 + phase * 0.6, 0.8 + phase * 1.1);
+    if (this.carrierEnabled) {
+      for (let i = 0; i < this.steamPuffs.length; i++) {
+        const p = this.steamPuffs[i];
+        const phase = (this.animClock * 0.65 + i * 0.25) % 1;
+        p.position.y = 18.38 + phase * 1.1;
+        p.scale.set(0.8 + phase * 1.1, 0.7 + phase * 0.6, 0.8 + phase * 1.1);
+      }
     }
 
     // Animate Bush Strip windsock pointing downwind & fluttering with wind speed!
-    if (this.windsockPivot) {
+    if (this.bushEnabled && this.windsockPivot) {
       const downwindRad = THREE.MathUtils.degToRad(windDirDeg + 180);
       this.windsockPivot.rotation.y = -downwindRad + Math.sin(this.animClock * 5.2) * 0.08;
       const lift = THREE.MathUtils.clamp(windSpeedMps / 12, 0.15, 1.0);
@@ -510,13 +540,23 @@ export class SpecialOpsManager {
     const dxC = aircraftPos.x - this.carrierCenter.x;
     const dzC = aircraftPos.z - this.carrierCenter.z;
     const onCarrierDeck =
-      onGround && Math.abs(dxC) <= this.carrierHalfW && Math.abs(dzC) <= this.carrierHalfL;
+      this.carrierEnabled &&
+      onGround &&
+      Math.abs(dxC) <= this.carrierHalfW &&
+      Math.abs(dzC) <= this.carrierHalfL;
     const onCatapult =
       onCarrierDeck && Math.abs(dxC + 7) < 12 && dzC > -45 && dzC < 34;
 
     // Live Fresnel Lens "Meatball" glidepath indicator when approaching carrier stern (dzC > 40)
     let meatballStatus = '';
-    if (this.meatballMesh && this.meatballMat && Math.abs(dxC) < 420 && dzC > 40 && dzC < 2400) {
+    if (
+      this.carrierEnabled &&
+      this.meatballMesh &&
+      this.meatballMat &&
+      Math.abs(dxC) < 420 &&
+      dzC > 40 &&
+      dzC < 2400
+    ) {
       const distToTouchdown = Math.max(40, dzC - 75);
       const glideDeg = THREE.MathUtils.radToDeg(
         Math.atan2(Math.max(0, aircraftPos.y - this.carrierDeckY), distToTouchdown)
@@ -584,7 +624,10 @@ export class SpecialOpsManager {
     const dxB = aircraftPos.x - this.bushCenter.x;
     const dzB = aircraftPos.z - this.bushCenter.z;
     const onBushStrip =
-      onGround && Math.abs(dxB) <= this.bushHalfW + 3 && Math.abs(dzB) <= this.bushHalfL + 5;
+      this.bushEnabled &&
+      onGround &&
+      Math.abs(dxB) <= this.bushHalfW + 3 &&
+      Math.abs(dzB) <= this.bushHalfL + 5;
     const horizSpeed = Math.hypot(aircraftVel.x, aircraftVel.z);
 
     if (onBushStrip) {

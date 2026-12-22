@@ -127,6 +127,8 @@ export class WorldManager {
   } | null = null;
   private papiLights: THREE.MeshBasicMaterial[] = [];
   private runwayEdgeLightsMat: THREE.MeshBasicMaterial | null = null;
+  private proceduralRunwayGroup: THREE.Group | null = null;
+  private showProceduralRunway = false;
   private tileBasicMaterials = new Set<THREE.MeshBasicMaterial>();
   private tileTintColor = new THREE.Color(0xffffff);
   private currentWeather: LiveWeatherState = getPresetWeather('partly_cloudy');
@@ -1072,7 +1074,7 @@ export class WorldManager {
     for (let i = 0; i < pos.count; i++) {
       const x = pos.getX(i);
       const z = pos.getZ(i);
-      const y = this.proceduralTerrainHeight(x, z);
+      const y = this.proceduralTerrainHeight(x, z, false);
       pos.setY(i, y);
 
       if (y < 2.2) {
@@ -1099,7 +1101,12 @@ export class WorldManager {
     );
     g.add(terrain);
 
-    // 3. Coastal Airport Island & High-Detail Textured Runway (1 draw call instead of 32!)
+    // 3. Coastal Airport Island & High-Detail Textured Runway (shown ONLY when Launch Scenario requires Runway 36!)
+    const rwyGroup = new THREE.Group();
+    rwyGroup.name = 'procedural_runway_36';
+    rwyGroup.visible = this.showProceduralRunway;
+    this.proceduralRunwayGroup = rwyGroup;
+
     const rwyLen = 1800;
     const rwyW = 54;
     const pad = new THREE.Mesh(
@@ -1107,7 +1114,7 @@ export class WorldManager {
       new THREE.MeshStandardMaterial({ color: 0x3b6e41, roughness: 0.95 })
     );
     pad.position.set(0, 0, -600);
-    g.add(pad);
+    rwyGroup.add(pad);
 
     const runwayMesh = new THREE.Mesh(
       new THREE.PlaneGeometry(rwyW, rwyLen),
@@ -1119,7 +1126,7 @@ export class WorldManager {
     );
     runwayMesh.rotation.x = -Math.PI / 2;
     runwayMesh.position.set(0, 4.21, -600);
-    g.add(runwayMesh);
+    rwyGroup.add(runwayMesh);
 
     // Live 4-Light PAPI Precision Approach Path Indicator beside Runway 36 touchdown zone!
     this.papiLights = [];
@@ -1132,7 +1139,7 @@ export class WorldManager {
       const lens = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 0.44), pMat);
       lens.position.set(0, 0, 0.51);
       papiUnit.add(hood, lens);
-      g.add(papiUnit);
+      rwyGroup.add(papiUnit);
       this.papiLights.push(pMat);
     }
 
@@ -1151,7 +1158,7 @@ export class WorldManager {
       approachInst.setMatrixAt(i, dummy.matrix);
     }
     approachInst.instanceMatrix.needsUpdate = true;
-    g.add(approachInst);
+    rwyGroup.add(approachInst);
 
     // Instanced Runway Edge Lights (1 draw call — illuminates Runway 36 cleanly for dusk/night/storm landings!)
     this.runwayEdgeLightsMat = new THREE.MeshBasicMaterial({ color: 0xfff3b0 });
@@ -1171,7 +1178,7 @@ export class WorldManager {
       }
     }
     edgeLights.instanceMatrix.needsUpdate = true;
-    g.add(edgeLights);
+    rwyGroup.add(edgeLights);
 
     // Control Tower & Instanced Hangars
     const tower = new THREE.Mesh(
@@ -1184,7 +1191,7 @@ export class WorldManager {
       new THREE.MeshStandardMaterial({ color: 0x0ea5e9, roughness: 0.2, metalness: 0.5 })
     );
     towerCab.position.set(82, 50, -420);
-    g.add(tower, towerCab);
+    rwyGroup.add(tower, towerCab);
 
     const hangarInst = new THREE.InstancedMesh(
       new THREE.BoxGeometry(36, 16, 48),
@@ -1197,7 +1204,8 @@ export class WorldManager {
       hangarInst.setMatrixAt(h, dummy.matrix);
     }
     hangarInst.instanceMatrix.needsUpdate = true;
-    g.add(hangarInst);
+    rwyGroup.add(hangarInst);
+    g.add(rwyGroup);
 
     // 4. Iconic Red Suspension Bridge across the Bay
     const bridgeGroup = new THREE.Group();
@@ -1264,9 +1272,18 @@ export class WorldManager {
     return g;
   }
 
-  public proceduralTerrainHeight(x: number, z: number): number {
-    const inRunwayPad = Math.abs(x) < 135 && z > -1660 && z < 440;
-    if (inRunwayPad) return 4.2;
+  public setProceduralRunwayVisible(visible: boolean): void {
+    this.showProceduralRunway = visible;
+    if (this.proceduralRunwayGroup) {
+      this.proceduralRunwayGroup.visible = visible;
+    }
+  }
+
+  public proceduralTerrainHeight(x: number, z: number, includeRunway = this.showProceduralRunway): number {
+    if (includeRunway) {
+      const inRunwayPad = Math.abs(x) < 135 && z > -1660 && z < 440;
+      if (inRunwayPad) return 4.2;
+    }
 
     const bayDist = Math.abs(x + Math.sin(z * 0.00045) * 420);
     if (bayDist < 950 && Math.abs(z + 1200) < 3800) {
@@ -1416,7 +1433,7 @@ export class WorldManager {
     }
 
     // Live PAPI glide-slope lights when approaching Runway 36 (touchdown zone z = 70, 3° nominal glidepath)
-    if (this.papiLights.length === 4 && this.proceduralGroup?.visible) {
+    if (this.papiLights.length === 4 && this.proceduralGroup?.visible && this.showProceduralRunway) {
       const dist = Math.max(30, aircraftPos.z - 70);
       const glideAngleDeg = THREE.MathUtils.radToDeg(Math.atan2(Math.max(0, aircraftPos.y - 4.2), dist));
       this.papiLights[0].color.setHex(glideAngleDeg > 2.5 ? 0xffffff : 0xef4444);
