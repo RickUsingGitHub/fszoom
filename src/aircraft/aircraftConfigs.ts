@@ -31,7 +31,7 @@ export const AIRCRAFT_CONFIGS: Record<AircraftId, AircraftConfig> = {
     vneKts: 163,
     flapMaxKts: 85,
     gearMaxKts: 163,
-    cl0: 0.30,
+    cl0: 0.36,
     clAlpha: 4.8,
     clMax: 1.55,
     flapClBonus: 0.55,
@@ -41,7 +41,7 @@ export const AIRCRAFT_CONFIGS: Record<AircraftId, AircraftConfig> = {
     gearDragBonus: 0.0,
     airbrakeDragBonus: 0.0,
     criticalAoaDeg: 16.5,
-    pitchAuthority: 1.45,
+    pitchAuthority: 1.65,
     rollAuthority: 1.85,
     yawAuthority: 0.85,
     adverseYaw: 0.24,
@@ -76,7 +76,7 @@ export const AIRCRAFT_CONFIGS: Record<AircraftId, AircraftConfig> = {
     vneKts: 780,
     flapMaxKts: 250,
     gearMaxKts: 250,
-    cl0: 0.12,
+    cl0: 0.16,
     clAlpha: 3.9,
     clMax: 1.75,
     flapClBonus: 0.45,
@@ -121,7 +121,7 @@ export const AIRCRAFT_CONFIGS: Record<AircraftId, AircraftConfig> = {
     vneKts: 138,
     flapMaxKts: 78,
     gearMaxKts: 138,
-    cl0: 0.40,
+    cl0: 0.45,
     clAlpha: 5.2,
     clMax: 1.85,
     flapClBonus: 0.72,
@@ -131,7 +131,7 @@ export const AIRCRAFT_CONFIGS: Record<AircraftId, AircraftConfig> = {
     gearDragBonus: 0.0,
     airbrakeDragBonus: 0.0,
     criticalAoaDeg: 18.5,
-    pitchAuthority: 1.75,
+    pitchAuthority: 1.90,
     rollAuthority: 2.15,
     yawAuthority: 1.2,
     adverseYaw: 0.34,
@@ -164,7 +164,7 @@ export const LOCATION_PRESETS: Record<string, LocationPreset> = {
     lat: -33.8445,
     lon: 151.2215,
     baseElevationM: 22,
-    startAltM: 250,
+    startAltM: 360,
     headingDeg: 202
   },
   katoomba: {
@@ -176,8 +176,8 @@ export const LOCATION_PRESETS: Record<string, LocationPreset> = {
     isAustralia: true,
     lat: -33.7320,
     lon: 150.3120,
-    baseElevationM: 940,
-    startAltM: 360,
+    baseElevationM: 960,
+    startAltM: 460,
     headingDeg: 210
   },
   hunter_valley: {
@@ -190,7 +190,7 @@ export const LOCATION_PRESETS: Record<string, LocationPreset> = {
     lat: -32.7850,
     lon: 151.3180,
     baseElevationM: 140,
-    startAltM: 290,
+    startAltM: 380,
     headingDeg: 300
   },
   newcastle: {
@@ -203,7 +203,7 @@ export const LOCATION_PRESETS: Record<string, LocationPreset> = {
     lat: -32.9225,
     lon: 151.7920,
     baseElevationM: 26,
-    startAltM: 250,
+    startAltM: 350,
     headingDeg: 250
   },
   byron_bay: {
@@ -216,7 +216,7 @@ export const LOCATION_PRESETS: Record<string, LocationPreset> = {
     lat: -28.6396,
     lon: 153.6366,
     baseElevationM: 36,
-    startAltM: 250,
+    startAltM: 350,
     headingDeg: 315
   },
   wollongong: {
@@ -229,7 +229,7 @@ export const LOCATION_PRESETS: Record<string, LocationPreset> = {
     lat: -34.2547,
     lon: 150.9735,
     baseElevationM: 24,
-    startAltM: 280,
+    startAltM: 390,
     headingDeg: 205
   },
   kosciuszko: {
@@ -239,10 +239,10 @@ export const LOCATION_PRESETS: Record<string, LocationPreset> = {
     subtitle: 'Snowy Mountains Alpine Crest',
     atcName: 'Snowy Mountains',
     isAustralia: true,
-    lat: -36.4559,
-    lon: 148.2636,
-    baseElevationM: 1980,
-    startAltM: 450,
+    lat: -36.4750,
+    lon: 148.2700,
+    baseElevationM: 2050,
+    startAltM: 580,
     headingDeg: 350
   },
 
@@ -257,7 +257,7 @@ export const LOCATION_PRESETS: Record<string, LocationPreset> = {
     lat: -37.8199,
     lon: 144.9834,
     baseElevationM: 22,
-    startAltM: 270,
+    startAltM: 390,
     headingDeg: 285
   },
   twelve_apostles: {
@@ -270,7 +270,7 @@ export const LOCATION_PRESETS: Record<string, LocationPreset> = {
     lat: -38.6659,
     lon: 143.1049,
     baseElevationM: 8,
-    startAltM: 240,
+    startAltM: 340,
     headingDeg: 295
   },
   yarra_valley: {
@@ -283,7 +283,7 @@ export const LOCATION_PRESETS: Record<string, LocationPreset> = {
     lat: -37.6565,
     lon: 145.5160,
     baseElevationM: 110,
-    startAltM: 300,
+    startAltM: 400,
     headingDeg: 65
   },
   phillip_island: {
@@ -296,7 +296,7 @@ export const LOCATION_PRESETS: Record<string, LocationPreset> = {
     lat: -38.5085,
     lon: 145.2355,
     baseElevationM: 10,
-    startAltM: 240,
+    startAltM: 340,
     headingDeg: 260
   },
   wilsons_prom: {
@@ -309,7 +309,7 @@ export const LOCATION_PRESETS: Record<string, LocationPreset> = {
     lat: -39.0265,
     lon: 146.3110,
     baseElevationM: 12,
-    startAltM: 310,
+    startAltM: 440,
     headingDeg: 165
   },
 
@@ -324,7 +324,7 @@ export const LOCATION_PRESETS: Record<string, LocationPreset> = {
     lat: -28.0027,
     lon: 153.4300,
     baseElevationM: 38,
-    startAltM: 280,
+    startAltM: 390,
     headingDeg: 350
   },
   brisbane: {
@@ -337,7 +337,7 @@ export const LOCATION_PRESETS: Record<string, LocationPreset> = {
     lat: -27.4636,
     lon: 153.0357,
     baseElevationM: 42,
-    startAltM: 260,
+    startAltM: 380,
     headingDeg: 215
   },
   whitsundays: {
@@ -350,7 +350,7 @@ export const LOCATION_PRESETS: Record<string, LocationPreset> = {
     lat: -20.2825,
     lon: 149.0385,
     baseElevationM: 52,
-    startAltM: 260,
+    startAltM: 360,
     headingDeg: 325
   },
   cairns: {
@@ -363,7 +363,7 @@ export const LOCATION_PRESETS: Record<string, LocationPreset> = {
     lat: -16.9186,
     lon: 145.7781,
     baseElevationM: 60,
-    startAltM: 280,
+    startAltM: 400,
     headingDeg: 20
   },
   noosa: {
@@ -376,7 +376,7 @@ export const LOCATION_PRESETS: Record<string, LocationPreset> = {
     lat: -26.3820,
     lon: 153.1125,
     baseElevationM: 40,
-    startAltM: 240,
+    startAltM: 340,
     headingDeg: 250
   },
 
@@ -391,7 +391,7 @@ export const LOCATION_PRESETS: Record<string, LocationPreset> = {
     lat: -31.9614,
     lon: 115.8416,
     baseElevationM: -22,
-    startAltM: 260,
+    startAltM: 370,
     headingDeg: 55
   },
   rottnest: {
@@ -404,7 +404,7 @@ export const LOCATION_PRESETS: Record<string, LocationPreset> = {
     lat: -32.0062,
     lon: 115.5123,
     baseElevationM: -28,
-    startAltM: 230,
+    startAltM: 330,
     headingDeg: 275
   },
   margaret_river: {
@@ -417,7 +417,7 @@ export const LOCATION_PRESETS: Record<string, LocationPreset> = {
     lat: -33.9544,
     lon: 115.0753,
     baseElevationM: 12,
-    startAltM: 270,
+    startAltM: 370,
     headingDeg: 260
   },
   broome: {
@@ -430,7 +430,7 @@ export const LOCATION_PRESETS: Record<string, LocationPreset> = {
     lat: -17.9344,
     lon: 122.2122,
     baseElevationM: 12,
-    startAltM: 240,
+    startAltM: 340,
     headingDeg: 185
   },
 
@@ -445,7 +445,7 @@ export const LOCATION_PRESETS: Record<string, LocationPreset> = {
     lat: -34.9155,
     lon: 138.5961,
     baseElevationM: 28,
-    startAltM: 260,
+    startAltM: 360,
     headingDeg: 220
   },
   barossa: {
@@ -458,7 +458,7 @@ export const LOCATION_PRESETS: Record<string, LocationPreset> = {
     lat: -34.5250,
     lon: 138.9585,
     baseElevationM: 265,
-    startAltM: 290,
+    startAltM: 380,
     headingDeg: 35
   },
   kangaroo_island: {
@@ -471,7 +471,7 @@ export const LOCATION_PRESETS: Record<string, LocationPreset> = {
     lat: -36.0480,
     lon: 136.7570,
     baseElevationM: 10,
-    startAltM: 260,
+    startAltM: 360,
     headingDeg: 290
   },
   flinders_ranges: {
@@ -483,8 +483,8 @@ export const LOCATION_PRESETS: Record<string, LocationPreset> = {
     isAustralia: true,
     lat: -31.5470,
     lon: 138.6040,
-    baseElevationM: 560,
-    startAltM: 400,
+    baseElevationM: 580,
+    startAltM: 680,
     headingDeg: 310
   },
 
@@ -499,8 +499,8 @@ export const LOCATION_PRESETS: Record<string, LocationPreset> = {
     lat: -42.8821,
     lon: 147.3272,
     baseElevationM: 4,
-    startAltM: 320,
-    headingDeg: 255
+    startAltM: 430,
+    headingDeg: 275
   },
   cradle_mountain: {
     id: 'cradle_mountain',
@@ -512,7 +512,7 @@ export const LOCATION_PRESETS: Record<string, LocationPreset> = {
     lat: -41.6530,
     lon: 145.9590,
     baseElevationM: 940,
-    startAltM: 440,
+    startAltM: 680,
     headingDeg: 180
   },
   wineglass_bay: {
@@ -525,7 +525,7 @@ export const LOCATION_PRESETS: Record<string, LocationPreset> = {
     lat: -42.1636,
     lon: 148.2912,
     baseElevationM: 6,
-    startAltM: 280,
+    startAltM: 420,
     headingDeg: 195
   },
   port_arthur: {
@@ -538,7 +538,7 @@ export const LOCATION_PRESETS: Record<string, LocationPreset> = {
     lat: -43.1460,
     lon: 147.8510,
     baseElevationM: 4,
-    startAltM: 290,
+    startAltM: 410,
     headingDeg: 145
   },
 
@@ -550,11 +550,11 @@ export const LOCATION_PRESETS: Record<string, LocationPreset> = {
     subtitle: 'Red Centre Monolith',
     atcName: 'Yulara',
     isAustralia: true,
-    lat: -25.3444,
-    lon: 131.0369,
-    baseElevationM: 535,
-    startAltM: 360,
-    headingDeg: 290
+    lat: -25.3600,
+    lon: 131.0600,
+    baseElevationM: 550,
+    startAltM: 460,
+    headingDeg: 305
   },
   kata_tjuta: {
     id: 'kata_tjuta',
@@ -563,11 +563,11 @@ export const LOCATION_PRESETS: Record<string, LocationPreset> = {
     subtitle: 'Red Sandstone Domes',
     atcName: 'Yulara',
     isAustralia: true,
-    lat: -25.3000,
-    lon: 130.7350,
-    baseElevationM: 550,
-    startAltM: 400,
-    headingDeg: 270
+    lat: -25.3180,
+    lon: 130.7650,
+    baseElevationM: 560,
+    startAltM: 620,
+    headingDeg: 295
   },
   darwin: {
     id: 'darwin',
@@ -579,7 +579,7 @@ export const LOCATION_PRESETS: Record<string, LocationPreset> = {
     lat: -12.4634,
     lon: 130.8456,
     baseElevationM: 46,
-    startAltM: 250,
+    startAltM: 350,
     headingDeg: 310
   },
   kakadu: {
@@ -592,7 +592,7 @@ export const LOCATION_PRESETS: Record<string, LocationPreset> = {
     lat: -13.2715,
     lon: 132.8390,
     baseElevationM: 210,
-    startAltM: 340,
+    startAltM: 460,
     headingDeg: 110
   },
 
@@ -607,7 +607,7 @@ export const LOCATION_PRESETS: Record<string, LocationPreset> = {
     lat: -35.3082,
     lon: 149.1244,
     baseElevationM: 575,
-    startAltM: 280,
+    startAltM: 420,
     headingDeg: 15
   },
   namadgi: {
@@ -619,8 +619,8 @@ export const LOCATION_PRESETS: Record<string, LocationPreset> = {
     isAustralia: true,
     lat: -35.5610,
     lon: 148.9520,
-    baseElevationM: 1050,
-    startAltM: 390,
+    baseElevationM: 1100,
+    startAltM: 650,
     headingDeg: 240
   },
 
@@ -632,11 +632,11 @@ export const LOCATION_PRESETS: Record<string, LocationPreset> = {
     subtitle: 'Thames, Tower Bridge & Canary Wharf',
     atcName: 'London',
     isUk: true,
-    lat: 51.5055,
-    lon: -0.0560,
+    lat: 51.5040,
+    lon: -0.0360,
     baseElevationM: 46,
-    startAltM: 280,
-    headingDeg: 270
+    startAltM: 420,
+    headingDeg: 272
   },
   brighton: {
     id: 'brighton',
@@ -648,7 +648,7 @@ export const LOCATION_PRESETS: Record<string, LocationPreset> = {
     lat: 50.8080,
     lon: -0.1150,
     baseElevationM: 46,
-    startAltM: 240,
+    startAltM: 360,
     headingDeg: 295
   },
   dover: {
@@ -661,7 +661,7 @@ export const LOCATION_PRESETS: Record<string, LocationPreset> = {
     lat: 51.1160,
     lon: 1.3750,
     baseElevationM: 45,
-    startAltM: 260,
+    startAltM: 360,
     headingDeg: 245
   },
   stonehenge: {
@@ -674,7 +674,7 @@ export const LOCATION_PRESETS: Record<string, LocationPreset> = {
     lat: 51.1705,
     lon: -1.8110,
     baseElevationM: 146,
-    startAltM: 250,
+    startAltM: 350,
     headingDeg: 315
   },
   edinburgh: {
@@ -686,8 +686,8 @@ export const LOCATION_PRESETS: Record<string, LocationPreset> = {
     isUk: true,
     lat: 55.9486,
     lon: -3.1550,
-    baseElevationM: 88,
-    startAltM: 310,
+    baseElevationM: 90,
+    startAltM: 430,
     headingDeg: 275
   },
   lake_district: {
@@ -699,8 +699,8 @@ export const LOCATION_PRESETS: Record<string, LocationPreset> = {
     isUk: true,
     lat: 54.3550,
     lon: -2.9360,
-    baseElevationM: 92,
-    startAltM: 350,
+    baseElevationM: 100,
+    startAltM: 650,
     headingDeg: 345
   },
   snowdonia: {
@@ -710,11 +710,11 @@ export const LOCATION_PRESETS: Record<string, LocationPreset> = {
     subtitle: 'Yr Wyddfa & Mach Loop Valleys',
     atcName: 'Valley',
     isUk: true,
-    lat: 53.0685,
-    lon: -4.0763,
+    lat: 53.0450,
+    lon: -4.0250,
     baseElevationM: 520,
-    startAltM: 480,
-    headingDeg: 290
+    startAltM: 760,
+    headingDeg: 315
   },
   ben_nevis: {
     id: 'ben_nevis',
@@ -723,10 +723,10 @@ export const LOCATION_PRESETS: Record<string, LocationPreset> = {
     subtitle: 'Glen Nevis, Fort William & Loch Linnhe',
     atcName: 'Scottish',
     isUk: true,
-    lat: 56.7800,
-    lon: -5.0600,
-    baseElevationM: 260,
-    startAltM: 560,
+    lat: 56.7750,
+    lon: -5.0850,
+    baseElevationM: 300,
+    startAltM: 950,
     headingDeg: 65
   },
   giants_causeway: {
@@ -739,7 +739,7 @@ export const LOCATION_PRESETS: Record<string, LocationPreset> = {
     lat: 55.2420,
     lon: -6.4850,
     baseElevationM: 56,
-    startAltM: 250,
+    startAltM: 360,
     headingDeg: 265
   },
   cornwall: {
@@ -752,7 +752,7 @@ export const LOCATION_PRESETS: Record<string, LocationPreset> = {
     lat: 50.1050,
     lon: -5.4580,
     baseElevationM: 52,
-    startAltM: 250,
+    startAltM: 360,
     headingDeg: 280
   },
   oxford: {
@@ -765,7 +765,7 @@ export const LOCATION_PRESETS: Record<string, LocationPreset> = {
     lat: 51.7480,
     lon: -1.2360,
     baseElevationM: 108,
-    startAltM: 260,
+    startAltM: 360,
     headingDeg: 295
   },
 
@@ -779,7 +779,7 @@ export const LOCATION_PRESETS: Record<string, LocationPreset> = {
     lat: 37.8295,
     lon: -122.4950,
     baseElevationM: -32,
-    startAltM: 280,
+    startAltM: 390,
     headingDeg: 118
   },
   nyc: {
@@ -791,7 +791,7 @@ export const LOCATION_PRESETS: Record<string, LocationPreset> = {
     lat: 40.6860,
     lon: -74.0270,
     baseElevationM: -32,
-    startAltM: 320,
+    startAltM: 460,
     headingDeg: 28
   },
   grandcanyon: {
@@ -803,7 +803,7 @@ export const LOCATION_PRESETS: Record<string, LocationPreset> = {
     lat: 36.0680,
     lon: -112.1150,
     baseElevationM: 1450,
-    startAltM: 420,
+    startAltM: 680,
     headingDeg: 265
   },
   alps: {
@@ -815,7 +815,7 @@ export const LOCATION_PRESETS: Record<string, LocationPreset> = {
     lat: 45.9980,
     lon: 7.6850,
     baseElevationM: 2200,
-    startAltM: 680,
+    startAltM: 880,
     headingDeg: 220
   },
   tokyo: {
@@ -827,7 +827,7 @@ export const LOCATION_PRESETS: Record<string, LocationPreset> = {
     lat: 35.6220,
     lon: 139.7760,
     baseElevationM: 36,
-    startAltM: 290,
+    startAltM: 410,
     headingDeg: 330
   }
 };

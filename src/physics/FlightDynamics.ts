@@ -146,20 +146,25 @@ export class FlightDynamics {
       controls.airbrake = false;
       controls.trim = 0;
     } else {
+      // Launch at healthy, energetic cruise speed with slight positive pitch trim for instant 1G level flight!
+      const cruiseLaunchKts = Math.min(this.config.cruiseSpeedKts * 0.96, 340);
       const initSpeedMps =
         this.mode === 'arms_out'
           ? this.config.armsCruiseSpeedMps
-          : (this.config.cruiseSpeedKts * 0.85) / MPS_TO_KTS;
+          : cruiseLaunchKts / MPS_TO_KTS;
+      this._tmpEuler.set(THREE.MathUtils.degToRad(1.4), headingRad, 0, 'YXZ');
+      this.state.quaternion.setFromEuler(this._tmpEuler);
       this._vForward.set(0, 0, -1).applyQuaternion(this.state.quaternion);
       this.state.velocity.copy(this._vForward).multiplyScalar(initSpeedMps);
+      this.state.velocity.y = 0; // Perfectly level horizontal velocity vector at spawn
       this.state.onGround = false;
       this.wasOnGround = false;
       this.state.engineRunning = true;
-      this.state.engineRpmNorm = 0.72;
+      this.state.engineRpmNorm = 0.84;
       controls.pitch = 0;
       controls.roll = 0;
       controls.yaw = 0;
-      controls.throttle = 0.68;
+      controls.throttle = 0.78;
       controls.mixture = 1.0;
       controls.flaps = 0;
       controls.gearDown = !this.config.hasRetractableGear;
@@ -327,20 +332,35 @@ export class FlightDynamics {
     }
 
     const mixFactor = cfg.hasMixture ? (isStrict ? THREE.MathUtils.clamp(controls.mixture, 0, 1) : 1) : 1;
+
+    // Forgiving Mode Alpha-Floor Autothrottle Assist: prevents accidental low-speed stalls during climbs/turns
+    // while still letting you chop throttle to idle (<12%) near the ground to land smoothly!
+    const currentKts = s.velocity.length() * MPS_TO_KTS;
+    const currentAglM = Math.max(0, s.position.y - groundHeightM);
+    const intentionallyLanding = controls.throttle < 0.12 && currentAglM < 60;
+    let effectiveThrottle = controls.throttle;
+    if (!isStrict && !s.onGround && s.engineRunning && !intentionallyLanding) {
+      const safeFloorKts = cfg.stallSpeedKts * 1.32;
+      if (currentKts < safeFloorKts) {
+        const deficit = THREE.MathUtils.clamp((safeFloorKts - currentKts) / (cfg.stallSpeedKts * 0.35), 0, 1);
+        effectiveThrottle = Math.max(effectiveThrottle, 0.76 + deficit * 0.24);
+      }
+    }
+
     const abActive =
-      s.engineRunning && cfg.hasAfterburner && controls.throttle > 0.85 && s.fuelPct > 0.5;
+      s.engineRunning && cfg.hasAfterburner && effectiveThrottle > 0.85 && s.fuelPct > 0.5;
     s.afterburnerActive = abActive;
 
     const targetRpm = s.engineRunning
-      ? 0.22 + controls.throttle * 0.78 * mixFactor + (abActive ? 0.22 : 0)
+      ? 0.22 + effectiveThrottle * 0.78 * mixFactor + (abActive ? 0.22 : 0)
       : s.engineCranking && controls.masterSwitch
       ? 0.24
       : 0;
-    const spoolRate = cfg.propeller ? 4.5 : 1.9;
+    const spoolRate = cfg.propeller ? 4.8 : 2.4;
     s.engineRpmNorm = THREE.MathUtils.lerp(s.engineRpmNorm, targetRpm, 1 - Math.exp(-dt * spoolRate));
 
     if (s.engineRunning) {
-      const burnRate = (abActive ? 0.12 : 0.018) * (0.25 + controls.throttle);
+      const burnRate = (abActive ? 0.12 : 0.018) * (0.25 + effectiveThrottle);
       s.fuelPct = Math.max(0, s.fuelPct - burnRate * dt);
     }
 
@@ -369,20 +389,27 @@ export class FlightDynamics {
 
     // 3. Lift & Drag Coefficients
     const critAoa = cfg.criticalAoaDeg - flapFrac * 2.0;
-    const stallTrigger = isStrict ? critAoa : critAoa + 5.0;
-    const isStalled = !s.onGround && totalSpeed > 8 && Math.abs(aoaDeg) > stallTrigger;
+    const stallTrigger = isStrict ? critAoa : critAoa + 10.0;
+    const isStalled = isStrict
+      ? !s.onGround && totalSpeed > 8 && Math.abs(aoaDeg) > stallTrigger
+      : !s.onGround &&
+        currentAglM > 15 &&
+        !intentionallyLanding &&
+        speedKts < cfg.stallSpeedKts * 0.82 &&
+        Math.abs(aoaDeg) > stallTrigger;
     s.stalled = isStalled;
 
-    let cl = cfg.cl0 + cfg.clAlpha * aoaRad + flapFrac * cfg.flapClBonus;
+    const clampedAoaRad = THREE.MathUtils.clamp(aoaRad, -0.55, 0.55);
+    let cl = cfg.cl0 + cfg.clAlpha * clampedAoaRad + flapFrac * cfg.flapClBonus;
     if (isStalled) {
       const excess = Math.min(1, (Math.abs(aoaDeg) - stallTrigger) / 14);
-      cl *= 1 - excess * (isStrict ? 0.58 : 0.25);
+      cl *= 1 - excess * (isStrict ? 0.58 : 0.12);
     }
     cl = THREE.MathUtils.clamp(cl, -cfg.clMax * 0.7, cfg.clMax + flapFrac * cfg.flapClBonus);
 
     const gearDrag = cfg.hasRetractableGear && controls.gearDown ? cfg.gearDragBonus : 0;
     const brakeDrag = cfg.hasAirbrake && controls.airbrake ? cfg.airbrakeDragBonus : 0;
-    const stallDrag = isStalled ? 0.12 : 0;
+    const stallDrag = isStalled ? (isStrict ? 0.12 : 0.03) : 0;
     const cd =
       cfg.cd0 +
       cfg.inducedDragK * cl * cl +
@@ -391,7 +418,12 @@ export class FlightDynamics {
       brakeDrag +
       stallDrag;
 
-    const liftMag = qBar * cfg.wingAreaM2 * cl;
+    // In Forgiving mode, ensure a gentle aerodynamic lift cushion when airborne above minimum flying speed
+    const effectiveLiftQ =
+      !isStrict && !s.onGround && !intentionallyLanding
+        ? Math.max(qBar, 0.5 * altDensity * Math.pow((cfg.stallSpeedKts * 0.92) / MPS_TO_KTS, 2))
+        : qBar;
+    const liftMag = effectiveLiftQ * cfg.wingAreaM2 * cl;
     const dragMag = qBar * cfg.wingAreaM2 * cd;
     const sideForceMag = -qBar * cfg.wingAreaM2 * 0.42 * slipRad;
 
@@ -510,11 +542,17 @@ export class FlightDynamics {
       if (s.velocity.y < 0) s.velocity.y = 0;
     }
 
-    // 7. Rotational Dynamics
+    // 7. Rotational Dynamics (Crisp, reliable pitch/roll/yaw authority — never deadens S pull-up!)
     const refSpeed = (cfg.cruiseSpeedKts * 0.65) / MPS_TO_KTS;
-    const speedRatio = forwardSpeed / refSpeed;
-    const controlEff = THREE.MathUtils.clamp(speedRatio * speedRatio, 0.08, 1.45);
-    const eff = s.onGround ? Math.max(0.25, controlEff) : controlEff;
+    const speedRatio = Math.max(0, forwardSpeed) / refSpeed;
+    const propWash = cfg.propeller && s.engineRunning ? 0.24 * s.engineRpmNorm : 0.08;
+    const controlEff = isStrict
+      ? THREE.MathUtils.clamp(speedRatio * 0.88 + propWash, 0.24, 1.40)
+      : THREE.MathUtils.clamp(0.62 + speedRatio * 0.58, 0.62, 1.35);
+    const eff = s.onGround ? Math.max(0.35, controlEff) : controlEff;
+
+    this._euler.setFromQuaternion(s.quaternion, 'YXZ');
+    const pitchDegNow = THREE.MathUtils.radToDeg(this._euler.x);
 
     let pitchCmd = controls.pitch + controls.trim * 0.35;
     const rollCmd = controls.roll;
@@ -522,28 +560,33 @@ export class FlightDynamics {
 
     if (!isStrict) {
       if (Math.abs(yawCmd) < 0.05 && !s.onGround) {
-        yawCmd = rollCmd * 0.28;
+        yawCmd = rollCmd * 0.32;
       }
-      if (aoaDeg > critAoa - 2.0 && pitchCmd > 0) {
-        pitchCmd *= 0.15;
+      // Smooth Forgiving pitch-angle envelope (+38° max climb / -45° max dive) instead of cutting S pull-up early!
+      if (pitchDegNow > 36 && pitchCmd > 0) {
+        pitchCmd *= THREE.MathUtils.clamp((44 - pitchDegNow) / 8, 0, 1);
+      } else if (pitchDegNow < -42 && pitchCmd < 0) {
+        pitchCmd *= THREE.MathUtils.clamp((50 + pitchDegNow) / 8, 0, 1);
       }
     }
 
+    // Gentle weathervane pitch stability: strongest when stick is neutral, yields smoothly when pilot holds W/S!
     const trimAoaRad = THREE.MathUtils.degToRad(2.2 + flapFrac * 1.5);
-    const pitchStability = -(aoaRad - trimAoaRad) * (isStrict ? 1.35 : 2.1) * Math.min(1.2, eff);
+    const boundedAoaErr = THREE.MathUtils.clamp(aoaRad - trimAoaRad, -0.28, 0.28);
+    const stickYield = 1 - Math.min(0.78, Math.abs(controls.pitch) * 0.78);
+    const pitchStability = -boundedAoaErr * (isStrict ? 0.95 : 1.05) * stickYield * Math.min(1.1, eff);
 
-    this._euler.setFromQuaternion(s.quaternion, 'YXZ');
     const dihedralRestore =
-      !isStrict && Math.abs(rollCmd) < 0.04 ? Math.sin(-this._euler.z) * 0.35 : 0;
+      !isStrict && Math.abs(rollCmd) < 0.04 ? Math.sin(-this._euler.z) * 0.42 : 0;
     const torqueRollEffect = isStrict && s.engineRunning ? -cfg.torqueRoll * s.engineRpmNorm : 0;
     const adverseYawEffect = isStrict ? -rollCmd * cfg.adverseYaw * Math.min(1, eff) : 0;
-    const weathervaneYaw = -slipRad * 1.8 * Math.min(1.2, eff);
+    const weathervaneYaw = -THREE.MathUtils.clamp(slipRad, -0.35, 0.35) * 1.6 * Math.min(1.2, eff);
 
     let stallPitchDrop = 0;
     let stallWingDrop = 0;
     if (isStalled && isStrict) {
-      stallPitchDrop = -0.85;
-      stallWingDrop = (Math.sin(s.position.x * 0.13 + slipRad * 4) >= 0 ? 1 : -1) * 0.95;
+      stallPitchDrop = -0.65;
+      stallWingDrop = (Math.sin(s.position.x * 0.13 + slipRad * 4) >= 0 ? 1 : -1) * 0.85;
     }
 
     const groundSteerYaw = s.onGround ? -yawCmd * Math.min(1.2, forwardSpeed * 0.08) : 0;
@@ -556,7 +599,7 @@ export class FlightDynamics {
       ? groundSteerYaw
       : -yawCmd * cfg.yawAuthority * eff + weathervaneYaw + adverseYawEffect;
 
-    const damp = isStrict ? 4.2 : 6.5;
+    const damp = isStrict ? 4.8 : 7.2;
     const dampAlpha = 1 - Math.exp(-dt * damp);
     s.angularVelocity.x = THREE.MathUtils.lerp(
       s.angularVelocity.x,

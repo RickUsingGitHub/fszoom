@@ -324,8 +324,13 @@ export class CockpitInteractor {
 
   private setupDesktopListeners(): void {
     window.addEventListener('keydown', (e) => {
-      const tag = (e.target as HTMLElement)?.tagName;
-      if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;
+      const target = e.target as HTMLElement | null;
+      const tag = target?.tagName;
+      if (tag === 'SELECT' || tag === 'TEXTAREA') return;
+      if (tag === 'INPUT') {
+        const inputType = (target as HTMLInputElement).type;
+        if (inputType !== 'range' && inputType !== 'checkbox' && inputType !== 'button') return;
+      }
       this.keysPressed.add(e.code);
       if (!e.repeat) {
         this.queuedOneShotKeys.add(e.code);
@@ -747,7 +752,7 @@ export class CockpitInteractor {
     if (!stickGrabbed) {
       const targetPitch = kbPitch !== 0 ? kbPitch : vrThumbPitch;
       const targetRoll = kbRoll !== 0 ? kbRoll : vrThumbRoll;
-      const stickAlpha = 1 - Math.exp(-dt * 12);
+      const stickAlpha = 1 - Math.exp(-dt * 16);
       controls.pitch = THREE.MathUtils.lerp(controls.pitch, targetPitch, stickAlpha);
       controls.roll = THREE.MathUtils.lerp(controls.roll, targetRoll, stickAlpha);
     }

@@ -1330,7 +1330,9 @@ export class WorldManager {
       }
 
       if (this.candidateScenes.length > 0) {
-        this.rayOrigin.set(x, currentAltM + 500, z);
+        // Cast downward from just above aircraft (+10m, NOT +500m) so overhanging bridges, nearby towers,
+        // or coarse Google 3D Tile LOD meshes ABOVE the wings never snap groundHeightM upward & stall the plane mid-air!
+        this.rayOrigin.set(x, currentAltM + 10, z);
         this.raycaster.set(this.rayOrigin, this.downVec);
         this.raycaster.far = 2500;
         const hits = this.raycaster.intersectObjects(this.candidateScenes, true);

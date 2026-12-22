@@ -1760,7 +1760,7 @@ class SkyQuestApp {
       // Airborne scenic launch facing the bay/city/bridge & first Sky-Ring!
       startPos = new THREE.Vector3(
         0,
-        this.world.isUsingGoogleTiles ? coords.startAltM : 260,
+        this.world.isUsingGoogleTiles ? coords.startAltM : 360,
         this.world.isUsingGoogleTiles ? 0 : 450
       );
       headingDeg = this.world.isUsingGoogleTiles ? coords.headingDeg : 345;
