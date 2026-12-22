@@ -17,7 +17,54 @@ export interface WorldLoadOptions {
   baseElevationM: number;
   tilesQuality: TilesQuality;
   onStatus?: (msg: string, isGoogleTiles: boolean) => void;
+  onFallbackToProcedural?: (reason: string, isQuotaLimit: boolean) => void;
   onDebugLog?: (event: string, data: Record<string, unknown>) => void;
+}
+
+const QUOTA_STORAGE_KEY = 'skyquest_google_quota_exhausted_v1';
+
+function getPacificDateKey(): string {
+  try {
+    return new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'America/Los_Angeles',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit'
+    }).format(new Date());
+  } catch {
+    return new Date().toISOString().slice(0, 10);
+  }
+}
+
+function keyFingerprint(key: string): string {
+  let h = 2166136261;
+  for (let i = 0; i < key.length; i++) {
+    h ^= key.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return (h >>> 0).toString(36);
+}
+
+function isKeyQuotaExhaustedToday(apiKey: string): boolean {
+  try {
+    const raw = localStorage.getItem(QUOTA_STORAGE_KEY);
+    if (!raw) return false;
+    const parsed = JSON.parse(raw) as { fp?: string; ptDate?: string };
+    return parsed.fp === keyFingerprint(apiKey) && parsed.ptDate === getPacificDateKey();
+  } catch {
+    return false;
+  }
+}
+
+function markKeyQuotaExhaustedToday(apiKey: string): void {
+  try {
+    localStorage.setItem(
+      QUOTA_STORAGE_KEY,
+      JSON.stringify({ fp: keyFingerprint(apiKey), ptDate: getPacificDateKey() })
+    );
+  } catch {
+    // ignore storage errors
+  }
 }
 
 export class WorldManager {
@@ -638,10 +685,36 @@ export class WorldManager {
       return;
     }
 
+    // Never hammer Google if this key already hit its daily 429 quota today (resets midnight Pacific Time)
+    if (isKeyQuotaExhaustedToday(apiKey)) {
+      this.isUsingGoogleTiles = false;
+      this.ensureProceduralWorld(true);
+      const msg = 'Google 3D Maps daily quota reached (resets midnight PT) — flying in Built-in Coastal Bay';
+      options.onStatus?.(msg, false);
+      options.onFallbackToProcedural?.(msg, true);
+      return;
+    }
+
     this.ensureProceduralWorld(false);
     this.isUsingGoogleTiles = true;
     this.currentQuality = options.tilesQuality;
     options.onStatus?.('Streaming Google Maps Photorealistic 3D Tiles...', true);
+
+    let fallbackTriggered = false;
+    const triggerGracefulFallback = (reason: string, isQuota429: boolean) => {
+      if (fallbackTriggered) return;
+      fallbackTriggered = true;
+      if (isQuota429) {
+        markKeyQuotaExhaustedToday(apiKey);
+      }
+      this.isUsingGoogleTiles = false;
+      this.lastLoadSignature = '';
+      // Immediately dispose TilesRenderer so ZERO retry storms or hanging requests continue!
+      this.disposeGoogleTiles();
+      this.ensureProceduralWorld(true);
+      options.onStatus?.(reason, false);
+      options.onFallbackToProcedural?.(reason, isQuota429);
+    };
 
     try {
       const tiles = new TilesRenderer();
@@ -657,13 +730,75 @@ export class WorldManager {
       draco.setDecoderPath(`${import.meta.env.BASE_URL}draco/`);
       this.dracoLoader = draco;
 
-      tiles.registerPlugin(
-        new GoogleCloudAuthPlugin({
-          apiToken: apiKey,
-          autoRefreshToken: true,
-          useRecommendedSettings: false
-        })
-      );
+      // autoRefreshToken: false prevents GoogleCloudAuth from hammering root.json 3x on a 429/403!
+      const authPlugin = new GoogleCloudAuthPlugin({
+        apiToken: apiKey,
+        autoRefreshToken: false,
+        useRecommendedSettings: false
+      });
+
+      // Intercept root / tile HTTP 429 (Quota) and 403 (Key/Referrer) cleanly on the very first error!
+      const authInternal = (
+        authPlugin as unknown as {
+          auth: {
+            fetch: (url: string, opts?: RequestInit) => Promise<unknown>;
+            sessionToken: string | null;
+          };
+        }
+      ).auth;
+      const origAuthFetch = authInternal.fetch.bind(authInternal);
+      authInternal.fetch = async (url: string, fetchOpts?: RequestInit) => {
+        if (fallbackTriggered) {
+          throw new Error('Google 3D Tiles fallback active');
+        }
+        const isRoot = String(url).includes('root.json');
+        if (isRoot) {
+          const checkUrl = new URL(url);
+          checkUrl.searchParams.set('key', apiKey);
+          const probe = await fetch(checkUrl, fetchOpts);
+          if (probe.status === 429) {
+            triggerGracefulFallback(
+              'Google 3D Maps daily quota reached (resets midnight PT) — using Built-in 3D Coastal Bay',
+              true
+            );
+            throw new Error('HTTP 429 Too Many Requests (Daily Quota Reached)');
+          }
+          if (probe.status === 403 || probe.status === 400) {
+            triggerGracefulFallback(
+              `Google 3D Maps key restricted/invalid (HTTP ${probe.status}) — using Built-in 3D Coastal Bay`,
+              false
+            );
+            throw new Error(`HTTP ${probe.status} Google Maps API key rejected`);
+          }
+          if (!probe.ok) {
+            triggerGracefulFallback(
+              `Google 3D Maps unavailable (HTTP ${probe.status}) — using Built-in 3D Coastal Bay`,
+              false
+            );
+            throw new Error(`HTTP ${probe.status} root tileset error`);
+          }
+          // Parse root JSON once (avoids a duplicate root.json network fetch!) and seed session token cleanly
+          const json = await probe.json();
+          const rootStr = JSON.stringify(json);
+          const sessionMatch = rootStr.match(/[?&]session=([^"&\\]+)/);
+          if (sessionMatch && sessionMatch[1]) {
+            authInternal.sessionToken = decodeURIComponent(sessionMatch[1]);
+          }
+          return json;
+        }
+
+        const res = await origAuthFetch(url, fetchOpts);
+        if (res instanceof Response && res.status === 429) {
+          triggerGracefulFallback(
+            'Google 3D Maps daily quota reached (resets midnight PT) — using Built-in 3D Coastal Bay',
+            true
+          );
+          throw new Error('HTTP 429 Too Many Requests (Daily Quota Reached)');
+        }
+        return res;
+      };
+
+      tiles.registerPlugin(authPlugin);
       tiles.registerPlugin(
         new GLTFExtensionsPlugin({
           dracoLoader: draco
@@ -696,6 +831,7 @@ export class WorldManager {
       });
 
       tiles.addEventListener('load-model', (ev: unknown) => {
+        if (fallbackTriggered) return;
         const sceneObj = (ev as { scene?: THREE.Object3D })?.scene;
         if (sceneObj) {
           sceneObj.traverse((child) => {
@@ -740,19 +876,24 @@ export class WorldManager {
       });
 
       tiles.addEventListener('load-error', (ev: unknown) => {
+        if (fallbackTriggered) return;
         errorCount++;
         const errObj = ev as { error?: Error; url?: string | URL };
         const errMsg = errObj?.error?.message || String(errObj?.error || 'unknown');
         const errUrl = String(errObj?.url || '').replace(/key=[^&]+/, 'key=REDACTED');
-        if (errorCount <= 5) {
+        if (errorCount <= 3) {
           this.debugLog?.('tiles_load_error', { errorCount, tileCount, errMsg, errUrl });
         }
-        console.warn('Google 3D Tiles load error:', errMsg, errUrl);
-        if (tileCount === 0 && errorCount <= 2) {
-          this.isUsingGoogleTiles = false;
-          this.ensureProceduralWorld(true);
-          options.onStatus?.(
-            `Google 3D Tiles error (${errMsg.slice(0, 40)}) — using Procedural Bay`,
+        const is429 = errMsg.includes('429') || errMsg.toLowerCase().includes('quota');
+        const isRootErr = errUrl.includes('root.json') || tileCount === 0;
+        if (is429) {
+          triggerGracefulFallback(
+            'Google 3D Maps daily quota reached (resets midnight PT) — using Built-in 3D Coastal Bay',
+            true
+          );
+        } else if (isRootErr) {
+          triggerGracefulFallback(
+            `Google 3D Maps unavailable (${errMsg.slice(0, 38)}) — using Built-in 3D Coastal Bay`,
             false
           );
         }

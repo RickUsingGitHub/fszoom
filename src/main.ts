@@ -303,6 +303,8 @@ class SkyQuestApp {
   private lastCourseTel: CourseTelemetry | null = null;
   private lastOpsStatus: OpsEventStatus | null = null;
   private lastTrafficSummary: TrafficSummary | null = null;
+  private fallbackBannerText = '';
+  private fallbackBannerTimer = 0;
 
   // DOM Elements
   private canvas = document.getElementById('sim-canvas') as HTMLCanvasElement;
@@ -468,9 +470,9 @@ class SkyQuestApp {
     this.syncUiFromSettings();
     this.detectWebXr();
 
-    // Pre-build initial aircraft, live weather/solar environment & scenic background!
+    // Pre-build initial aircraft & scenic procedural backdrop behind Hangar WITHOUT burning a Google Maps API quota request until Launch!
     this.rebuildAircraft();
-    this.loadSelectedWorld();
+    this.loadSelectedWorld(true);
     this.refreshEnvironment(true);
     this.resetFlight();
 
@@ -1188,35 +1190,58 @@ class SkyQuestApp {
     return names[this.settings.locationId] || 'Regional';
   }
 
-  private loadSelectedWorld(): void {
+  private loadSelectedWorld(previewOnly = false): void {
     const coords = this.getSelectedCoords();
+    const apiKeyToUse = previewOnly ? '' : this.getEffectiveGoogleApiKey();
+
+    const syncLocationManagers = (isGoogle: boolean) => {
+      const locConfig = {
+        locationId: this.settings.locationId,
+        isGoogleTiles: isGoogle,
+        originLat: coords.lat,
+        originLon: coords.lon,
+        baseElevationM: coords.baseElevationM
+      };
+      this.skyCourse.buildForLocation(locConfig);
+      this.skyCourse.setEnabled(
+        this.settings.enableSkyRings && this.settings.launchScenario !== 'free_flight'
+      );
+      this.specialOps.configureForLocation(locConfig);
+      this.airTraffic.configureForLocation(locConfig);
+      this.airTraffic.setEnabled(this.settings.enableAirTraffic);
+    };
+
     this.world.loadWorld({
-      googleMapsApiKey: this.getEffectiveGoogleApiKey(),
+      googleMapsApiKey: apiKeyToUse,
       lat: coords.lat,
       lon: coords.lon,
       baseElevationM: coords.baseElevationM,
       tilesQuality: this.settings.tilesQuality,
       onStatus: (msg, isGoogle) => {
-        this.menuStatus.textContent = msg;
+        if (previewOnly && this.getEffectiveGoogleApiKey()) {
+          this.menuStatus.textContent = 'Ready to fly! (Google 3D Maps loads on Launch)';
+        } else {
+          this.menuStatus.textContent = msg;
+        }
         this.hudSceneryBadge.textContent = isGoogle ? 'GOOGLE 3D MAPS' : 'PROCEDURAL BAY';
+      },
+      onFallbackToProcedural: (reason, isQuotaLimit) => {
+        this.hudSceneryBadge.textContent = isQuotaLimit ? 'BAY FALLBACK (QUOTA)' : 'PROCEDURAL BAY';
+        this.menuStatus.textContent = reason;
+        this.fallbackBannerText = isQuotaLimit
+          ? 'Google 3D Maps daily quota reached (resets midnight PT) · Switched to Built-in 3D Coastal Bay'
+          : 'Google 3D Maps unavailable · Switched to Built-in 3D Coastal Bay';
+        this.fallbackBannerTimer = 8.0;
+        // Re-align Sky-Rings, USS SkyQuest Carrier, Bush Strip, Air Traffic & spawn altitude cleanly for Procedural Bay!
+        syncLocationManagers(false);
+        if (this.simRunning) {
+          this.resetFlight();
+        }
       },
       onDebugLog: (ev, data) => sendVrLog(ev, data)
     });
 
-    const locConfig = {
-      locationId: this.settings.locationId,
-      isGoogleTiles: this.world.isUsingGoogleTiles,
-      originLat: coords.lat,
-      originLon: coords.lon,
-      baseElevationM: coords.baseElevationM
-    };
-    this.skyCourse.buildForLocation(locConfig);
-    this.skyCourse.setEnabled(
-      this.settings.enableSkyRings && this.settings.launchScenario !== 'free_flight'
-    );
-    this.specialOps.configureForLocation(locConfig);
-    this.airTraffic.configureForLocation(locConfig);
-    this.airTraffic.setEnabled(this.settings.enableAirTraffic);
+    syncLocationManagers(this.world.isUsingGoogleTiles);
   }
 
   private resetFlight(): void {
@@ -1381,6 +1406,11 @@ class SkyQuestApp {
         );
       }
 
+      if (this.fallbackBannerTimer > 0) {
+        this.fallbackBannerTimer = Math.max(0, this.fallbackBannerTimer - dt);
+        if (this.fallbackBannerTimer === 0) this.fallbackBannerText = '';
+      }
+
       // Periodically keep live local sun synced during long flights
       if (this.settings.lightingMode === 'live') {
         this.liveSunAccum += dt;
@@ -1417,7 +1447,11 @@ class SkyQuestApp {
             ? `3D Tiles: ${tInfo.visibleCount} vis (${Math.round(tInfo.progress * 100)}%)`
             : 'Procedural Bay Scenery';
           const envShort = `${this.currentWeather.label} · ${this.currentSolar.timeLabel}`;
-          const bannerHint = this.lastOpsStatus?.bannerText || this.lastCourseTel?.lastEventText || '';
+          const bannerHint =
+            this.fallbackBannerText ||
+            this.lastOpsStatus?.bannerText ||
+            this.lastCourseTel?.lastEventText ||
+            '';
           this.vrPlaque.update(
             dt,
             this.settings.flightMode,
@@ -1558,8 +1592,8 @@ class SkyQuestApp {
     // Contextual Catapult Launch button when positioned on USS SkyQuest Catapult #1!
     this.btnCatapult.classList.toggle('hidden', !Boolean(ops?.onCatapult && !ops.catapultActive));
 
-    // Center-top celebration banner (Gate Cleared / 3-Wire Catch / Catapult / STOL Rollout!)
-    const banner = ops?.bannerText || course?.lastEventText || '';
+    // Center-top celebration / fallback banner (Quota Fallback / Gate Cleared / 3-Wire Catch / Catapult / STOL Rollout!)
+    const banner = this.fallbackBannerText || ops?.bannerText || course?.lastEventText || '';
     if (banner) {
       this.eventBanner.textContent = banner;
       this.eventBanner.classList.remove('hidden');
