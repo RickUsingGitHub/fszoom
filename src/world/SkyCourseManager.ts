@@ -25,7 +25,7 @@ export interface CourseTelemetry {
   lastEventText: string;
 }
 
-const BEST_TIME_PREFIX = 'skyquest_best_course_';
+const BEST_TIME_PREFIX = 'fszoom_best_course_';
 
 function makeSpriteLabel(title: string, subtitle: string, accent = '#38bdf8'): THREE.Sprite {
   const canvas = document.createElement('canvas');

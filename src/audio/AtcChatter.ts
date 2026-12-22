@@ -121,8 +121,8 @@ const LOCATION_PACKS: Record<string, LocationChatterPack> = {
     useQnh: true,
     exchanges: [
       (c) => [
-        { text: `Sydney Tower, SkyQuest One, tracking Harbour Scenic One past Bennelong Point.`, role: 'pilot' },
-        { text: `SkyQuest One, Sydney Tower, cleared Harbour Scenic, stay east of the Harbour Bridge at fifteen hundred, ${c.pressureCall}.`, role: 'tower' }
+        { text: `Sydney Tower, Zoom One, tracking Harbour Scenic One past Bennelong Point.`, role: 'pilot' },
+        { text: `Zoom One, Sydney Tower, cleared Harbour Scenic, stay east of the Harbour Bridge at fifteen hundred, ${c.pressureCall}.`, role: 'tower' }
       ],
       (c) => [
         { text: `Sydney Approach, ${c.call1}, passing North Head southbound at four thousand.`, role: 'pilot2' },
@@ -133,8 +133,8 @@ const LOCATION_PACKS: Record<string, LocationChatterPack> = {
         { text: `Copied Bravo Echo X-ray, helicopter inbound from Fort Denison at eight hundred, keeping clear west.`, role: 'pilot' }
       ],
       (c) => [
-        { text: `SkyQuest One, Sydney Radar, traffic one o'clock, two miles, ${c.call2} crossing Sydney Heads northbound, report visual.`, role: 'approach' },
-        { text: `Traffic in sight, SkyQuest One.`, role: 'pilot' }
+        { text: `Zoom One, Sydney Radar, traffic one o'clock, two miles, ${c.call2} crossing Sydney Heads northbound, report visual.`, role: 'approach' },
+        { text: `Traffic in sight, Zoom One.`, role: 'pilot' }
       ],
       (c) => [
         { text: `${c.call1}, contact Sydney Departure on ${c.freq}, g'day.`, role: 'tower' },
@@ -148,7 +148,7 @@ const LOCATION_PACKS: Record<string, LocationChatterPack> = {
     useQnh: true,
     exchanges: [
       (c) => [
-        { text: `Katoomba Traffic, SkyQuest One, overhead Echo Point and the Three Sisters at ${c.altRounded} feet, tracking west along Jamison Valley.`, role: 'pilot' },
+        { text: `Katoomba Traffic, Zoom One, overhead Echo Point and the Three Sisters at ${c.altRounded} feet, tracking west along Jamison Valley.`, role: 'pilot' },
         { text: `Katoomba Traffic, Blue Mountains Chopper Two is orbiting Narrow Neck five hundred below, we have you visual.`, role: 'pilot2' }
       ],
       (c) => [
@@ -160,7 +160,7 @@ const LOCATION_PACKS: Record<string, LocationChatterPack> = {
         { text: `Victor Hotel Lima, Katoomba CTAF, wind favouring zero six, watch the downdraft off the cliff edge.`, role: 'tower' }
       ],
       (c) => [
-        { text: `SkyQuest One, Sydney Centre, Blue Mountains area ${c.pressureCall}, wind ${c.windDir} at ${c.windKts} knots across the ridge.`, role: 'approach' }
+        { text: `Zoom One, Sydney Centre, Blue Mountains area ${c.pressureCall}, wind ${c.windDir} at ${c.windKts} knots across the ridge.`, role: 'approach' }
       ]
     ]
   },
@@ -171,7 +171,7 @@ const LOCATION_PACKS: Record<string, LocationChatterPack> = {
     exchanges: [
       () => [
         { text: `Cessnock Traffic, Balloon Alpha Seven, drifting northeast across Pokolbin vineyards at twelve hundred feet.`, role: 'pilot2' },
-        { text: `Copied Balloon Alpha Seven, SkyQuest One has you in sight, remaining well clear south over Brokenback Range.`, role: 'pilot' }
+        { text: `Copied Balloon Alpha Seven, Zoom One has you in sight, remaining well clear south over Brokenback Range.`, role: 'pilot' }
       ],
       (c) => [
         { text: `Williamtown Approach, ${c.call1}, tracking Maitland to Pokolbin at three thousand five hundred, ${c.weather}.`, role: 'pilot2' },
@@ -191,8 +191,8 @@ const LOCATION_PACKS: Record<string, LocationChatterPack> = {
     useQnh: true,
     exchanges: [
       (c) => [
-        { text: `Williamtown Approach, SkyQuest One, coastal scenic inbound past Nobbys Head at ${c.altRounded} feet.`, role: 'pilot' },
-        { text: `SkyQuest One, Williamtown Approach, cleared coastal lane south of Stockton Bight, ${c.pressureCall}.`, role: 'approach' }
+        { text: `Williamtown Approach, Zoom One, coastal scenic inbound past Nobbys Head at ${c.altRounded} feet.`, role: 'pilot' },
+        { text: `Zoom One, Williamtown Approach, cleared coastal lane south of Stockton Bight, ${c.pressureCall}.`, role: 'approach' }
       ],
       (c) => [
         { text: `Newcastle Tower, ${c.call1}, ten miles south over Lake Macquarie, inbound full stop.`, role: 'pilot2' },
@@ -213,7 +213,7 @@ const LOCATION_PACKS: Record<string, LocationChatterPack> = {
     exchanges: [
       () => [
         { text: `Ballina Byron Traffic, Jump Plane Mike Oscar Kilo, two minutes to parachute drop over Tyagarah at twelve thousand feet.`, role: 'pilot2' },
-        { text: `Copied Mike Oscar Kilo, SkyQuest One tracking east around Cape Byron Lighthouse, staying well clear of the drop zone.`, role: 'pilot' }
+        { text: `Copied Mike Oscar Kilo, Zoom One tracking east around Cape Byron Lighthouse, staying well clear of the drop zone.`, role: 'pilot' }
       ],
       (c) => [
         { text: `Ballina Traffic, ${c.call1}, overhead Lennox Head inbound runway zero six, ${c.weather}, wind ${c.windDir} at ${c.windKts} knots.`, role: 'pilot2' },
@@ -234,15 +234,15 @@ const LOCATION_PACKS: Record<string, LocationChatterPack> = {
     exchanges: [
       () => [
         { text: `Illawarra Traffic, caution hang gliders and paragliders operating off Bald Hill and Stanwell Park up to two thousand feet.`, role: 'tower' },
-        { text: `Thanks for the heads up, SkyQuest One tracking seaward of Sea Cliff Bridge.`, role: 'pilot' }
+        { text: `Thanks for the heads up, Zoom One tracking seaward of Sea Cliff Bridge.`, role: 'pilot' }
       ],
       (c) => [
         { text: `Shellharbour Traffic, ${c.call1}, passing Five Islands inbound for runway one six, wind ${c.windDir} at ${c.windKts} knots.`, role: 'pilot2' },
         { text: `${c.call1}, Shellharbour CTAF, circuit clear, watch mechanical lift off the Illawarra Escarpment.`, role: 'approach' }
       ],
       (c) => [
-        { text: `Sydney Radar, SkyQuest One, coastal southbound past Wollongong Lighthouse, ${c.pressureCall}.`, role: 'pilot' },
-        { text: `SkyQuest One, Sydney Radar, flight following active, enjoy the coast.`, role: 'approach' }
+        { text: `Sydney Radar, Zoom One, coastal southbound past Wollongong Lighthouse, ${c.pressureCall}.`, role: 'pilot' },
+        { text: `Zoom One, Sydney Radar, flight following active, enjoy the coast.`, role: 'approach' }
       ]
     ]
   },
@@ -252,8 +252,8 @@ const LOCATION_PACKS: Record<string, LocationChatterPack> = {
     useQnh: true,
     exchanges: [
       (c) => [
-        { text: `Melbourne Centre, SkyQuest One, scenic flight over Mount Kosciuszko and the Main Range at ${c.altRounded} feet.`, role: 'pilot' },
-        { text: `SkyQuest One, Melbourne Centre, ${c.pressureCall}. Caution moderate mountain wave and rotor turbulence leeward of the Snowy peaks.`, role: 'approach' }
+        { text: `Melbourne Centre, Zoom One, scenic flight over Mount Kosciuszko and the Main Range at ${c.altRounded} feet.`, role: 'pilot' },
+        { text: `Zoom One, Melbourne Centre, ${c.pressureCall}. Caution moderate mountain wave and rotor turbulence leeward of the Snowy peaks.`, role: 'approach' }
       ],
       (c) => [
         { text: `Snowy Mountains Traffic, Alpine Chopper Three, lifting off Jindabyne tracking up Thredbo Valley to Charlotte Pass.`, role: 'pilot2' },
@@ -279,8 +279,8 @@ const LOCATION_PACKS: Record<string, LocationChatterPack> = {
     useQnh: true,
     exchanges: [
       (c) => [
-        { text: `Melbourne Radar, SkyQuest One, city orbit east of the MCG and Yarra River, ${c.pressureCall}.`, role: 'pilot' },
-        { text: `SkyQuest One, Melbourne Radar, remain clear of Tullamarine arrival track, wind ${c.windDir} at ${c.windKts} knots.`, role: 'approach' }
+        { text: `Melbourne Radar, Zoom One, city orbit east of the MCG and Yarra River, ${c.pressureCall}.`, role: 'pilot' },
+        { text: `Zoom One, Melbourne Radar, remain clear of Tullamarine arrival track, wind ${c.windDir} at ${c.windKts} knots.`, role: 'approach' }
       ],
       (c) => [
         { text: `Essendon Tower, ${c.call1}, inbound via Bolte Bridge at two thousand.`, role: 'pilot2' },
@@ -298,7 +298,7 @@ const LOCATION_PACKS: Record<string, LocationChatterPack> = {
     exchanges: [
       () => [
         { text: `Port Campbell Traffic, Apostles Heli Four, lifting off Visitor Pad for Loch Ard Gorge and the sea stacks, clockwise orbit at one thousand.`, role: 'pilot2' },
-        { text: `Copied Apostles Heli Four, SkyQuest One tracking offshore seaward of the limestone cliffs.`, role: 'pilot' }
+        { text: `Copied Apostles Heli Four, Zoom One tracking offshore seaward of the limestone cliffs.`, role: 'pilot' }
       ],
       (c) => [
         { text: `Melbourne Centre, ${c.call1}, Great Ocean Road coastal scenic eastbound past Cape Otway, ${c.pressureCall}.`, role: 'pilot2' },
@@ -322,8 +322,8 @@ const LOCATION_PACKS: Record<string, LocationChatterPack> = {
         { text: `Lilydale Traffic, Warrior Hotel Romeo Tango, downwind runway one eight left, wind ${c.windDir} at ${c.windKts} knots, ${c.weather}.`, role: 'pilot2' }
       ],
       (c) => [
-        { text: `Melbourne Centre, SkyQuest One, scenic flight over Yarra Valley vineyards, ${c.pressureCall}.`, role: 'pilot' },
-        { text: `SkyQuest One, Melbourne Centre, flight following active, watch light training traffic around Coldstream and Lilydale.`, role: 'approach' }
+        { text: `Melbourne Centre, Zoom One, scenic flight over Yarra Valley vineyards, ${c.pressureCall}.`, role: 'pilot' },
+        { text: `Zoom One, Melbourne Centre, flight following active, watch light training traffic around Coldstream and Lilydale.`, role: 'approach' }
       ]
     ]
   },
@@ -333,7 +333,7 @@ const LOCATION_PACKS: Record<string, LocationChatterPack> = {
     useQnh: true,
     exchanges: [
       (c) => [
-        { text: `Phillip Island Traffic, SkyQuest One, orbiting Cape Woolamai and the Grand Prix Circuit at ${c.altRounded} feet.`, role: 'pilot' },
+        { text: `Phillip Island Traffic, Zoom One, orbiting Cape Woolamai and the Grand Prix Circuit at ${c.altRounded} feet.`, role: 'pilot' },
         { text: `Phillip Island Traffic, Cherokee Victor Lima, inbound from San Remo across Western Port Bay at fifteen hundred.`, role: 'pilot2' }
       ],
       (c) => [
@@ -348,8 +348,8 @@ const LOCATION_PACKS: Record<string, LocationChatterPack> = {
     useQnh: true,
     exchanges: [
       (c) => [
-        { text: `Melbourne Centre, SkyQuest One, rounding South Point Lighthouse and Squeaky Beach on Wilsons Promontory.`, role: 'pilot' },
-        { text: `SkyQuest One, Melbourne Centre, ${c.pressureCall}, brisk Bass Strait breeze ${c.windDir} at ${c.windKts} knots, report coasting north at Tidal River.`, role: 'approach' }
+        { text: `Melbourne Centre, Zoom One, rounding South Point Lighthouse and Squeaky Beach on Wilsons Promontory.`, role: 'pilot' },
+        { text: `Zoom One, Melbourne Centre, ${c.pressureCall}, brisk Bass Strait breeze ${c.windDir} at ${c.windKts} knots, report coasting north at Tidal River.`, role: 'approach' }
       ],
       () => [
         { text: `Promontory Traffic, twin Otter inbound from Flinders Island crossing Oberon Bay at four thousand five hundred.`, role: 'pilot2' }
@@ -364,8 +364,8 @@ const LOCATION_PACKS: Record<string, LocationChatterPack> = {
     useQnh: true,
     exchanges: [
       (c) => [
-        { text: `Gold Coast Tower, SkyQuest One, coastal lane past Surfers Paradise high-rises at fifteen hundred.`, role: 'pilot' },
-        { text: `SkyQuest One, Gold Coast Tower, cleared coastal northbound past South Stradbroke, ${c.pressureCall}, wind ${c.windDir} at ${c.windKts} knots.`, role: 'tower' }
+        { text: `Gold Coast Tower, Zoom One, coastal lane past Surfers Paradise high-rises at fifteen hundred.`, role: 'pilot' },
+        { text: `Zoom One, Gold Coast Tower, cleared coastal northbound past South Stradbroke, ${c.pressureCall}, wind ${c.windDir} at ${c.windKts} knots.`, role: 'tower' }
       ],
       (c) => [
         { text: `Gold Coast Approach, ${c.call1}, passing Burleigh Heads on visual for runway one four.`, role: 'pilot2' },
@@ -379,8 +379,8 @@ const LOCATION_PACKS: Record<string, LocationChatterPack> = {
     useQnh: true,
     exchanges: [
       (c) => [
-        { text: `Brisbane Tower, SkyQuest One, city scenic tracking the Brisbane River past Story Bridge.`, role: 'pilot' },
-        { text: `SkyQuest One, Brisbane Tower, stay west of the main jet arrival corridor, ${c.pressureCall}, wind ${c.windDir} at ${c.windKts} knots.`, role: 'tower' }
+        { text: `Brisbane Tower, Zoom One, city scenic tracking the Brisbane River past Story Bridge.`, role: 'pilot' },
+        { text: `Zoom One, Brisbane Tower, stay west of the main jet arrival corridor, ${c.pressureCall}, wind ${c.windDir} at ${c.windKts} knots.`, role: 'tower' }
       ],
       (c) => [
         { text: `Brisbane Approach, ${c.call1}, crossing Moreton Bay from Mount Coot-tha, descending through five thousand.`, role: 'pilot2' },
@@ -394,8 +394,8 @@ const LOCATION_PACKS: Record<string, LocationChatterPack> = {
     useQnh: true,
     exchanges: [
       (c) => [
-        { text: `Hamilton Island Tower, SkyQuest One, scenic transit over Whitehaven Beach and Hill Inlet at ${c.altRounded} feet.`, role: 'pilot' },
-        { text: `SkyQuest One, Hamilton Island Tower, roger, watch seaplane departures from Whitehaven southern cove, ${c.pressureCall}.`, role: 'tower' }
+        { text: `Hamilton Island Tower, Zoom One, scenic transit over Whitehaven Beach and Hill Inlet at ${c.altRounded} feet.`, role: 'pilot' },
+        { text: `Zoom One, Hamilton Island Tower, roger, watch seaplane departures from Whitehaven southern cove, ${c.pressureCall}.`, role: 'tower' }
       ],
       (c) => [
         { text: `Whitsunday Traffic, Air Whitsunday Seaplane Two, lifting off Hardy Reef inbound Shute Harbour, wind ${c.windDir} at ${c.windKts} knots.`, role: 'pilot2' }
@@ -412,8 +412,8 @@ const LOCATION_PACKS: Record<string, LocationChatterPack> = {
     useQnh: true,
     exchanges: [
       (c) => [
-        { text: `Cairns Approach, SkyQuest One, departing Trinity Inlet toward Green Island and the Great Barrier Reef.`, role: 'pilot' },
-        { text: `SkyQuest One, Cairns Approach, cleared coastal reef scenic, ${c.pressureCall}, watch tropical showers building over Kuranda Range.`, role: 'approach' }
+        { text: `Cairns Approach, Zoom One, departing Trinity Inlet toward Green Island and the Great Barrier Reef.`, role: 'pilot' },
+        { text: `Zoom One, Cairns Approach, cleared coastal reef scenic, ${c.pressureCall}, watch tropical showers building over Kuranda Range.`, role: 'approach' }
       ],
       (c) => [
         { text: `Cairns Tower, ${c.call1}, ten miles east inbound from Fitzroy Island, wind ${c.windDir} at ${c.windKts} knots.`, role: 'pilot2' },
@@ -427,8 +427,8 @@ const LOCATION_PACKS: Record<string, LocationChatterPack> = {
     useQnh: true,
     exchanges: [
       (c) => [
-        { text: `Sunshine Coast Tower, SkyQuest One, rounding Noosa Heads National Park and Laguna Bay at fifteen hundred.`, role: 'pilot' },
-        { text: `SkyQuest One, Sunshine Coast Tower, cleared coastal track toward Teewah Beach, ${c.pressureCall}, wind ${c.windDir} at ${c.windKts} knots.`, role: 'tower' }
+        { text: `Sunshine Coast Tower, Zoom One, rounding Noosa Heads National Park and Laguna Bay at fifteen hundred.`, role: 'pilot' },
+        { text: `Zoom One, Sunshine Coast Tower, cleared coastal track toward Teewah Beach, ${c.pressureCall}, wind ${c.windDir} at ${c.windKts} knots.`, role: 'tower' }
       ],
       (c) => [
         { text: `Sunshine Coast Approach, ${c.call1}, descending past Coolum for Maroochydore runway one three.`, role: 'pilot2' },
@@ -444,8 +444,8 @@ const LOCATION_PACKS: Record<string, LocationChatterPack> = {
     useQnh: true,
     exchanges: [
       (c) => [
-        { text: `Perth Tower, SkyQuest One, Swan River scenic orbit passing Kings Park and Elizabeth Quay.`, role: 'pilot' },
-        { text: `SkyQuest One, Perth Tower, cleared city scenic, Fremantle Doctor sea breeze ${c.windDir} at ${c.windKts} knots, ${c.pressureCall}.`, role: 'tower' }
+        { text: `Perth Tower, Zoom One, Swan River scenic orbit passing Kings Park and Elizabeth Quay.`, role: 'pilot' },
+        { text: `Zoom One, Perth Tower, cleared city scenic, Fremantle Doctor sea breeze ${c.windDir} at ${c.windKts} knots, ${c.pressureCall}.`, role: 'tower' }
       ],
       (c) => [
         { text: `Perth Approach, ${c.call1}, passing Rottnest eastbound on arrival for runway two one.`, role: 'pilot2' },
@@ -460,11 +460,11 @@ const LOCATION_PACKS: Record<string, LocationChatterPack> = {
     exchanges: [
       (c) => [
         { text: `Rottnest Traffic, Air Taxi Charlie Alpha Bravo, departing Thomson Bay eastbound for Jandakot, wind ${c.windDir} at ${c.windKts} knots.`, role: 'pilot2' },
-        { text: `Copied Charlie Alpha Bravo, SkyQuest One orbiting Wadjemup Lighthouse at ${c.altRounded} feet.`, role: 'pilot' }
+        { text: `Copied Charlie Alpha Bravo, Zoom One orbiting Wadjemup Lighthouse at ${c.altRounded} feet.`, role: 'pilot' }
       ],
       (c) => [
-        { text: `Perth Centre, SkyQuest One, circling Rottnest turquoise bays, ${c.pressureCall}, crystal clear visibility.`, role: 'pilot' },
-        { text: `SkyQuest One, Perth Centre, roger, watch island shuttle arrivals from the east.`, role: 'approach' }
+        { text: `Perth Centre, Zoom One, circling Rottnest turquoise bays, ${c.pressureCall}, crystal clear visibility.`, role: 'pilot' },
+        { text: `Zoom One, Perth Centre, roger, watch island shuttle arrivals from the east.`, role: 'approach' }
       ]
     ]
   },
@@ -474,7 +474,7 @@ const LOCATION_PACKS: Record<string, LocationChatterPack> = {
     useQnh: true,
     exchanges: [
       (c) => [
-        { text: `Busselton Margaret River Traffic, SkyQuest One, coastal scenic passing Surfers Point and Cape Leeuwin ridge.`, role: 'pilot' },
+        { text: `Busselton Margaret River Traffic, Zoom One, coastal scenic passing Surfers Point and Cape Leeuwin ridge.`, role: 'pilot' },
         { text: `Margaret River Traffic, charter twin departing Busselton southwestbound at three thousand, ${c.pressureCall}.`, role: 'pilot2' }
       ],
       (c) => [
@@ -490,7 +490,7 @@ const LOCATION_PACKS: Record<string, LocationChatterPack> = {
     exchanges: [
       (c) => [
         { text: `Broome Traffic, Horizontal Falls Seaplane Three, inbound over Cable Beach descending for Broome runway one zero.`, role: 'pilot2' },
-        { text: `Copied Seaplane Three, SkyQuest One tracking south over Roebuck Bay red cliffs, ${c.pressureCall}.`, role: 'pilot' }
+        { text: `Copied Seaplane Three, Zoom One tracking south over Roebuck Bay red cliffs, ${c.pressureCall}.`, role: 'pilot' }
       ],
       (c) => [
         { text: `Broome Tower, ${c.call1}, fifteen miles northeast over Kimberley coast, wind ${c.windDir} at ${c.windKts} knots, ${c.weather}.`, role: 'pilot2' },
@@ -506,8 +506,8 @@ const LOCATION_PACKS: Record<string, LocationChatterPack> = {
     useQnh: true,
     exchanges: [
       (c) => [
-        { text: `Adelaide Tower, SkyQuest One, city scenic tracking Adelaide Oval and Glenelg Jetty.`, role: 'pilot' },
-        { text: `SkyQuest One, Adelaide Tower, cleared coastal northbound, ${c.pressureCall}, wind ${c.windDir} at ${c.windKts} knots.`, role: 'tower' }
+        { text: `Adelaide Tower, Zoom One, city scenic tracking Adelaide Oval and Glenelg Jetty.`, role: 'pilot' },
+        { text: `Zoom One, Adelaide Tower, cleared coastal northbound, ${c.pressureCall}, wind ${c.windDir} at ${c.windKts} knots.`, role: 'tower' }
       ],
       (c) => [
         { text: `Adelaide Approach, ${c.call1}, passing Mount Lofty descending for runway two three.`, role: 'pilot2' },
@@ -522,11 +522,11 @@ const LOCATION_PACKS: Record<string, LocationChatterPack> = {
     exchanges: [
       () => [
         { text: `Gawler Barossa Traffic, Glider Tug Alpha Two, towing glider northeast toward Tanunda vineyards, climbing through three thousand.`, role: 'pilot2' },
-        { text: `Copied Alpha Two, SkyQuest One keeping a sharp lookout over Lyndoch hills.`, role: 'pilot' }
+        { text: `Copied Alpha Two, Zoom One keeping a sharp lookout over Lyndoch hills.`, role: 'pilot' }
       ],
       (c) => [
-        { text: `Adelaide Approach, SkyQuest One, Barossa Valley scenic flight, ${c.pressureCall}, wind ${c.windDir} at ${c.windKts} knots.`, role: 'pilot' },
-        { text: `SkyQuest One, Adelaide Approach, flight following active, enjoy the valley.`, role: 'approach' }
+        { text: `Adelaide Approach, Zoom One, Barossa Valley scenic flight, ${c.pressureCall}, wind ${c.windDir} at ${c.windKts} knots.`, role: 'pilot' },
+        { text: `Zoom One, Adelaide Approach, flight following active, enjoy the valley.`, role: 'approach' }
       ]
     ]
   },
@@ -537,11 +537,11 @@ const LOCATION_PACKS: Record<string, LocationChatterPack> = {
     exchanges: [
       (c) => [
         { text: `Kingscote Traffic, ${c.call1}, crossing Backstairs Passage inbound from Adelaide, wind ${c.windDir} at ${c.windKts} knots.`, role: 'pilot2' },
-        { text: `Copied ${c.call1}, SkyQuest One scenic orbiting Remarkable Rocks and Flinders Chase cliffs.`, role: 'pilot' }
+        { text: `Copied ${c.call1}, Zoom One scenic orbiting Remarkable Rocks and Flinders Chase cliffs.`, role: 'pilot' }
       ],
       (c) => [
-        { text: `Melbourne Centre, SkyQuest One, coastal west end of Kangaroo Island near Admirals Arch, ${c.pressureCall}.`, role: 'pilot' },
-        { text: `SkyQuest One, Melbourne Centre, roger, Southern Ocean swells strong today, fly safe.`, role: 'approach' }
+        { text: `Melbourne Centre, Zoom One, coastal west end of Kangaroo Island near Admirals Arch, ${c.pressureCall}.`, role: 'pilot' },
+        { text: `Zoom One, Melbourne Centre, roger, Southern Ocean swells strong today, fly safe.`, role: 'approach' }
       ]
     ]
   },
@@ -552,11 +552,11 @@ const LOCATION_PACKS: Record<string, LocationChatterPack> = {
     exchanges: [
       (c) => [
         { text: `Wilpena Traffic, Outback Scenic Two, departing Rawnsley Park for clockwise orbit of Wilpena Pound at five thousand feet.`, role: 'pilot2' },
-        { text: `Copied Outback Scenic Two, SkyQuest One passing St Mary Peak ridge, ${c.pressureCall}.`, role: 'pilot' }
+        { text: `Copied Outback Scenic Two, Zoom One passing St Mary Peak ridge, ${c.pressureCall}.`, role: 'pilot' }
       ],
       (c) => [
-        { text: `Melbourne Centre, SkyQuest One, Flinders Ranges scenic, ${c.weather}, light desert thermals over the amphitheatre.`, role: 'pilot' },
-        { text: `SkyQuest One, Melbourne Centre, roger, wind ${c.windDir} at ${c.windKts} knots, have a great flight.`, role: 'approach' }
+        { text: `Melbourne Centre, Zoom One, Flinders Ranges scenic, ${c.weather}, light desert thermals over the amphitheatre.`, role: 'pilot' },
+        { text: `Zoom One, Melbourne Centre, roger, wind ${c.windDir} at ${c.windKts} knots, have a great flight.`, role: 'approach' }
       ]
     ]
   },
@@ -568,8 +568,8 @@ const LOCATION_PACKS: Record<string, LocationChatterPack> = {
     useQnh: true,
     exchanges: [
       (c) => [
-        { text: `Hobart Tower, SkyQuest One, scenic pass along kunanyi Mount Wellington and the Derwent River.`, role: 'pilot' },
-        { text: `SkyQuest One, Hobart Tower, cleared Derwent scenic, ${c.pressureCall}, watch mechanical turbulence off Mount Wellington in ${c.windKts} knot winds.`, role: 'tower' }
+        { text: `Hobart Tower, Zoom One, scenic pass along kunanyi Mount Wellington and the Derwent River.`, role: 'pilot' },
+        { text: `Zoom One, Hobart Tower, cleared Derwent scenic, ${c.pressureCall}, watch mechanical turbulence off Mount Wellington in ${c.windKts} knot winds.`, role: 'tower' }
       ],
       (c) => [
         { text: `Hobart Approach, ${c.call1}, passing MONA peninsula inbound runway one two.`, role: 'pilot2' },
@@ -583,8 +583,8 @@ const LOCATION_PACKS: Record<string, LocationChatterPack> = {
     useQnh: true,
     exchanges: [
       (c) => [
-        { text: `Melbourne Centre, SkyQuest One, Tasmanian Highlands scenic overhead Dove Lake and Cradle Mountain.`, role: 'pilot' },
-        { text: `SkyQuest One, Melbourne Centre, ${c.pressureCall}, watch rapid cloud build-up and highland lee waves along Barn Bluff.`, role: 'approach' }
+        { text: `Melbourne Centre, Zoom One, Tasmanian Highlands scenic overhead Dove Lake and Cradle Mountain.`, role: 'pilot' },
+        { text: `Zoom One, Melbourne Centre, ${c.pressureCall}, watch rapid cloud build-up and highland lee waves along Barn Bluff.`, role: 'approach' }
       ],
       (c) => [
         { text: `Cradle Valley Traffic, wilderness charter Echo Kilo Sierra, inbound from Strahan tracking north of the Overland Track, wind ${c.windDir} at ${c.windKts} knots.`, role: 'pilot2' }
@@ -598,11 +598,11 @@ const LOCATION_PACKS: Record<string, LocationChatterPack> = {
     exchanges: [
       (c) => [
         { text: `Freycinet Traffic, East Coast Scenic One, orbiting The Hazards granite peaks and Wineglass Bay at ${c.altRounded} feet.`, role: 'pilot2' },
-        { text: `Copied Scenic One, SkyQuest One passing Schouten Island northbound, ${c.pressureCall}.`, role: 'pilot' }
+        { text: `Copied Scenic One, Zoom One passing Schouten Island northbound, ${c.pressureCall}.`, role: 'pilot' }
       ],
       (c) => [
-        { text: `Melbourne Centre, SkyQuest One, Freycinet Peninsula coastal flight, wind ${c.windDir} at ${c.windKts} knots, ${c.weather}.`, role: 'pilot' },
-        { text: `SkyQuest One, Melbourne Centre, roger, watch light charter traffic out of Friendly Beaches.`, role: 'approach' }
+        { text: `Melbourne Centre, Zoom One, Freycinet Peninsula coastal flight, wind ${c.windDir} at ${c.windKts} knots, ${c.weather}.`, role: 'pilot' },
+        { text: `Zoom One, Melbourne Centre, roger, watch light charter traffic out of Friendly Beaches.`, role: 'approach' }
       ]
     ]
   },
@@ -612,8 +612,8 @@ const LOCATION_PACKS: Record<string, LocationChatterPack> = {
     useQnh: true,
     exchanges: [
       (c) => [
-        { text: `Hobart Approach, SkyQuest One, scenic pass along Cape Pillar dolerite sea cliffs and Tasman Island.`, role: 'pilot' },
-        { text: `SkyQuest One, Hobart Approach, ${c.pressureCall}, watch strong Southern Ocean updrafts off the sea cliffs, wind ${c.windDir} at ${c.windKts} knots.`, role: 'approach' }
+        { text: `Hobart Approach, Zoom One, scenic pass along Cape Pillar dolerite sea cliffs and Tasman Island.`, role: 'pilot' },
+        { text: `Zoom One, Hobart Approach, ${c.pressureCall}, watch strong Southern Ocean updrafts off the sea cliffs, wind ${c.windDir} at ${c.windKts} knots.`, role: 'approach' }
       ],
       () => [
         { text: `Tasman Peninsula Traffic, seaplane Bravo Tango Mike, departing Port Arthur bay westbound toward Storm Bay.`, role: 'pilot2' }
@@ -628,7 +628,7 @@ const LOCATION_PACKS: Record<string, LocationChatterPack> = {
     useQnh: true,
     exchanges: [
       (c) => [
-        { text: `Yulara Traffic, SkyQuest One, joining the clockwise scenic circuit around Uluru at ${c.altRounded} feet.`, role: 'pilot' },
+        { text: `Yulara Traffic, Zoom One, joining the clockwise scenic circuit around Uluru at ${c.altRounded} feet.`, role: 'pilot' },
         { text: `Yulara Traffic, Red Centre Chopper Five is outbound west toward Kata Tjuta at three thousand five hundred, ${c.pressureCall}.`, role: 'pilot2' }
       ],
       (c) => [
@@ -643,7 +643,7 @@ const LOCATION_PACKS: Record<string, LocationChatterPack> = {
     useQnh: true,
     exchanges: [
       (c) => [
-        { text: `Yulara Traffic, SkyQuest One, scenic orbit around the Kata Tjuta sandstone domes and Valley of the Winds.`, role: 'pilot' },
+        { text: `Yulara Traffic, Zoom One, scenic orbit around the Kata Tjuta sandstone domes and Valley of the Winds.`, role: 'pilot' },
         { text: `Yulara Traffic, Outback Air Two returning eastbound to Connellan, ${c.pressureCall}, light red desert thermals today.`, role: 'pilot2' }
       ],
       (c) => [
@@ -658,8 +658,8 @@ const LOCATION_PACKS: Record<string, LocationChatterPack> = {
     useQnh: true,
     exchanges: [
       (c) => [
-        { text: `Darwin Tower, SkyQuest One, harbour scenic past Mindil Beach and Stokes Hill Wharf.`, role: 'pilot' },
-        { text: `SkyQuest One, Darwin Tower, cleared harbour visual, ${c.pressureCall}, wind ${c.windDir} at ${c.windKts} knots.`, role: 'tower' }
+        { text: `Darwin Tower, Zoom One, harbour scenic past Mindil Beach and Stokes Hill Wharf.`, role: 'pilot' },
+        { text: `Zoom One, Darwin Tower, cleared harbour visual, ${c.pressureCall}, wind ${c.windDir} at ${c.windKts} knots.`, role: 'tower' }
       ],
       (c) => [
         { text: `Darwin Approach, ${c.call1}, inbound from Tiwi Islands over Beagle Gulf, ${c.weather}.`, role: 'pilot2' },
@@ -674,11 +674,11 @@ const LOCATION_PACKS: Record<string, LocationChatterPack> = {
     exchanges: [
       (c) => [
         { text: `Jabiru Traffic, Kakadu Air Four, tracking the Arnhem Land sandstone escarpment toward Jim Jim Falls at four thousand.`, role: 'pilot2' },
-        { text: `Copied Kakadu Air Four, SkyQuest One crossing Yellow Water floodplains westbound, ${c.pressureCall}.`, role: 'pilot' }
+        { text: `Copied Kakadu Air Four, Zoom One crossing Yellow Water floodplains westbound, ${c.pressureCall}.`, role: 'pilot' }
       ],
       (c) => [
-        { text: `Brisbane Centre, SkyQuest One, Kakadu escarpment scenic, wind ${c.windDir} at ${c.windKts} knots, ${c.weather}.`, role: 'pilot' },
-        { text: `SkyQuest One, Brisbane Centre, watch afternoon tropical build-ups along the plateau.`, role: 'approach' }
+        { text: `Brisbane Centre, Zoom One, Kakadu escarpment scenic, wind ${c.windDir} at ${c.windKts} knots, ${c.weather}.`, role: 'pilot' },
+        { text: `Zoom One, Brisbane Centre, watch afternoon tropical build-ups along the plateau.`, role: 'approach' }
       ]
     ]
   },
@@ -690,8 +690,8 @@ const LOCATION_PACKS: Record<string, LocationChatterPack> = {
     useQnh: true,
     exchanges: [
       (c) => [
-        { text: `Canberra Tower, SkyQuest One, scenic orbit over Lake Burley Griffin, staying clear of Black Mountain Tower.`, role: 'pilot' },
-        { text: `SkyQuest One, Canberra Tower, cleared lake visual, remain clear of the Parliament House restricted zone, ${c.pressureCall}.`, role: 'tower' }
+        { text: `Canberra Tower, Zoom One, scenic orbit over Lake Burley Griffin, staying clear of Black Mountain Tower.`, role: 'pilot' },
+        { text: `Zoom One, Canberra Tower, cleared lake visual, remain clear of the Parliament House restricted zone, ${c.pressureCall}.`, role: 'tower' }
       ],
       (c) => [
         { text: `Canberra Approach, ${c.call1}, ten miles north descending for runway three five, wind ${c.windDir} at ${c.windKts} knots.`, role: 'pilot2' },
@@ -705,8 +705,8 @@ const LOCATION_PACKS: Record<string, LocationChatterPack> = {
     useQnh: true,
     exchanges: [
       (c) => [
-        { text: `Canberra Approach, SkyQuest One, mountain scenic over Namadgi and the Brindabella Ranges.`, role: 'pilot' },
-        { text: `SkyQuest One, Canberra Approach, ${c.pressureCall}, watch ridge turbulence over Tidbinbilla Valley and Mount Bimberi.`, role: 'approach' }
+        { text: `Canberra Approach, Zoom One, mountain scenic over Namadgi and the Brindabella Ranges.`, role: 'pilot' },
+        { text: `Zoom One, Canberra Approach, ${c.pressureCall}, watch ridge turbulence over Tidbinbilla Valley and Mount Bimberi.`, role: 'approach' }
       ],
       (c) => [
         { text: `Canberra Approach, ${c.call1}, passing Cotter Dam valley inbound from the west, wind ${c.windDir} at ${c.windKts} knots.`, role: 'pilot2' },
@@ -722,8 +722,8 @@ const LOCATION_PACKS: Record<string, LocationChatterPack> = {
     useQnh: true,
     exchanges: [
       (c) => [
-        { text: `London City Tower, SkyQuest One, tracking Heli-Route Hotel Four westbound along the Thames past Tower Bridge.`, role: 'pilot' },
-        { text: `SkyQuest One, London City Tower, cleared Thames transit not above two thousand feet, ${c.pressureCall}.`, role: 'tower' }
+        { text: `London City Tower, Zoom One, tracking Heli-Route Hotel Four westbound along the Thames past Tower Bridge.`, role: 'pilot' },
+        { text: `Zoom One, London City Tower, cleared Thames transit not above two thousand feet, ${c.pressureCall}.`, role: 'tower' }
       ],
       (c) => [
         { text: `London Heathrow Director, ${c.call1}, passing Canary Wharf descending on the visual for runway two seven left.`, role: 'pilot2' },
@@ -745,8 +745,8 @@ const LOCATION_PACKS: Record<string, LocationChatterPack> = {
     useQnh: true,
     exchanges: [
       (c) => [
-        { text: `Shoreham Tower, SkyQuest One, coastal scenic passing Brighton Palace Pier and Marina at ${c.altRounded} feet.`, role: 'pilot' },
-        { text: `SkyQuest One, Shoreham Tower, ${c.pressureCall}, wind ${c.windDir} at ${c.windKts} knots off the Channel, watch South Downs glider traffic north of the A27.`, role: 'tower' }
+        { text: `Shoreham Tower, Zoom One, coastal scenic passing Brighton Palace Pier and Marina at ${c.altRounded} feet.`, role: 'pilot' },
+        { text: `Zoom One, Shoreham Tower, ${c.pressureCall}, wind ${c.windDir} at ${c.windKts} knots off the Channel, watch South Downs glider traffic north of the A27.`, role: 'tower' }
       ],
       (c) => [
         { text: `Shoreham Approach, ${c.call1}, three miles south of Brighton Pier inbound runway two zero.`, role: 'pilot2' },
@@ -763,12 +763,12 @@ const LOCATION_PACKS: Record<string, LocationChatterPack> = {
     useQnh: true,
     exchanges: [
       (c) => [
-        { text: `London Information, SkyQuest One, coastal pass along the White Cliffs of Dover abeam Dover Castle.`, role: 'pilot' },
-        { text: `SkyQuest One, London Information, Basic Service, ${c.pressureCall}, Channel breeze ${c.windDir} at ${c.windKts} knots, watch cross-Channel light traffic.`, role: 'approach' }
+        { text: `London Information, Zoom One, coastal pass along the White Cliffs of Dover abeam Dover Castle.`, role: 'pilot' },
+        { text: `Zoom One, London Information, Basic Service, ${c.pressureCall}, Channel breeze ${c.windDir} at ${c.windKts} knots, watch cross-Channel light traffic.`, role: 'approach' }
       ],
       () => [
         { text: `Dover Coastal Traffic, Spitfire Golf Mike Hotel, heritage flight out of Biggin Hill orbiting the chalk cliffs at two thousand feet.`, role: 'pilot2' },
-        { text: `Lovely sight Golf Mike Hotel, SkyQuest One keeping clear seaward over the Strait of Dover.`, role: 'pilot' }
+        { text: `Lovely sight Golf Mike Hotel, Zoom One keeping clear seaward over the Strait of Dover.`, role: 'pilot' }
       ],
       (c) => [
         { text: `Lydd Approach, ${c.call1}, coasting in from Cap Gris-Nez approaching Dover Harbour, ${c.weather}.`, role: 'pilot2' },
@@ -782,12 +782,12 @@ const LOCATION_PACKS: Record<string, LocationChatterPack> = {
     useQnh: true,
     exchanges: [
       (c) => [
-        { text: `Boscombe Radar, SkyQuest One, VFR scenic over Salisbury Plain approaching Stonehenge at ${c.altRounded} feet.`, role: 'pilot' },
-        { text: `SkyQuest One, Boscombe Radar, ${c.pressureCall}, Salisbury Plain Danger Area One Two Three is active to the north, remain south of the A303.`, role: 'approach' }
+        { text: `Boscombe Radar, Zoom One, VFR scenic over Salisbury Plain approaching Stonehenge at ${c.altRounded} feet.`, role: 'pilot' },
+        { text: `Zoom One, Boscombe Radar, ${c.pressureCall}, Salisbury Plain Danger Area One Two Three is active to the north, remain south of the A303.`, role: 'approach' }
       ],
       (c) => [
         { text: `Middle Wallop Traffic, Army Air Corps Apache Two, low level westbound across Salisbury Plain, wind ${c.windDir} at ${c.windKts} knots.`, role: 'pilot2' },
-        { text: `Copied Apache Two, SkyQuest One climbing five hundred over the stone circle.`, role: 'pilot' }
+        { text: `Copied Apache Two, Zoom One climbing five hundred over the stone circle.`, role: 'pilot' }
       ],
       (c) => [
         { text: `Boscombe Zone, ${c.call1}, transiting Old Sarum to Andover at three thousand five hundred, ${c.weather}.`, role: 'pilot2' },
@@ -801,8 +801,8 @@ const LOCATION_PACKS: Record<string, LocationChatterPack> = {
     useQnh: true,
     exchanges: [
       (c) => [
-        { text: `Edinburgh Tower, SkyQuest One, city scenic approaching Arthur's Seat and Edinburgh Castle.`, role: 'pilot' },
-        { text: `SkyQuest One, Edinburgh Tower, remain south of the runway two four extended centreline, ${c.pressureCall}, wind ${c.windDir} at ${c.windKts} knots.`, role: 'tower' }
+        { text: `Edinburgh Tower, Zoom One, city scenic approaching Arthur's Seat and Edinburgh Castle.`, role: 'pilot' },
+        { text: `Zoom One, Edinburgh Tower, remain south of the runway two four extended centreline, ${c.pressureCall}, wind ${c.windDir} at ${c.windKts} knots.`, role: 'tower' }
       ],
       (c) => [
         { text: `Edinburgh Approach, ${c.call1}, crossing the Firth of Forth by the Forth Bridges descending for runway two four.`, role: 'pilot2' },
@@ -819,12 +819,12 @@ const LOCATION_PACKS: Record<string, LocationChatterPack> = {
     useQnh: true,
     exchanges: [
       (c) => [
-        { text: `Scottish Information, SkyQuest One, tracking northbound up Lake Windermere toward Helvellyn and Scafell Pike.`, role: 'pilot' },
-        { text: `SkyQuest One, Scottish Information, ${c.pressureCall}, caution RAF fast jet low-level training active in Low Flying Area Seventeen.`, role: 'approach' }
+        { text: `Scottish Information, Zoom One, tracking northbound up Lake Windermere toward Helvellyn and Scafell Pike.`, role: 'pilot' },
+        { text: `Zoom One, Scottish Information, ${c.pressureCall}, caution RAF fast jet low-level training active in Low Flying Area Seventeen.`, role: 'approach' }
       ],
       (c) => [
         { text: `Lakes Valley Traffic, RAF Typhoon pair inbound from Keswick tracking south through Thirlmere at five hundred feet.`, role: 'pilot2' },
-        { text: `Good copy Typhoon pair, SkyQuest One holding east over Windermere at ${c.altRounded} feet.`, role: 'pilot' }
+        { text: `Good copy Typhoon pair, Zoom One holding east over Windermere at ${c.altRounded} feet.`, role: 'pilot' }
       ],
       (c) => [
         { text: `Scottish Information, ${c.call1}, passing Ullswater, wind ${c.windDir} at ${c.windKts} knots, ${c.weather}, light ridge wave off the Cumbrian fells.`, role: 'pilot2' }
@@ -837,12 +837,12 @@ const LOCATION_PACKS: Record<string, LocationChatterPack> = {
     useQnh: true,
     exchanges: [
       (c) => [
-        { text: `Valley Radar, SkyQuest One, mountain scenic approaching Yr Wyddfa Snowdon at ${c.altRounded} feet.`, role: 'pilot' },
-        { text: `SkyQuest One, Valley Radar, ${c.pressureCall}, be advised Mach Loop low-flying valleys are active today, keep a sharp lookout.`, role: 'approach' }
+        { text: `Valley Radar, Zoom One, mountain scenic approaching Yr Wyddfa Snowdon at ${c.altRounded} feet.`, role: 'pilot' },
+        { text: `Zoom One, Valley Radar, ${c.pressureCall}, be advised Mach Loop low-flying valleys are active today, keep a sharp lookout.`, role: 'approach' }
       ],
       () => [
         { text: `Mach Loop Traffic, RAF Hawk formation exiting Cad West westbound climbing out of two thousand feet.`, role: 'pilot2' },
-        { text: `Copied Hawk flight, SkyQuest One visual and clear over Llanberis Pass.`, role: 'pilot' }
+        { text: `Copied Hawk flight, Zoom One visual and clear over Llanberis Pass.`, role: 'pilot' }
       ],
       (c) => [
         { text: `Valley Radar, ${c.call1}, passing Anglesey southbound, wind ${c.windDir} at ${c.windKts} knots, ${c.weather}.`, role: 'pilot2' },
@@ -856,12 +856,12 @@ const LOCATION_PACKS: Record<string, LocationChatterPack> = {
     useQnh: true,
     exchanges: [
       (c) => [
-        { text: `Scottish Information, SkyQuest One, climbing up Glen Nevis past Fort William toward Ben Nevis.`, role: 'pilot' },
-        { text: `SkyQuest One, Scottish Information, ${c.pressureCall}, Highland wind ${c.windDir} at ${c.windKts} knots, watch sudden cloudbase drops around the summit.`, role: 'approach' }
+        { text: `Scottish Information, Zoom One, climbing up Glen Nevis past Fort William toward Ben Nevis.`, role: 'pilot' },
+        { text: `Zoom One, Scottish Information, ${c.pressureCall}, Highland wind ${c.windDir} at ${c.windKts} knots, watch sudden cloudbase drops around the summit.`, role: 'approach' }
       ],
       () => [
         { text: `Loch Linnhe Traffic, Loch Lomond Seaplane Golf Oscar, descending onto the loch south of Fort William.`, role: 'pilot2' },
-        { text: `Copied Golf Oscar, SkyQuest One orbiting high north of Glen Coe.`, role: 'pilot' }
+        { text: `Copied Golf Oscar, Zoom One orbiting high north of Glen Coe.`, role: 'pilot' }
       ],
       (c) => [
         { text: `Scottish Control, ${c.call1}, passing Great Glen westbound at six thousand, ${c.weather}, smooth above the peaks.`, role: 'pilot2' }
@@ -874,8 +874,8 @@ const LOCATION_PACKS: Record<string, LocationChatterPack> = {
     useQnh: true,
     exchanges: [
       (c) => [
-        { text: `Belfast Approach, SkyQuest One, Causeway Coast scenic westbound past Rathlin Island and the Giant's Causeway.`, role: 'pilot' },
-        { text: `SkyQuest One, Belfast Approach, ${c.pressureCall}, Atlantic breeze ${c.windDir} at ${c.windKts} knots off the Antrim cliffs, enjoy the flight.`, role: 'approach' }
+        { text: `Belfast Approach, Zoom One, Causeway Coast scenic westbound past Rathlin Island and the Giant's Causeway.`, role: 'pilot' },
+        { text: `Zoom One, Belfast Approach, ${c.pressureCall}, Atlantic breeze ${c.windDir} at ${c.windKts} knots off the Antrim cliffs, enjoy the flight.`, role: 'approach' }
       ],
       (c) => [
         { text: `Belfast Approach, ${c.call1}, passing Portrush inbound Aldergrove runway two five, ${c.weather}.`, role: 'pilot2' },
@@ -889,12 +889,12 @@ const LOCATION_PACKS: Record<string, LocationChatterPack> = {
     useQnh: true,
     exchanges: [
       (c) => [
-        { text: `Culdrose Radar, SkyQuest One, coastal scenic rounding St Michael's Mount toward Land's End.`, role: 'pilot' },
-        { text: `SkyQuest One, Culdrose Radar, ${c.pressureCall}, watch Isles of Scilly Skybus shuttles departing Land's End airfield.`, role: 'approach' }
+        { text: `Culdrose Radar, Zoom One, coastal scenic rounding St Michael's Mount toward Land's End.`, role: 'pilot' },
+        { text: `Zoom One, Culdrose Radar, ${c.pressureCall}, watch Isles of Scilly Skybus shuttles departing Land's End airfield.`, role: 'approach' }
       ],
       (c) => [
         { text: `Land's End Traffic, Skybus Twin Otter Two, climbing out of runway two five westbound for St Mary's, wind ${c.windDir} at ${c.windKts} knots.`, role: 'pilot2' },
-        { text: `Copied Skybus Two, SkyQuest One remaining south over Mount's Bay.`, role: 'pilot' }
+        { text: `Copied Skybus Two, Zoom One remaining south over Mount's Bay.`, role: 'pilot' }
       ],
       (c) => [
         { text: `Newquay Radar, ${c.call1}, passing Lizard Point, ${c.weather}, Atlantic swell heavy along the granite cliffs.`, role: 'pilot2' }
@@ -907,8 +907,8 @@ const LOCATION_PACKS: Record<string, LocationChatterPack> = {
     useQnh: true,
     exchanges: [
       (c) => [
-        { text: `Oxford Tower, SkyQuest One, Thames Valley scenic flight passing the Oxford spires and Radcliffe Camera.`, role: 'pilot' },
-        { text: `SkyQuest One, Oxford Tower, ${c.pressureCall}, watch Kidlington training circuit traffic north of the city, wind ${c.windDir} at ${c.windKts} knots.`, role: 'tower' }
+        { text: `Oxford Tower, Zoom One, Thames Valley scenic flight passing the Oxford spires and Radcliffe Camera.`, role: 'pilot' },
+        { text: `Zoom One, Oxford Tower, ${c.pressureCall}, watch Kidlington training circuit traffic north of the city, wind ${c.windDir} at ${c.windKts} knots.`, role: 'tower' }
       ],
       (c) => [
         { text: `Brize Radar, ${c.call1}, requesting zone transit south of Oxford at three thousand, ${c.weather}.`, role: 'pilot2' },
@@ -924,8 +924,8 @@ const LOCATION_PACKS: Record<string, LocationChatterPack> = {
     useQnh: false,
     exchanges: [
       (c) => [
-        { text: `NorCal Approach, SkyQuest One, Bay Tour westbound over Alcatraz toward the Golden Gate.`, role: 'pilot' },
-        { text: `SkyQuest One, NorCal Approach, cleared Bay Tour, stay clear of the Golden Gate towers, ${c.pressureCall}.`, role: 'approach' }
+        { text: `NorCal Approach, Zoom One, Bay Tour westbound over Alcatraz toward the Golden Gate.`, role: 'pilot' },
+        { text: `Zoom One, NorCal Approach, cleared Bay Tour, stay clear of the Golden Gate towers, ${c.pressureCall}.`, role: 'approach' }
       ],
       (c) => [
         { text: `San Francisco Tower, ${c.call1}, visual approach runway two eight right, wind ${c.windDir} at ${c.windKts} knots.`, role: 'pilot2' },
@@ -942,7 +942,7 @@ const LOCATION_PACKS: Record<string, LocationChatterPack> = {
     useQnh: false,
     exchanges: [
       (c) => [
-        { text: `Hudson River Traffic, SkyQuest One, southbound past Lower Manhattan at eleven hundred, approaching Statue of Liberty.`, role: 'pilot' },
+        { text: `Hudson River Traffic, Zoom One, southbound past Lower Manhattan at eleven hundred, approaching Statue of Liberty.`, role: 'pilot' },
         { text: `Hudson Traffic, Liberty Tour Chopper Six northbound by Battery Park at eight hundred, keeping east shore.`, role: 'pilot2' }
       ],
       (c) => [
@@ -957,7 +957,7 @@ const LOCATION_PACKS: Record<string, LocationChatterPack> = {
     useQnh: false,
     exchanges: [
       (c) => [
-        { text: `Grand Canyon Corridor Traffic, SkyQuest One, entering Dragon Corridor northbound above the South Rim, ${c.pressureCall}.`, role: 'pilot' },
+        { text: `Grand Canyon Corridor Traffic, Zoom One, entering Dragon Corridor northbound above the South Rim, ${c.pressureCall}.`, role: 'pilot' },
         { text: `Dragon Corridor Traffic, Papillon Tour Three is westbound over the Colorado River Gorge five hundred below.`, role: 'pilot2' }
       ],
       (c) => [
@@ -972,8 +972,8 @@ const LOCATION_PACKS: Record<string, LocationChatterPack> = {
     useQnh: true,
     exchanges: [
       (c) => [
-        { text: `Swiss Info, SkyQuest One, alpine flight climbing up Zermatt Valley toward the Matterhorn east face.`, role: 'pilot' },
-        { text: `SkyQuest One, Swiss Info, ${c.pressureCall}, watch Air Zermatt rescue helicopter operating near Gornergrat glacier.`, role: 'approach' }
+        { text: `Swiss Info, Zoom One, alpine flight climbing up Zermatt Valley toward the Matterhorn east face.`, role: 'pilot' },
+        { text: `Zoom One, Swiss Info, ${c.pressureCall}, watch Air Zermatt rescue helicopter operating near Gornergrat glacier.`, role: 'approach' }
       ],
       (c) => [
         { text: `Zermatt Mountain Traffic, Air Zermatt Echo Two, departing helipad northbound, ridge wind ${c.windDir} at ${c.windKts} knots.`, role: 'pilot2' }
@@ -986,8 +986,8 @@ const LOCATION_PACKS: Record<string, LocationChatterPack> = {
     useQnh: true,
     exchanges: [
       (c) => [
-        { text: `Tokyo Approach, SkyQuest One, Bay scenic passing Rainbow Bridge and Odaiba waterfront.`, role: 'pilot' },
-        { text: `SkyQuest One, Tokyo Approach, remain west of Haneda runway three four arrival path, ${c.pressureCall}.`, role: 'approach' }
+        { text: `Tokyo Approach, Zoom One, Bay scenic passing Rainbow Bridge and Odaiba waterfront.`, role: 'pilot' },
+        { text: `Zoom One, Tokyo Approach, remain west of Haneda runway three four arrival path, ${c.pressureCall}.`, role: 'approach' }
       ],
       (c) => [
         { text: `Tokyo Tower, ${c.call1}, visual approach Haneda three four right, wind ${c.windDir} at ${c.windKts} knots, ${c.weather}.`, role: 'pilot2' },
@@ -1001,11 +1001,11 @@ const LOCATION_PACKS: Record<string, LocationChatterPack> = {
     useQnh: true,
     exchanges: [
       (c) => [
-        { text: `Bayshore Tower, SkyQuest One, visual coastal tour inbound past the Red Suspension Bridge.`, role: 'pilot' },
-        { text: `SkyQuest One, Bayshore Tower, cleared harbour tour, wind ${c.windDir} at ${c.windKts} knots, ${c.pressureCall}.`, role: 'tower' }
+        { text: `Bayshore Tower, Zoom One, visual coastal tour inbound past the Red Suspension Bridge.`, role: 'pilot' },
+        { text: `Zoom One, Bayshore Tower, cleared harbour tour, wind ${c.windDir} at ${c.windKts} knots, ${c.pressureCall}.`, role: 'tower' }
       ],
       (c) => [
-        { text: `Bayshore Approach, ${c.call1}, passing USS SkyQuest carrier group offshore at three thousand.`, role: 'pilot2' },
+        { text: `Bayshore Approach, ${c.call1}, passing USS Zoom carrier group offshore at three thousand.`, role: 'pilot2' },
         { text: `${c.call1}, Bayshore Approach, roger, remain clear of carrier recovery airspace.`, role: 'approach' }
       ],
       () => [
@@ -1042,7 +1042,7 @@ export function buildAmbientAtcExchange(ctx: AmbientAtcContext): AtcLine[] {
     const carrierExchanges: AtcLine[][] = [
       [
         {
-          text: `USS SkyQuest Air Boss, deck wind ${wDir} at ${ctx.windKts} knots, catapult one is hot and clear for launch.`,
+          text: `USS Zoom Air Boss, deck wind ${wDir} at ${ctx.windKts} knots, catapult one is hot and clear for launch.`,
           role: 'carrier'
         }
       ],
@@ -1052,7 +1052,7 @@ export function buildAmbientAtcExchange(ctx: AmbientAtcContext): AtcLine[] {
       ],
       [
         {
-          text: `SkyQuest Tower, recovery deck is open, maintain three hundred feet on the upwind break.`,
+          text: `Zoom Tower, recovery deck is open, maintain three hundred feet on the upwind break.`,
           role: 'carrier'
         }
       ],
@@ -1120,10 +1120,10 @@ export function buildAmbientAtcExchange(ctx: AmbientAtcContext): AtcLine[] {
     ],
     () => [
       {
-        text: `SkyQuest One, ${resolved.city} Radar, traffic twelve o'clock, four miles, ${resolved.call2} crossing left to right, report in sight.`,
+        text: `Zoom One, ${resolved.city} Radar, traffic twelve o'clock, four miles, ${resolved.call2} crossing left to right, report in sight.`,
         role: 'approach'
       },
-      { text: `Looking for traffic, SkyQuest One.`, role: 'pilot' }
+      { text: `Looking for traffic, Zoom One.`, role: 'pilot' }
     ],
     () => [
       {

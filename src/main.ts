@@ -72,7 +72,8 @@ window.addEventListener('unhandledrejection', (e) => {
   sendVrLog('unhandled_rejection', { reason: String(e.reason) });
 });
 
-const STORAGE_KEY = 'skyquest_vr_settings_v1';
+const STORAGE_KEY = 'fszoom_settings_v1';
+const LEGACY_STORAGE_KEY = 'skyquest_vr_settings_v1';
 
 class VrStatusPlaque {
   public readonly root = new THREE.Group();
@@ -270,7 +271,7 @@ class VrStatusPlaque {
   }
 }
 
-class SkyQuestApp {
+class FszoomApp {
   private renderer: THREE.WebGLRenderer;
   private scene: THREE.Scene;
   private camera: THREE.PerspectiveCamera;
@@ -393,7 +394,7 @@ class SkyQuestApp {
       useAntialias
     });
 
-    document.title = `SkyQuest VR v${APP_VERSION} — Google 3D Maps Flight Simulator`;
+    document.title = `Fszoom v${APP_VERSION} — Flight Simulator Zoom`;
     const verEl = document.getElementById('app-version-label');
     if (verEl) verEl.textContent = `v${APP_VERSION}`;
     const hudVer = document.getElementById('hud-version-badge');
@@ -422,7 +423,7 @@ class SkyQuestApp {
     this.skyCourse = new SkyCourseManager(this.scene, (gateIdx, _total, finished) => {
       this.audio.playGateChime(gateIdx, finished);
       if (finished) {
-        this.audio.speakAtc('SkyQuest One, fantastic run, course complete!');
+        this.audio.speakAtc('Zoom One, fantastic run, course complete!');
       }
     });
     this.specialOps = new SpecialOpsManager(this.scene, {
@@ -434,7 +435,7 @@ class SkyQuestApp {
         this.audio.playWireArrest();
         this.audio.speakAtc(
           wire === 3
-            ? 'Paddles: Okay three wire! Welcome aboard USS SkyQuest.'
+            ? 'Paddles: Okay three wire! Welcome aboard USS Zoom.'
             : `Paddles: Wire number ${wire} caught, welcome aboard.`,
           'carrier'
         );
@@ -548,10 +549,10 @@ class SkyQuestApp {
       customLon: 151.2153,
       customAltM: 280
     };
-    const auDefaultFlagKey = 'skyquest_au_default_v1';
-    const freeFlightDefaultFlagKey = 'skyquest_free_flight_default_v1';
+    const auDefaultFlagKey = 'fszoom_au_default_v1';
+    const freeFlightDefaultFlagKey = 'fszoom_free_flight_default_v1';
     try {
-      const saved = localStorage.getItem(STORAGE_KEY);
+      const saved = localStorage.getItem(STORAGE_KEY) || localStorage.getItem(LEGACY_STORAGE_KEY);
       if (saved) {
         const parsed = JSON.parse(saved);
         // Never display or retain the bundled default key inside the user-editable input box!
@@ -562,11 +563,13 @@ class SkyQuestApp {
             : '';
         let loadedLocationId: string =
           typeof parsed.locationId === 'string' ? parsed.locationId : defaults.locationId;
-        if (!localStorage.getItem(auDefaultFlagKey)) {
+        if (!localStorage.getItem(auDefaultFlagKey) && !localStorage.getItem('skyquest_au_default_v1')) {
           localStorage.setItem(auDefaultFlagKey, '1');
           if (loadedLocationId === 'sfo' || !loadedLocationId) {
             loadedLocationId = 'sydney';
           }
+        } else {
+          localStorage.setItem(auDefaultFlagKey, '1');
         }
         if (loadedLocationId !== 'custom' && !LOCATION_PRESETS[loadedLocationId]) {
           loadedLocationId = 'sydney';
@@ -575,11 +578,16 @@ class SkyQuestApp {
           typeof parsed.launchScenario === 'string'
             ? (parsed.launchScenario as LaunchScenario)
             : defaults.launchScenario;
-        if (!localStorage.getItem(freeFlightDefaultFlagKey)) {
+        if (
+          !localStorage.getItem(freeFlightDefaultFlagKey) &&
+          !localStorage.getItem('skyquest_free_flight_default_v1')
+        ) {
           localStorage.setItem(freeFlightDefaultFlagKey, '1');
           if (loadedScenario === 'airborne') {
             loadedScenario = 'free_flight';
           }
+        } else {
+          localStorage.setItem(freeFlightDefaultFlagKey, '1');
         }
         return {
           ...defaults,
@@ -828,9 +836,9 @@ class SkyQuestApp {
       );
       this.audio.speakAtcExchange(
         [
-          { text: `${city} Tower, SkyQuest One, radio check.`, role: 'pilot' },
+          { text: `${city} Tower, Zoom One, radio check.`, role: 'pilot' },
           {
-            text: `SkyQuest One, ${city} Tower, reading you five by five, cleared for departure.`,
+            text: `Zoom One, ${city} Tower, reading you five by five, cleared for departure.`,
             role: 'tower'
           }
         ],
@@ -1666,7 +1674,7 @@ class SkyQuestApp {
           ? 'Google 3D Maps daily quota reached (resets midnight PT) · Switched to Built-in 3D Coastal Bay'
           : 'Google 3D Maps unavailable · Switched to Built-in 3D Coastal Bay';
         this.fallbackBannerTimer = 8.0;
-        // Re-align Sky-Rings, USS SkyQuest Carrier, Bush Strip, Air Traffic & spawn altitude cleanly for Procedural Bay!
+        // Re-align Sky-Rings, USS Fszoom Carrier, Bush Strip, Air Traffic & spawn altitude cleanly for Procedural Bay!
         syncLocationManagers(false);
         if (this.simRunning) {
           this.resetFlight();
@@ -2085,7 +2093,7 @@ class SkyQuestApp {
               .toString()
               .padStart(3, '0')}°${bestStr}`;
       } else {
-        this.hudRaceGate.textContent = ops?.onCarrierDeck ? 'USS SKYQUEST CVN-78' : 'STOL BUSH OPS';
+        this.hudRaceGate.textContent = ops?.onCarrierDeck ? 'USS FSZOOM CVN-78' : 'STOL BUSH OPS';
         this.hudRaceTimer.textContent = '';
         this.hudRaceNext.textContent = '';
       }
@@ -2117,4 +2125,4 @@ class SkyQuestApp {
   }
 }
 
-new SkyQuestApp();
+new FszoomApp();

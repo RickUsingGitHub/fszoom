@@ -442,7 +442,7 @@ export class FlightAudio {
         const voices = ['en-NZ-MitchellNeural', 'en-GB-OliverNeural', 'en-US-AndrewNeural'];
         return { voice: voices[spin % voices.length], rate: '+3%', lang: 'en-AU' };
       }
-      // Player / SkyQuest One pilot — distinct from Tower so they never sound like the same speaker!
+      // Player / Zoom One pilot — distinct from Tower so they never sound like the same speaker!
       const pilotVoices = ['en-GB-OliverNeural', 'en-NZ-MitchellNeural', 'en-US-AndrewNeural'];
       return { voice: pilotVoices[(spin + 1) % pilotVoices.length], rate: '+3%', lang: 'en-AU' };
     }

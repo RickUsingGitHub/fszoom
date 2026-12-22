@@ -21,7 +21,7 @@ export interface WorldLoadOptions {
   onDebugLog?: (event: string, data: Record<string, unknown>) => void;
 }
 
-const QUOTA_STORAGE_KEY = 'skyquest_google_quota_exhausted_v1';
+const QUOTA_STORAGE_KEY = 'fszoom_google_quota_exhausted_v1';
 
 function getPacificDateKey(): string {
   try {

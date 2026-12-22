@@ -1,4 +1,4 @@
-name: Deploy SkyQuest VR to GitHub Pages
+name: Deploy Fszoom to GitHub Pages
 
 on:
   push:

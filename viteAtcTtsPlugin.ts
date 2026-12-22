@@ -22,7 +22,7 @@ const MAX_CACHE = 120;
 
 export function atcNeuralTtsPlugin(): Plugin {
   return {
-    name: 'skyquest-atc-neural-tts',
+    name: 'fszoom-atc-neural-tts',
     configureServer(server) {
       server.middlewares.use('/api/atc-tts', (req, res) => {
         if (req.method !== 'POST') {

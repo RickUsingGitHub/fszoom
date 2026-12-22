@@ -132,7 +132,7 @@ function makeGravelStripTexture(): THREE.CanvasTexture {
 
 /**
  * Manages:
- * 1) Full-scale USS SkyQuest CVN-78 Aircraft Carrier (Catapult Launch, Fresnel Optical Landing "Meatball", 4 Arresting Wires!)
+ * 1) Full-scale USS Fszoom CVN-78 Aircraft Carrier (Catapult Launch, Fresnel Optical Landing "Meatball", 4 Arresting Wires!)
  * 2) Backcountry STOL Gravel Bush Strip (Animated Windsock, Pine Trees, Cabin, Landing Rollout Distance Scorer!)
  */
 export class SpecialOpsManager {
@@ -459,7 +459,7 @@ export class SpecialOpsManager {
    * Returns elevated ground surface height if the aircraft is directly over the Carrier Deck or Bush Strip!
    */
   public sampleSurfaceHeight(x: number, z: number, currentAltM: number): number | null {
-    // Check USS SkyQuest flight deck (only when Carrier scenario is active)
+    // Check USS Fszoom flight deck (only when Carrier scenario is active)
     if (
       this.carrierEnabled &&
       Math.abs(x - this.carrierCenter.x) <= this.carrierHalfW &&
