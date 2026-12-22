@@ -1,0 +1,322 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
+    <title>SkyQuest VR v1.2.5 — Google 3D Maps Flight Simulator</title>
+    <link rel="stylesheet" href="/src/styles.css" />
+  </head>
+  <body>
+    <canvas id="sim-canvas"></canvas>
+
+    <!-- G-Force Blackout / Redout & Stall Vignette -->
+    <div id="gforce-overlay"></div>
+
+    <!-- Top-left Compact Flight HUD (Desktop / Non-VR) -->
+    <div id="hud-overlay" class="hidden">
+      <div class="hud-card hud-telemetry">
+        <div class="hud-title-row">
+          <span id="hud-version-badge" class="badge badge-muted">v1.2.5</span>
+          <span id="hud-aircraft-name" class="badge">CESSNA 172</span>
+          <span id="hud-mode-badge" class="badge badge-accent">COCKPIT · FORGIVING</span>
+          <span id="hud-scenery-badge" class="badge badge-muted">PROCEDURAL BAY</span>
+          <span id="hud-env-badge" class="badge badge-muted">LIVE WEATHER</span>
+          <span id="hud-traffic-badge" class="badge badge-muted">AIR TRAFFIC</span>
+        </div>
+        <div class="telemetry-grid">
+          <div class="tel-item"><span class="tel-label">IAS</span><span id="hud-ias" class="tel-val">0 kt</span></div>
+          <div class="tel-item"><span class="tel-label">ALT</span><span id="hud-alt" class="tel-val">0 ft</span></div>
+          <div class="tel-item"><span class="tel-label">HDG</span><span id="hud-hdg" class="tel-val">000°</span></div>
+          <div class="tel-item"><span class="tel-label">VSI</span><span id="hud-vsi" class="tel-val">0 fpm</span></div>
+          <div class="tel-item"><span class="tel-label">THR</span><span id="hud-thr" class="tel-val">0%</span></div>
+          <div class="tel-item"><span class="tel-label">G / AoA</span><span id="hud-g" class="tel-val">1.0G · 0°</span></div>
+        </div>
+        <div id="hud-warnings" class="warnings-row"></div>
+      </div>
+
+      <!-- Arms-Out Mic Meter (shown only in Arms-Out mode) -->
+      <div id="arms-hud-panel" class="hud-card hidden">
+        <div class="arms-header">
+          <span>ARMS-OUT FLIGHT</span>
+          <button id="btn-mic-toggle" class="btn-mini">Enable Engine-Noise Mic</button>
+        </div>
+        <div class="mic-bar-track">
+          <div id="mic-bar-fill" class="mic-bar-fill"></div>
+        </div>
+        <div id="arms-hint" class="tiny-hint">
+          VR: Spread arms wide &amp; bank! Hum/roar "vrrrroooom!" into mic for thrust. Desktop: Move mouse / WASD to tilt arms, Space/Shift for boost, or enable Mic!
+        </div>
+      </div>
+
+      <!-- Sky-Rings Race Timer / Carrier Ops Live Card -->
+      <div id="mission-hud-card" class="hud-card hidden">
+        <div class="mission-row">
+          <span id="hud-race-gate" class="mission-title">GATE 1/7</span>
+          <span id="hud-race-timer" class="mission-timer">00:00.0</span>
+        </div>
+        <div id="hud-race-next" class="tiny-hint">Next Ring · 0.0 km · HDG 000°</div>
+        <div id="hud-ops-status" class="ops-status hidden"></div>
+      </div>
+
+      <!-- Cockpit Control Quick Status & Interaction Tooltip -->
+      <div id="cockpit-tooltip" class="hud-card hidden"></div>
+    </div>
+
+    <!-- Center-Top Event Celebration Banner (Gate Cleared / 3-Wire Catch / STOL Score!) -->
+    <div id="event-banner" class="hidden"></div>
+
+    <!-- Top-right Action Bar (clean two-row flex stack so it NEVER collides with top-left HUD!) -->
+    <div id="topbar-actions" class="hidden">
+      <div class="topbar-btn-row">
+        <button id="btn-catapult" class="btn-catapult hidden" type="button" title="Key C">🔥 Catapult Launch</button>
+        <button id="btn-enter-vr" class="btn-vr">Enter Quest 2 VR</button>
+        <button id="btn-recenter" class="btn-ghost" title="Reset Flight / Respawn">Reset Flight</button>
+        <button id="btn-menu" class="btn-ghost">Menu / Settings</button>
+      </div>
+      <div class="topbar-sub-row">
+        <div class="seat-hud-pill" title="Engine Noise Volume (ANC Headset — keeps ATC Radio clear!)">
+          <button id="btn-eng-mute" class="seat-step-btn" type="button" title="Mute / Unmute Engine">🔊</button>
+          <span class="seat-pill-label">Eng</span>
+          <input id="hud-eng-vol" class="hud-mini-slider" type="range" min="0" max="100" step="5" value="45" />
+          <span id="hud-eng-vol-val" class="seat-pill-val">45%</span>
+        </div>
+        <div class="seat-hud-pill" title="Adjust Pilot Seat Height (Keys + / - or PageUp / PageDown)">
+          <span class="seat-pill-label">Seat</span>
+          <button id="btn-seat-down" class="seat-step-btn" type="button" title="Lower Seat (-)">−</button>
+          <span id="hud-seat-val" class="seat-pill-val">+6cm</span>
+          <button id="btn-seat-up" class="seat-step-btn" type="button" title="Raise Seat (+)">+</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Responsive Bottom Dock (stacks camera views cleanly above controls bar with zero overlap!) -->
+    <div id="bottom-dock">
+      <div id="camera-views-bar" class="hidden">
+        <button class="cam-btn active" data-cam="pilot" title="Key 1">1 · Pilot</button>
+        <button class="cam-btn" data-cam="left" title="Key 2">2 · Left Controls</button>
+        <button class="cam-btn" data-cam="center" title="Key 3">3 · Center / Lower</button>
+        <button class="cam-btn" data-cam="right" title="Key 4">4 · Right Controls</button>
+      </div>
+      <div id="controls-bar" class="hidden">
+        <span id="controls-bar-text"></span>
+      </div>
+    </div>
+
+    <!-- Main Launcher / Hangar & Settings Modal -->
+    <div id="menu-modal" class="modal-backdrop">
+      <div class="modal-shell">
+        <header class="modal-header">
+          <div>
+            <h1>SkyQuest VR <span id="app-version-label" class="ver-tag">v1.2.5</span></h1>
+            <p class="subtitle">Meta Quest 2 WebXR Flight Simulator · Google Maps Photorealistic 3D Tiles</p>
+          </div>
+          <div class="vr-status-pill" id="vr-support-pill">Checking WebXR...</div>
+        </header>
+
+        <div class="modal-grid">
+          <!-- Left Column: Aircraft & Flight Mode -->
+          <section class="panel">
+            <h2>1. Choose Aircraft</h2>
+            <div class="card-grid" id="aircraft-selector">
+              <button class="select-card active" data-aircraft="cessna172">
+                <div class="card-icon">🛩️</div>
+                <div class="card-name">Cessna 172 Skyhawk</div>
+                <div class="card-meta">Prop Trainer · Yoke · Analog Six-Pack · 122 kt cruise</div>
+              </button>
+              <button class="select-card" data-aircraft="fighter">
+                <div class="card-icon">✈️</div>
+                <div class="card-name">F/A-18 Hornet Jet</div>
+                <div class="card-meta">Supersonic · HOTAS · Holographic HUD · Afterburner · Gear</div>
+              </button>
+              <button class="select-card" data-aircraft="bushplane">
+                <div class="card-icon">🏔️</div>
+                <div class="card-name">Carbon Cub STOL</div>
+                <div class="card-meta">Bush Plane · G3X Glass EFIS · Floor Stick · Tundra Tires · 32 kt stall</div>
+              </button>
+            </div>
+
+            <h2 style="margin-top: 16px;">2. Flight Mode &amp; Realism</h2>
+            <div class="mode-grid" id="mode-selector">
+              <button class="select-card" data-mode="arms_out">
+                <div class="card-name">🙌 Arms-Out Mode</div>
+                <div class="card-meta">Spread your arms like wings to bank &amp; pitch. Optional mic detects your "vrrrrooom!" engine noises for throttle!</div>
+              </button>
+              <button class="select-card active" data-mode="cockpit_forgiving">
+                <div class="card-name">🎛️ Cockpit · Forgiving</div>
+                <div class="card-meta">All 3D cockpit controls rendered &amp; interactive. Auto-started, gentle stall protection &amp; rudder assist.</div>
+              </button>
+              <button class="select-card" data-mode="cockpit_strict">
+                <div class="card-name">⚡ Cockpit · Strict</div>
+                <div class="card-meta">Full cold/hot engine management, adverse yaw, true AoA wing-drop stalls, G-blackout, flap overspeed &amp; landing gear limits.</div>
+              </button>
+            </div>
+
+            <div class="toggle-row" id="strict-options">
+              <div class="field-group" style="margin-bottom: 4px;">
+                <label for="select-scenario">Launch Scenario &amp; Special Ops</label>
+                <select id="select-scenario">
+                  <option value="free_flight">Just in the air. Nothing special to do.</option>
+                  <option value="airborne" selected>Airborne Scenic Launch (Sky-Rings &amp; City Tour)</option>
+                  <option value="carrier">USS SkyQuest Aircraft Carrier (Catapult Launch &amp; 4-Wire Trap!)</option>
+                  <option value="bush_strip">Backcountry STOL Gravel Bush Strip (Short-Field Challenge)</option>
+                  <option value="runway">Airport Runway 36 (Takeoff / Cold &amp; Dark)</option>
+                </select>
+              </div>
+              <label class="checkbox-label">
+                <input type="checkbox" id="chk-cold-dark" />
+                <span>Start Cold &amp; Dark (Strict Mode — Runway / Carrier / Bush Strip)</span>
+              </label>
+              <label class="checkbox-label">
+                <input type="checkbox" id="chk-arms-mic" checked />
+                <span>Auto-enable Mic Engine Noises in Arms-Out Mode</span>
+              </label>
+              <div class="mini-toggles-grid">
+                <label class="checkbox-label">
+                  <input type="checkbox" id="chk-sky-rings" checked />
+                  <span>Sky-Rings &amp; Landmarks</span>
+                </label>
+                <label class="checkbox-label">
+                  <input type="checkbox" id="chk-air-traffic" checked />
+                  <span>Live ADS-B Air Traffic</span>
+                </label>
+                <label class="checkbox-label">
+                  <input type="checkbox" id="chk-atc-radio" checked />
+                  <span>Cockpit VHF ATC Radio</span>
+                </label>
+              </div>
+            </div>
+
+            <div class="slider-group" style="margin-top: 14px;">
+              <div class="slider-header">
+                <label for="input-seat-height">Pilot Seat Height (See Over Nose)</label>
+                <div class="slider-val-row">
+                  <span id="label-seat-height" class="slider-val">+6 cm</span>
+                  <button id="btn-seat-reset" class="btn-mini" type="button">Reset</button>
+                </div>
+              </div>
+              <input id="input-seat-height" type="range" min="-10" max="30" step="1" value="6" />
+              <p class="field-hint">Adjustable live mid-flight via HUD buttons, <strong>+ / −</strong> keys, or VR panel buttons.</p>
+            </div>
+
+            <div class="slider-group" style="margin-top: 10px;">
+              <div class="slider-header">
+                <label for="input-engine-vol">Engine Volume (ANC Headset)</label>
+                <div class="slider-val-row">
+                  <span id="label-engine-vol" class="slider-val">45%</span>
+                  <button id="btn-test-atc" class="btn-mini" type="button" title="Preview Neural VHF ATC Voice">Test VHF</button>
+                  <button id="btn-engine-mute-menu" class="btn-mini" type="button">Mute</button>
+                </div>
+              </div>
+              <input id="input-engine-vol" type="range" min="0" max="100" step="5" value="45" />
+              <p class="field-hint">Neural VHF aviation voices with real AM radio filtering &amp; automatic engine ducking during ATC calls.</p>
+            </div>
+          </section>
+
+          <!-- Right Column: Scenery, Location & Google 3D Tiles API Key -->
+          <section class="panel">
+            <h2>3. World Scenery (Google Maps 3D Layer)</h2>
+            <div class="field-group">
+              <label for="input-google-key">Google Maps Platform API Key (Map Tiles API)</label>
+              <div class="key-row">
+                <input
+                  id="input-google-key"
+                  type="password"
+                  placeholder="AIza... (leave blank for built-in 3D Coastal Bay)"
+                  autocomplete="off"
+                />
+                <button id="btn-toggle-key" class="btn-mini" type="button">Show</button>
+              </div>
+              <p class="field-hint">
+                Stored locally in your browser only. Enable <strong>Map Tiles API</strong> in Google Cloud Console to stream real Photorealistic 3D Cities &amp; Terrain. Without a key, the built-in 3D Procedural Coastal Bay &amp; Runway loads immediately.
+              </p>
+            </div>
+
+            <div class="field-group">
+              <label for="select-tiles-quality">3D Buildings Detail Level</label>
+              <select id="select-tiles-quality">
+                <option value="ultra">Ultra — Maximum Building Crispness (Desktop / Fast Wi-Fi)</option>
+                <option value="high" selected>High — Sharp City Skyline (Recommended)</option>
+                <option value="balanced">Balanced — Fastest Streaming &amp; Highest VR FPS</option>
+              </select>
+            </div>
+
+            <div class="field-group">
+              <label for="select-location">Starting Location</label>
+              <select id="select-location">
+                <option value="sfo">San Francisco Bay — Golden Gate Bridge (37.8199, -122.4783)</option>
+                <option value="sydney">Sydney Harbour — Opera House &amp; Bridge (-33.8568, 151.2153)</option>
+                <option value="nyc">New York City — Lower Manhattan &amp; Statue of Liberty (40.7061, -74.0113)</option>
+                <option value="grandcanyon">Grand Canyon — South Rim Gorge (36.0544, -112.1401)</option>
+                <option value="alps">Swiss Alps — Matterhorn Valley (45.9766, 7.6586)</option>
+                <option value="tokyo">Tokyo Bay — Rainbow Bridge &amp; Tower (35.6366, 139.7632)</option>
+                <option value="custom">Custom Coordinates (Lat / Lng)</option>
+              </select>
+            </div>
+
+            <div id="custom-coords-row" class="coords-row hidden">
+              <div>
+                <label for="input-lat">Latitude</label>
+                <input id="input-lat" type="number" step="0.0001" value="37.8199" />
+              </div>
+              <div>
+                <label for="input-lng">Longitude</label>
+                <input id="input-lng" type="number" step="0.0001" value="-122.4783" />
+              </div>
+              <div>
+                <label for="input-alt">Start Alt (m)</label>
+                <input id="input-alt" type="number" step="10" value="320" />
+              </div>
+            </div>
+
+            <div class="env-grid">
+              <div class="field-group" style="margin-bottom: 0;">
+                <label for="select-weather">Weather</label>
+                <select id="select-weather">
+                  <option value="live" selected>Live Weather (Real-Time)</option>
+                  <option value="clear">Fine &amp; Clear</option>
+                  <option value="partly_cloudy">Partly Cloudy</option>
+                  <option value="overcast">Overcast</option>
+                  <option value="rain">Rain Showers</option>
+                  <option value="storm">Thunderstorm</option>
+                </select>
+              </div>
+              <div class="field-group" style="margin-bottom: 0;">
+                <label for="select-lighting">Lighting / Time</label>
+                <select id="select-lighting">
+                  <option value="live" selected>Live Local Sun (Real-Time)</option>
+                  <option value="sunrise">Sunrise (Golden Dawn)</option>
+                  <option value="day">Daytime (Midday Sun)</option>
+                  <option value="golden">Golden Hour / Sunset</option>
+                  <option value="night">Night (Starry &amp; Moonlit)</option>
+                  <option value="custom">Custom Time Slider</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="slider-group" style="margin-top: 10px; margin-bottom: 12px;">
+              <div class="slider-header">
+                <label for="input-time-slider">Time of Day</label>
+                <span id="label-env-summary" class="slider-val">Live Sun &amp; Weather</span>
+              </div>
+              <input id="input-time-slider" type="range" min="0" max="23.75" step="0.25" value="13" />
+            </div>
+
+            <div class="quest-guide">
+              <strong>Quest 2 Setup Tip:</strong> Open this URL over HTTPS in the <em>Meta Quest Browser</em> (accept the local self-signed dev cert) and tap <strong>Enter Quest 2 VR</strong>. Both Touch controllers &amp; Hand Tracking are supported.
+            </div>
+          </section>
+        </div>
+
+        <footer class="modal-footer">
+          <div class="footer-status" id="menu-status">Ready to fly!</div>
+          <div class="footer-buttons">
+            <button id="btn-launch-desktop" class="btn-primary">Launch Flight (Desktop / Preview)</button>
+            <button id="btn-launch-vr" class="btn-vr">Launch in Quest 2 VR</button>
+          </div>
+        </footer>
+      </div>
+    </div>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

@@ -1,0 +1,666 @@
+import * as THREE from 'three';
+import { AircraftConfig, ControlInputs, FlightMode, FlightState, LiveWeatherState } from '../types';
+
+const GRAVITY = 9.81;
+const AIR_DENSITY_SEA = 1.225;
+const MPS_TO_KTS = 1.943844;
+const M_TO_FT = 3.28084;
+const MPS_TO_FPM = 196.8504;
+
+export interface ArmsOutInput {
+  pitch: number;      // -1..1
+  roll: number;       // -1..1
+  yaw: number;        // -1..1
+  throttle: number;   // 0..1 (from mic noise or auto-cruise/boost)
+}
+
+export class FlightDynamics {
+  public state: FlightState;
+  public justTouchedDown = false;
+  public isCranking = false;
+
+  private config: AircraftConfig;
+  private mode: FlightMode;
+  private starterTimer = 0;
+  private starterLatchTime = 0;
+  private wasOnGround = false;
+  private turbClock = 0;
+
+  // Reusable math objects (zero GC allocations in 72/90Hz VR loop!)
+  private readonly _vForward = new THREE.Vector3();
+  private readonly _vRight = new THREE.Vector3();
+  private readonly _vUp = new THREE.Vector3();
+  private readonly _vLocalVel = new THREE.Vector3();
+  private readonly _vForce = new THREE.Vector3();
+  private readonly _invQuat = new THREE.Quaternion();
+  private readonly _dq = new THREE.Quaternion();
+  private readonly _euler = new THREE.Euler(0, 0, 0, 'YXZ');
+  private readonly _tmpEuler = new THREE.Euler(0, 0, 0, 'YXZ');
+
+  constructor(config: AircraftConfig, mode: FlightMode) {
+    this.config = config;
+    this.mode = mode;
+    this.state = this.createInitialState();
+  }
+
+  public setAircraftAndMode(config: AircraftConfig, mode: FlightMode): void {
+    this.config = config;
+    this.mode = mode;
+  }
+
+  public createInitialState(): FlightState {
+    return {
+      position: new THREE.Vector3(0, 260, 0),
+      quaternion: new THREE.Quaternion(),
+      velocity: new THREE.Vector3(0, 0, -55),
+      angularVelocity: new THREE.Vector3(),
+      airspeedMps: 55,
+      airspeedKts: 55 * MPS_TO_KTS,
+      mach: 0.16,
+      altitudeM: 260,
+      altitudeFt: 260 * M_TO_FT,
+      aglM: 260,
+      headingDeg: 0,
+      verticalSpeedFpm: 0,
+      pitchDeg: 0,
+      rollDeg: 0,
+      aoaDeg: 2,
+      slipDeg: 0,
+      gForce: 1.0,
+      onGround: false,
+      stalled: false,
+      overspeed: false,
+      flapOverspeed: false,
+      gearWarning: false,
+      crashed: false,
+      blackoutAlpha: 0,
+      redoutAlpha: 0,
+      engineRunning: true,
+      engineCranking: false,
+      engineRpmNorm: 0.65,
+      afterburnerActive: false,
+      fuelPct: 100,
+      warnings: [],
+      cautions: []
+    };
+  }
+
+  public reset(options: {
+    startPos: THREE.Vector3;
+    headingDeg: number;
+    coldAndDark: boolean;
+    startOnGround?: boolean;
+    controls: ControlInputs;
+  }): void {
+    const { startPos, headingDeg, coldAndDark, startOnGround = false, controls } = options;
+    this.starterTimer = 0;
+    this.starterLatchTime = 0;
+    this.justTouchedDown = false;
+    this.isCranking = false;
+
+    const headingRad = THREE.MathUtils.degToRad(-headingDeg);
+    this.state = this.createInitialState();
+    this.state.position.copy(startPos);
+    this._tmpEuler.set(0, headingRad, 0, 'YXZ');
+    this.state.quaternion.setFromEuler(this._tmpEuler);
+
+    const startCold = coldAndDark && this.mode === 'cockpit_strict';
+
+    if (startCold) {
+      this.state.velocity.set(0, 0, 0);
+      this.state.onGround = true;
+      this.wasOnGround = true;
+      this.state.engineRunning = false;
+      this.state.engineRpmNorm = 0;
+      controls.pitch = 0;
+      controls.roll = 0;
+      controls.yaw = 0;
+      controls.throttle = 0;
+      controls.mixture = 0;
+      controls.flaps = 0;
+      controls.gearDown = true;
+      controls.parkingBrake = true;
+      controls.masterSwitch = false;
+      controls.avionicsSwitch = false;
+      controls.starterHeld = false;
+      controls.airbrake = false;
+      controls.trim = 0;
+    } else if (startOnGround && this.mode !== 'arms_out') {
+      // Ready-to-roll / Catapult-ready surface launch (engine idling, avionics ON, gear DOWN!)
+      this.state.velocity.set(0, 0, 0);
+      this.state.onGround = true;
+      this.wasOnGround = true;
+      this.state.engineRunning = true;
+      this.state.engineRpmNorm = 0.28;
+      controls.pitch = 0;
+      controls.roll = 0;
+      controls.yaw = 0;
+      controls.throttle = 0.0;
+      controls.mixture = 1.0;
+      controls.flaps = 1;
+      controls.gearDown = true;
+      controls.parkingBrake = false;
+      controls.masterSwitch = true;
+      controls.avionicsSwitch = true;
+      controls.starterHeld = false;
+      controls.airbrake = false;
+      controls.trim = 0;
+    } else {
+      const initSpeedMps =
+        this.mode === 'arms_out'
+          ? this.config.armsCruiseSpeedMps
+          : (this.config.cruiseSpeedKts * 0.85) / MPS_TO_KTS;
+      this._vForward.set(0, 0, -1).applyQuaternion(this.state.quaternion);
+      this.state.velocity.copy(this._vForward).multiplyScalar(initSpeedMps);
+      this.state.onGround = false;
+      this.wasOnGround = false;
+      this.state.engineRunning = true;
+      this.state.engineRpmNorm = 0.72;
+      controls.pitch = 0;
+      controls.roll = 0;
+      controls.yaw = 0;
+      controls.throttle = 0.68;
+      controls.mixture = 1.0;
+      controls.flaps = 0;
+      controls.gearDown = !this.config.hasRetractableGear;
+      controls.parkingBrake = false;
+      controls.masterSwitch = true;
+      controls.avionicsSwitch = true;
+      controls.starterHeld = false;
+      controls.airbrake = false;
+      controls.trim = 0;
+    }
+
+    this.updateDerivedMetrics(0, 1.0);
+  }
+
+  public step(
+    dt: number,
+    controls: ControlInputs,
+    groundHeightM: number,
+    armsInput?: ArmsOutInput,
+    rawDt?: number,
+    weather?: LiveWeatherState
+  ): void {
+    const clampedDt = Math.min(Math.max(dt, 0.001), 0.05);
+    const starterDt = Math.min(Math.max(rawDt ?? dt, 0.001), 0.25);
+    this.turbClock += clampedDt;
+    this.justTouchedDown = false;
+    this.isCranking = false;
+
+    if (this.mode === 'arms_out' && armsInput) {
+      this.stepArmsOut(clampedDt, armsInput, groundHeightM, weather);
+      return;
+    }
+
+    this.stepCockpit(clampedDt, controls, groundHeightM, starterDt, weather);
+  }
+
+  private stepArmsOut(
+    dt: number,
+    arms: ArmsOutInput,
+    groundHeightM: number,
+    weather?: LiveWeatherState
+  ): void {
+    const s = this.state;
+    const cfg = this.config;
+
+    s.engineRunning = true;
+    s.engineCranking = false;
+    const thr = THREE.MathUtils.clamp(arms.throttle, 0, 1);
+    s.engineRpmNorm = THREE.MathUtils.lerp(s.engineRpmNorm, 0.35 + thr * 0.85, 1 - Math.exp(-dt * 5));
+    s.afterburnerActive = cfg.hasAfterburner && thr > 0.82;
+
+    this._euler.setFromQuaternion(s.quaternion, 'YXZ');
+
+    const targetRoll = THREE.MathUtils.clamp(-arms.roll * 1.15, -1.25, 1.25);
+    const targetPitch = THREE.MathUtils.clamp(arms.pitch * 0.88, -0.95, 0.95);
+
+    const newRoll = THREE.MathUtils.lerp(this._euler.z, targetRoll, 1 - Math.exp(-dt * 5.2));
+    const newPitch = THREE.MathUtils.lerp(this._euler.x, targetPitch, 1 - Math.exp(-dt * 4.8));
+
+    const bankTurnRate = Math.sin(newRoll) * 0.95;
+    const directYawRate = -arms.yaw * 0.65;
+    const newYaw = this._euler.y + (bankTurnRate + directYawRate) * dt;
+
+    this._tmpEuler.set(newPitch, newYaw, newRoll, 'YXZ');
+    s.quaternion.setFromEuler(this._tmpEuler);
+
+    const targetSpeed = THREE.MathUtils.lerp(cfg.armsCruiseSpeedMps * 0.55, cfg.armsMaxSpeedMps, thr);
+    const pitchAccel = -Math.sin(newPitch) * 14.0;
+    const nextSpeed = THREE.MathUtils.clamp(
+      THREE.MathUtils.lerp(s.airspeedMps, targetSpeed, 1 - Math.exp(-dt * 2.4)) + pitchAccel * dt,
+      cfg.armsCruiseSpeedMps * 0.45,
+      cfg.armsMaxSpeedMps * 1.15
+    );
+
+    this._vForward.set(0, 0, -1).applyQuaternion(s.quaternion);
+    s.velocity.copy(this._vForward).multiplyScalar(nextSpeed);
+    if (weather && weather.turbulence > 0.15) {
+      const t = this.turbClock;
+      const bump = weather.turbulence * 1.4;
+      s.velocity.y += (Math.sin(t * 2.7) * 0.6 + Math.cos(t * 5.3) * 0.4) * bump;
+    }
+    s.position.addScaledVector(s.velocity, dt);
+
+    // Soft ground cushion in Arms-Out mode so players skim smoothly without crashing
+    const minAlt = groundHeightM + cfg.gearHeightM + 8.0;
+    if (s.position.y < minAlt) {
+      s.position.y = minAlt;
+      if (newPitch < 0) {
+        this._tmpEuler.set(Math.max(newPitch, 0.08), newYaw, newRoll, 'YXZ');
+        s.quaternion.setFromEuler(this._tmpEuler);
+      }
+    }
+
+    s.onGround = false;
+    this.wasOnGround = false;
+    s.stalled = false;
+    s.overspeed = false;
+    s.flapOverspeed = false;
+    s.gearWarning = false;
+    s.crashed = false;
+    s.blackoutAlpha = 0;
+    s.redoutAlpha = 0;
+    s.warnings.length = 0;
+    s.cautions.length = 0;
+
+    const gApprox = 1.0 / Math.max(0.35, Math.cos(newRoll));
+    this.updateDerivedMetrics(groundHeightM, gApprox);
+  }
+
+  private stepCockpit(
+    dt: number,
+    controls: ControlInputs,
+    groundHeightM: number,
+    starterDt: number,
+    weather?: LiveWeatherState
+  ): void {
+    const s = this.state;
+    const cfg = this.config;
+    const isStrict = this.mode === 'cockpit_strict';
+
+    s.warnings.length = 0;
+    s.cautions.length = 0;
+
+    // 1. Engine & Systems Simulation (auto-latched cranking supports both tap and hold in VR & desktop!)
+    const canRunEngine =
+      controls.masterSwitch &&
+      s.fuelPct > 0.1 &&
+      (!cfg.hasMixture || controls.mixture > 0.15 || !isStrict);
+
+    if (!isStrict) {
+      s.engineRunning = controls.masterSwitch && s.fuelPct > 0.1;
+      s.engineCranking = false;
+      this.starterLatchTime = 0;
+    } else {
+      if (!canRunEngine) {
+        s.engineRunning = false;
+        s.engineCranking = false;
+        this.starterTimer = 0;
+        this.starterLatchTime = 0;
+      } else if (!s.engineRunning) {
+        if (controls.starterHeld) {
+          this.starterLatchTime = Math.max(this.starterLatchTime, 1.05);
+        }
+        if (controls.starterHeld || this.starterLatchTime > 0) {
+          this.isCranking = true;
+          s.engineCranking = true;
+          this.starterLatchTime = Math.max(0, this.starterLatchTime - starterDt);
+          this.starterTimer += starterDt;
+          s.engineRpmNorm = THREE.MathUtils.lerp(s.engineRpmNorm, 0.24, 1 - Math.exp(-starterDt * 6));
+          if (this.starterTimer >= 0.95) {
+            s.engineRunning = true;
+            s.engineCranking = false;
+            this.starterTimer = 0;
+            this.starterLatchTime = 0;
+            this.isCranking = false;
+          }
+        } else {
+          s.engineCranking = false;
+          this.starterTimer = Math.max(0, this.starterTimer - starterDt * 2);
+        }
+      } else {
+        s.engineCranking = false;
+        this.starterLatchTime = 0;
+      }
+    }
+
+    const mixFactor = cfg.hasMixture ? (isStrict ? THREE.MathUtils.clamp(controls.mixture, 0, 1) : 1) : 1;
+    const abActive =
+      s.engineRunning && cfg.hasAfterburner && controls.throttle > 0.85 && s.fuelPct > 0.5;
+    s.afterburnerActive = abActive;
+
+    const targetRpm = s.engineRunning
+      ? 0.22 + controls.throttle * 0.78 * mixFactor + (abActive ? 0.22 : 0)
+      : s.engineCranking && controls.masterSwitch
+      ? 0.24
+      : 0;
+    const spoolRate = cfg.propeller ? 4.5 : 1.9;
+    s.engineRpmNorm = THREE.MathUtils.lerp(s.engineRpmNorm, targetRpm, 1 - Math.exp(-dt * spoolRate));
+
+    if (s.engineRunning) {
+      const burnRate = (abActive ? 0.12 : 0.018) * (0.25 + controls.throttle);
+      s.fuelPct = Math.max(0, s.fuelPct - burnRate * dt);
+    }
+
+    // 2. Basis Vectors & Local Airflow
+    this._vForward.set(0, 0, -1).applyQuaternion(s.quaternion);
+    this._vRight.set(1, 0, 0).applyQuaternion(s.quaternion);
+    this._vUp.set(0, 1, 0).applyQuaternion(s.quaternion);
+
+    this._invQuat.copy(s.quaternion).invert();
+    this._vLocalVel.copy(s.velocity).applyQuaternion(this._invQuat);
+
+    const forwardSpeed = Math.max(0, -this._vLocalVel.z);
+    const totalSpeed = s.velocity.length();
+    const altDensity = AIR_DENSITY_SEA * Math.exp(-Math.max(0, s.position.y) / 8500);
+    const qBar = 0.5 * altDensity * totalSpeed * totalSpeed;
+
+    const aoaRad =
+      totalSpeed > 2.5 ? Math.atan2(-this._vLocalVel.y, Math.max(2.0, -this._vLocalVel.z)) : 0;
+    const aoaDeg = THREE.MathUtils.radToDeg(aoaRad);
+    const slipRad =
+      totalSpeed > 2.5 ? Math.atan2(this._vLocalVel.x, Math.max(2.0, -this._vLocalVel.z)) : 0;
+    const slipDeg = THREE.MathUtils.radToDeg(slipRad);
+
+    const flapFrac = controls.flaps / 3;
+    const speedKts = totalSpeed * MPS_TO_KTS;
+
+    // 3. Lift & Drag Coefficients
+    const critAoa = cfg.criticalAoaDeg - flapFrac * 2.0;
+    const stallTrigger = isStrict ? critAoa : critAoa + 5.0;
+    const isStalled = !s.onGround && totalSpeed > 8 && Math.abs(aoaDeg) > stallTrigger;
+    s.stalled = isStalled;
+
+    let cl = cfg.cl0 + cfg.clAlpha * aoaRad + flapFrac * cfg.flapClBonus;
+    if (isStalled) {
+      const excess = Math.min(1, (Math.abs(aoaDeg) - stallTrigger) / 14);
+      cl *= 1 - excess * (isStrict ? 0.58 : 0.25);
+    }
+    cl = THREE.MathUtils.clamp(cl, -cfg.clMax * 0.7, cfg.clMax + flapFrac * cfg.flapClBonus);
+
+    const gearDrag = cfg.hasRetractableGear && controls.gearDown ? cfg.gearDragBonus : 0;
+    const brakeDrag = cfg.hasAirbrake && controls.airbrake ? cfg.airbrakeDragBonus : 0;
+    const stallDrag = isStalled ? 0.12 : 0;
+    const cd =
+      cfg.cd0 +
+      cfg.inducedDragK * cl * cl +
+      flapFrac * cfg.flapDragBonus +
+      gearDrag +
+      brakeDrag +
+      stallDrag;
+
+    const liftMag = qBar * cfg.wingAreaM2 * cl;
+    const dragMag = qBar * cfg.wingAreaM2 * cd;
+    const sideForceMag = -qBar * cfg.wingAreaM2 * 0.42 * slipRad;
+
+    // 4. Engine Thrust
+    let thrustMag = 0;
+    if (s.engineRunning) {
+      const airDensityThrust = Math.max(0.28, altDensity / AIR_DENSITY_SEA);
+      const baseThrust = abActive
+        ? cfg.afterburnerThrustN
+        : cfg.maxThrustN * Math.pow(Math.max(0, s.engineRpmNorm), 1.15);
+      const propEff = cfg.propeller
+        ? THREE.MathUtils.clamp(1.15 - (speedKts / cfg.vneKts) * 0.45, 0.45, 1.15)
+        : 1.0;
+      thrustMag = baseThrust * airDensityThrust * propEff;
+    }
+
+    // 5. Sum Forces in World Frame
+    this._vForce.set(0, -cfg.massKg * GRAVITY, 0);
+    this._vForce.addScaledVector(this._vForward, thrustMag);
+    this._vForce.addScaledVector(this._vUp, liftMag);
+    this._vForce.addScaledVector(this._vRight, sideForceMag);
+
+    if (totalSpeed > 0.2) {
+      this._vForce.addScaledVector(s.velocity, -dragMag / totalSpeed);
+    }
+
+    // Live weather wind drift & atmospheric turbulence (airborne only so parked aircraft stay rock-solid!)
+    if (weather && !s.onGround) {
+      const windScale = isStrict ? 0.55 : 0.22;
+      if (weather.windSpeedMps > 0.5) {
+        const windRad = THREE.MathUtils.degToRad(weather.windDirDeg);
+        // Wind blows FROM windDirDeg: 0° = from North (+Z), 90° = from East (-X)
+        const wx = -Math.sin(windRad) * weather.windSpeedMps;
+        const wz = Math.cos(windRad) * weather.windSpeedMps;
+        this._vForce.x += wx * cfg.massKg * 0.18 * windScale;
+        this._vForce.z += wz * cfg.massKg * 0.18 * windScale;
+      }
+      if (weather.turbulence > 0.08) {
+        const t = this.turbClock;
+        const turbAmp = weather.turbulence * (isStrict ? 1.0 : 0.45);
+        const gustY = (Math.sin(t * 2.3) * 0.55 + Math.cos(t * 5.1) * 0.45) * 4.8 * turbAmp;
+        this._vForce.y += gustY * cfg.massKg;
+        s.angularVelocity.z += Math.sin(t * 3.7 + 1.1) * 0.28 * turbAmp * dt;
+        s.angularVelocity.x += Math.cos(t * 2.9 - 0.5) * 0.16 * turbAmp * dt;
+      }
+    }
+
+    // 6. Ground Contact & Runway Physics
+    const minY = groundHeightM + cfg.gearHeightM;
+    const gearReady = !cfg.hasRetractableGear || controls.gearDown;
+    let normalForce = 0;
+
+    if (s.position.y <= minY + 0.05) {
+      s.position.y = minY;
+      s.onGround = true;
+
+      if (!this.wasOnGround && totalSpeed > 6) {
+        this.justTouchedDown = true;
+      }
+
+      if (s.velocity.y < -6.5 && isStrict) {
+        s.warnings.push('HARD LANDING');
+      }
+      if (!gearReady && totalSpeed > 15) {
+        s.warnings.push('GEAR UP BELLY SCRAPE');
+      }
+
+      if (s.velocity.y < 0) {
+        s.velocity.y = !isStrict ? Math.max(0, -s.velocity.y * 0.12) : 0;
+      }
+
+      if (this._vForce.y < 0) {
+        normalForce = -this._vForce.y;
+        this._vForce.y = 0;
+      }
+
+      const brakeCoeff = controls.parkingBrake ? 0.55 : 0.025 + controls.brakes * 0.42;
+      const bellyCoeff = gearReady ? 0 : 0.65;
+      const horizSpeed = Math.hypot(s.velocity.x, s.velocity.z);
+      if (horizSpeed > 0.05) {
+        const frictionForce =
+          (brakeCoeff + bellyCoeff) * Math.max(normalForce, cfg.massKg * GRAVITY * 0.5);
+        const fx = (s.velocity.x / horizSpeed) * frictionForce;
+        const fz = (s.velocity.z / horizSpeed) * frictionForce;
+        this._vForce.x -= fx;
+        this._vForce.z -= fz;
+        if (
+          (controls.parkingBrake || controls.throttle < 0.04) &&
+          horizSpeed < 2.0 &&
+          thrustMag < cfg.massKg * 2.5
+        ) {
+          const brakeDecay = Math.exp(-dt * 12);
+          s.velocity.x *= brakeDecay;
+          s.velocity.z *= brakeDecay;
+        }
+      }
+    } else {
+      s.onGround = false;
+    }
+    this.wasOnGround = s.onGround;
+
+    // Integrate linear velocity & position
+    const invMass = 1 / cfg.massKg;
+    s.velocity.x += this._vForce.x * invMass * dt;
+    s.velocity.y += this._vForce.y * invMass * dt;
+    s.velocity.z += this._vForce.z * invMass * dt;
+
+    const maxAllowedMps = (cfg.vneKts * (isStrict ? 1.25 : 1.04)) / MPS_TO_KTS;
+    if (s.velocity.lengthSq() > maxAllowedMps * maxAllowedMps) {
+      s.velocity.setLength(maxAllowedMps);
+    }
+
+    s.position.addScaledVector(s.velocity, dt);
+    if (s.position.y < minY) {
+      s.position.y = minY;
+      if (s.velocity.y < 0) s.velocity.y = 0;
+    }
+
+    // 7. Rotational Dynamics
+    const refSpeed = (cfg.cruiseSpeedKts * 0.65) / MPS_TO_KTS;
+    const speedRatio = forwardSpeed / refSpeed;
+    const controlEff = THREE.MathUtils.clamp(speedRatio * speedRatio, 0.08, 1.45);
+    const eff = s.onGround ? Math.max(0.25, controlEff) : controlEff;
+
+    let pitchCmd = controls.pitch + controls.trim * 0.35;
+    const rollCmd = controls.roll;
+    let yawCmd = controls.yaw;
+
+    if (!isStrict) {
+      if (Math.abs(yawCmd) < 0.05 && !s.onGround) {
+        yawCmd = rollCmd * 0.28;
+      }
+      if (aoaDeg > critAoa - 2.0 && pitchCmd > 0) {
+        pitchCmd *= 0.15;
+      }
+    }
+
+    const trimAoaRad = THREE.MathUtils.degToRad(2.2 + flapFrac * 1.5);
+    const pitchStability = -(aoaRad - trimAoaRad) * (isStrict ? 1.35 : 2.1) * Math.min(1.2, eff);
+
+    this._euler.setFromQuaternion(s.quaternion, 'YXZ');
+    const dihedralRestore =
+      !isStrict && Math.abs(rollCmd) < 0.04 ? Math.sin(-this._euler.z) * 0.35 : 0;
+    const torqueRollEffect = isStrict && s.engineRunning ? -cfg.torqueRoll * s.engineRpmNorm : 0;
+    const adverseYawEffect = isStrict ? -rollCmd * cfg.adverseYaw * Math.min(1, eff) : 0;
+    const weathervaneYaw = -slipRad * 1.8 * Math.min(1.2, eff);
+
+    let stallPitchDrop = 0;
+    let stallWingDrop = 0;
+    if (isStalled && isStrict) {
+      stallPitchDrop = -0.85;
+      stallWingDrop = (Math.sin(s.position.x * 0.13 + slipRad * 4) >= 0 ? 1 : -1) * 0.95;
+    }
+
+    const groundSteerYaw = s.onGround ? -yawCmd * Math.min(1.2, forwardSpeed * 0.08) : 0;
+
+    const pitchRateTarget =
+      pitchCmd * cfg.pitchAuthority * eff + pitchStability + stallPitchDrop;
+    const rollRateTarget =
+      -rollCmd * cfg.rollAuthority * eff + dihedralRestore + torqueRollEffect + stallWingDrop;
+    const yawRateTarget = s.onGround
+      ? groundSteerYaw
+      : -yawCmd * cfg.yawAuthority * eff + weathervaneYaw + adverseYawEffect;
+
+    const damp = isStrict ? 4.2 : 6.5;
+    const dampAlpha = 1 - Math.exp(-dt * damp);
+    s.angularVelocity.x = THREE.MathUtils.lerp(
+      s.angularVelocity.x,
+      s.onGround && pitchRateTarget < 0 ? 0 : pitchRateTarget,
+      dampAlpha
+    );
+    s.angularVelocity.z = THREE.MathUtils.lerp(
+      s.angularVelocity.z,
+      s.onGround ? -this._euler.z * 4.0 : rollRateTarget,
+      dampAlpha
+    );
+    s.angularVelocity.y = THREE.MathUtils.lerp(
+      s.angularVelocity.y,
+      yawRateTarget,
+      dampAlpha
+    );
+
+    this._tmpEuler.set(
+      s.angularVelocity.x * dt,
+      s.angularVelocity.y * dt,
+      s.angularVelocity.z * dt,
+      'YXZ'
+    );
+    this._dq.setFromEuler(this._tmpEuler);
+    s.quaternion.multiply(this._dq).normalize();
+
+    if (s.onGround) {
+      this._euler.setFromQuaternion(s.quaternion, 'YXZ');
+      this._euler.z = THREE.MathUtils.lerp(this._euler.z, 0, 1 - Math.exp(-dt * 12));
+      if (this._euler.x < -0.04) this._euler.x = -0.04;
+      s.quaternion.setFromEuler(this._euler);
+    }
+
+    // 8. G-Force, Warnings & Physiological Effects
+    const feltAccelY = (liftMag * invMass) / GRAVITY;
+    const gForce = s.onGround ? 1.0 : THREE.MathUtils.clamp(feltAccelY, -4.5, 11.0);
+
+    if (isStrict) {
+      if (gForce > cfg.maxG * 0.8) {
+        s.blackoutAlpha = Math.min(0.88, s.blackoutAlpha + dt * 0.65);
+        s.warnings.push('OVER-G');
+      } else {
+        s.blackoutAlpha = Math.max(0, s.blackoutAlpha - dt * 0.9);
+      }
+      if (gForce < cfg.minG * 0.85) {
+        s.redoutAlpha = Math.min(0.65, s.redoutAlpha + dt * 0.7);
+        s.warnings.push('NEG-G');
+      } else {
+        s.redoutAlpha = Math.max(0, s.redoutAlpha - dt * 0.9);
+      }
+    } else {
+      s.blackoutAlpha = 0;
+      s.redoutAlpha = 0;
+    }
+
+    s.overspeed = speedKts > cfg.vneKts;
+    s.flapOverspeed = controls.flaps > 0 && speedKts > cfg.flapMaxKts;
+    s.gearWarning =
+      cfg.hasRetractableGear &&
+      !controls.gearDown &&
+      s.position.y - groundHeightM < 75 &&
+      controls.throttle < 0.35;
+
+    if (s.stalled) s.warnings.push('STALL');
+    if (s.overspeed) s.warnings.push('OVERSPEED');
+    if (s.flapOverspeed) s.cautions.push('FLAPS OVERSPEED');
+    if (s.gearWarning) s.warnings.push('LANDING GEAR');
+    if (!s.engineRunning) {
+      s.cautions.push(
+        isStrict
+          ? !controls.masterSwitch
+            ? 'MASTER OFF'
+            : cfg.hasMixture && controls.mixture < 0.2
+            ? 'MIXTURE CUTOFF'
+            : s.engineCranking
+            ? 'CRANKING...'
+            : 'TAP/HOLD STARTER'
+          : 'ENGINE OFF'
+      );
+    }
+    if (controls.parkingBrake && s.onGround) s.cautions.push('PARKING BRAKE');
+    if (s.fuelPct < 10) s.warnings.push('LOW FUEL');
+
+    s.aoaDeg = aoaDeg;
+    s.slipDeg = slipDeg;
+    this.updateDerivedMetrics(groundHeightM, gForce);
+  }
+
+  private updateDerivedMetrics(groundHeightM: number, gForce: number): void {
+    const s = this.state;
+    s.airspeedMps = s.velocity.length();
+    s.airspeedKts = s.airspeedMps * MPS_TO_KTS;
+    s.mach = s.airspeedMps / 340.3;
+    s.altitudeM = s.position.y;
+    s.altitudeFt = s.position.y * M_TO_FT;
+    s.aglM = Math.max(0, s.position.y - groundHeightM);
+    s.verticalSpeedFpm = s.velocity.y * MPS_TO_FPM;
+    s.gForce = THREE.MathUtils.lerp(s.gForce, gForce, 0.25);
+
+    this._euler.setFromQuaternion(s.quaternion, 'YXZ');
+    s.pitchDeg = THREE.MathUtils.radToDeg(this._euler.x);
+    s.rollDeg = THREE.MathUtils.radToDeg(-this._euler.z);
+    let hdg = THREE.MathUtils.radToDeg(-this._euler.y) % 360;
+    if (hdg < 0) hdg += 360;
+    s.headingDeg = hdg;
+  }
+}

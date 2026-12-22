@@ -1,0 +1,1566 @@
+import * as THREE from 'three';
+import { Scheduler } from '3d-tiles-renderer';
+import { AIRCRAFT_CONFIGS, LOCATION_PRESETS } from './aircraft/aircraftConfigs';
+import { AircraftRig, buildAircraftRig } from './aircraft/AircraftBuilder';
+import { FlightAudio } from './audio/FlightAudio';
+import { CockpitInteractor, DesktopCameraPreset } from './input/CockpitInteractor';
+import { VoiceEngineMic } from './input/VoiceEngineMic';
+import { FlightDynamics } from './physics/FlightDynamics';
+import {
+  AircraftId,
+  ControlInputs,
+  FlightMode,
+  InteractiveControl,
+  LaunchScenario,
+  LightingMode,
+  LiveWeatherState,
+  SimSettings,
+  TilesQuality,
+  WeatherMode
+} from './types';
+import { APP_VERSION } from './version';
+import { AirTrafficManager, TrafficSummary } from './world/AirTrafficManager';
+import {
+  computeSolarState,
+  fetchLiveWeather,
+  formatHourLabel,
+  getPresetWeather,
+  SolarState
+} from './world/LiveEnvironment';
+import { CourseTelemetry, SkyCourseManager } from './world/SkyCourseManager';
+import { OpsEventStatus, SpecialOpsManager } from './world/SpecialOpsManager';
+import { WorldManager } from './world/WorldManager';
+
+// Workaround for Three.js r173-r174 + Meta Quest 2 WebXR black-screen bug:
+// XRProjectionLayer + WebGL2 MSAA conflicts on Quest 2 Adreno GPUs and renders black frames.
+// Forcing the standard XRWebGLLayer pipeline fixes Quest 2 immersive VR rendering cleanly.
+let forcedLegacyXrLayer = false;
+if (typeof window !== 'undefined' && 'XRWebGLBinding' in window) {
+  try {
+    const proto = (window as unknown as { XRWebGLBinding?: { prototype?: Record<string, unknown> } })
+      .XRWebGLBinding?.prototype;
+    if (proto && 'createProjectionLayer' in proto) {
+      delete proto.createProjectionLayer;
+      forcedLegacyXrLayer = !('createProjectionLayer' in proto);
+    }
+  } catch {
+    forcedLegacyXrLayer = false;
+  }
+}
+
+function sendVrLog(event: string, data: Record<string, unknown> = {}): void {
+  // Only post to Vite's local Quest VR debug endpoint when running HTTPS dev server
+  if (!import.meta.env.DEV || window.location.protocol !== 'https:') return;
+  try {
+    const payload = JSON.stringify({ v: APP_VERSION, event, ...data });
+    fetch('/api/vr-log', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: payload,
+      keepalive: true
+    }).catch(() => {});
+  } catch {
+    // ignore
+  }
+}
+
+window.addEventListener('error', (e) => {
+  sendVrLog('window_error', { msg: e.message, file: e.filename, line: e.lineno });
+});
+window.addEventListener('unhandledrejection', (e) => {
+  sendVrLog('unhandled_rejection', { reason: String(e.reason) });
+});
+
+const STORAGE_KEY = 'skyquest_vr_settings_v1';
+
+class VrStatusPlaque {
+  public readonly root = new THREE.Group();
+  public shrunk = false;
+  public readonly controls: InteractiveControl[] = [];
+
+  private bodyMesh: THREE.Mesh;
+  private shrinkBtnMesh: THREE.Mesh;
+  private seatUpBtnMesh: THREE.Mesh;
+  private seatDownBtnMesh: THREE.Mesh;
+  private dragBarMesh: THREE.Mesh;
+  private canvas: HTMLCanvasElement;
+  private ctx: CanvasRenderingContext2D;
+  private tex: THREE.CanvasTexture;
+  private accum = 0;
+  private lastSignature = '';
+
+  constructor() {
+    this.canvas = document.createElement('canvas');
+    this.canvas.width = 512;
+    this.canvas.height = 160;
+    this.ctx = this.canvas.getContext('2d')!;
+    this.tex = new THREE.CanvasTexture(this.canvas);
+    this.tex.colorSpace = THREE.SRGBColorSpace;
+
+    // Compact, unobtrusive default size (0.26m x 0.082m)
+    this.bodyMesh = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.26, 0.082),
+      new THREE.MeshBasicMaterial({ map: this.tex, transparent: true })
+    );
+    this.root.add(this.bodyMesh);
+
+    // Sleek drag handle bar along top-left edge (grab in VR to move anywhere!)
+    this.dragBarMesh = new THREE.Mesh(
+      new THREE.BoxGeometry(0.128, 0.022, 0.014),
+      new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.4, metalness: 0.3 })
+    );
+    this.dragBarMesh.position.set(-0.064, 0.046, 0.002);
+    this.root.add(this.dragBarMesh);
+
+    // Tactile VR Seat Down & Seat Up buttons right along the top bar!
+    this.seatDownBtnMesh = new THREE.Mesh(
+      new THREE.BoxGeometry(0.034, 0.024, 0.016),
+      new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.35, metalness: 0.2 })
+    );
+    this.seatDownBtnMesh.position.set(0.022, 0.046, 0.003);
+    this.root.add(this.seatDownBtnMesh);
+
+    this.seatUpBtnMesh = new THREE.Mesh(
+      new THREE.BoxGeometry(0.034, 0.024, 0.016),
+      new THREE.MeshStandardMaterial({ color: 0x10b981, roughness: 0.35, metalness: 0.2 })
+    );
+    this.seatUpBtnMesh.position.set(0.060, 0.046, 0.003);
+    this.root.add(this.seatUpBtnMesh);
+
+    // Shrink / Expand button in top-right corner of the VR panel
+    this.shrinkBtnMesh = new THREE.Mesh(
+      new THREE.BoxGeometry(0.044, 0.024, 0.016),
+      new THREE.MeshStandardMaterial({ color: 0x0ea5e9, roughness: 0.35, metalness: 0.2 })
+    );
+    this.shrinkBtnMesh.position.set(0.104, 0.046, 0.003);
+    this.root.add(this.shrinkBtnMesh);
+
+    this.controls.push(
+      {
+        id: 'vr_panel_drag',
+        label: 'VR Info Panel (Grab & Move)',
+        kind: 'draggable_panel',
+        mesh: this.dragBarMesh,
+        highlightMeshes: [this.dragBarMesh],
+        getStatus: () => 'Drag to reposition VR panel'
+      },
+      {
+        id: 'vr_seat_down',
+        label: 'Lower Pilot Seat (-3 cm)',
+        kind: 'toggle',
+        mesh: this.seatDownBtnMesh,
+        highlightMeshes: [this.seatDownBtnMesh],
+        getStatus: () => 'Tap to lower seat height'
+      },
+      {
+        id: 'vr_seat_up',
+        label: 'Raise Pilot Seat (+3 cm)',
+        kind: 'toggle',
+        mesh: this.seatUpBtnMesh,
+        highlightMeshes: [this.seatUpBtnMesh],
+        getStatus: () => 'Tap to raise seat height'
+      },
+      {
+        id: 'vr_panel_shrink',
+        label: 'Shrink / Expand VR Panel',
+        kind: 'toggle',
+        mesh: this.shrinkBtnMesh,
+        highlightMeshes: [this.shrinkBtnMesh],
+        getStatus: () => (this.shrunk ? 'Tap to Expand Panel' : 'Tap to Shrink Panel')
+      }
+    );
+  }
+
+  public toggleShrink(): void {
+    this.shrunk = !this.shrunk;
+    this.bodyMesh.visible = !this.shrunk;
+    this.seatUpBtnMesh.visible = !this.shrunk;
+    this.seatDownBtnMesh.visible = !this.shrunk;
+    if (this.shrunk) {
+      this.dragBarMesh.scale.set(0.65, 1.0, 1);
+      this.dragBarMesh.position.set(-0.022, 0, 0.002);
+      this.shrinkBtnMesh.position.set(0.048, 0, 0.003);
+    } else {
+      this.dragBarMesh.scale.set(1, 1, 1);
+      this.dragBarMesh.position.set(-0.064, 0.046, 0.002);
+      this.shrinkBtnMesh.position.set(0.104, 0.046, 0.003);
+    }
+    this.accum = 1;
+  }
+
+  public update(
+    dt: number,
+    mode: FlightMode,
+    hint: string,
+    micEnabled: boolean,
+    micLevel: number,
+    warning: string,
+    seatCm: number,
+    envLabel: string
+  ): void {
+    if (this.shrunk) return;
+    this.accum += dt;
+    if (this.accum < 0.08) return;
+    this.accum = 0;
+
+    // Skip GPU texture upload when panel content hasn't changed!
+    const micBucket = mode === 'arms_out' ? Math.round(micLevel * 25) : 0;
+    const sig = `${mode}|${hint}|${micEnabled}|${micBucket}|${warning}|${seatCm}|${envLabel}`;
+    if (sig === this.lastSignature) return;
+    this.lastSignature = sig;
+
+    const ctx = this.ctx;
+    ctx.clearRect(0, 0, 512, 160);
+    ctx.fillStyle = 'rgba(7, 17, 30, 0.86)';
+    ctx.strokeStyle = warning ? '#ef4444' : '#38bdf8';
+    ctx.lineWidth = 4;
+    ctx.fillRect(4, 4, 504, 152);
+    ctx.strokeRect(4, 4, 504, 152);
+
+    ctx.font = 'bold 20px monospace';
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#7dd3fc';
+    const modeTitle =
+      mode === 'arms_out'
+        ? `ARMS-OUT · v${APP_VERSION}`
+        : mode === 'cockpit_strict'
+        ? `STRICT · v${APP_VERSION}`
+        : `FORGIVING · v${APP_VERSION}`;
+    ctx.fillText(modeTitle, 18, 34);
+
+    if (warning) {
+      ctx.fillStyle = '#f87171';
+      ctx.textAlign = 'right';
+      ctx.fillText(warning, 492, 34);
+      ctx.textAlign = 'left';
+    } else {
+      ctx.fillStyle = '#a7f3d0';
+      ctx.font = 'bold 16px monospace';
+      ctx.textAlign = 'right';
+      ctx.fillText(`SEAT ${seatCm >= 0 ? '+' : ''}${seatCm}cm`, 492, 34);
+      ctx.textAlign = 'left';
+    }
+
+    if (mode === 'arms_out') {
+      ctx.fillStyle = '#e2e8f0';
+      ctx.font = '17px monospace';
+      ctx.fillText(
+        micEnabled ? 'MIC ENGINE THRUST: ACTIVE' : 'SPREAD ARMS · TRIGGER = BOOST',
+        18,
+        70
+      );
+      ctx.fillStyle = '#1e293b';
+      ctx.fillRect(18, 84, 476, 26);
+      ctx.fillStyle = micLevel > 0.7 ? '#f59e0b' : '#10b981';
+      ctx.fillRect(18, 84, 476 * THREE.MathUtils.clamp(micLevel, 0, 1), 26);
+      ctx.fillStyle = '#94a3b8';
+      ctx.font = '14px monospace';
+      ctx.fillText(`${envLabel} · Grey/Green Top Btns = Seat -/+`, 18, 136);
+    } else {
+      ctx.fillStyle = '#f8fafc';
+      ctx.font = '18px monospace';
+      ctx.fillText(hint ? hint.slice(0, 44) : 'Grab Controls · Top Bar: Move / Seat-+ / Shrink', 18, 82);
+      ctx.fillStyle = '#94a3b8';
+      ctx.font = '15px monospace';
+      ctx.fillText(`${envLabel} · Stick Click/B/Y = Recenter`, 18, 130);
+    }
+
+    this.tex.needsUpdate = true;
+  }
+}
+
+class SkyQuestApp {
+  private renderer: THREE.WebGLRenderer;
+  private scene: THREE.Scene;
+  private camera: THREE.PerspectiveCamera;
+
+  private world: WorldManager;
+  private skyCourse: SkyCourseManager;
+  private specialOps: SpecialOpsManager;
+  private airTraffic: AirTrafficManager;
+  private physics: FlightDynamics;
+  private interactor: CockpitInteractor;
+  private audio: FlightAudio;
+  private voiceMic: VoiceEngineMic;
+
+  private aircraftRig: AircraftRig | null = null;
+  private vrPlaque: VrStatusPlaque;
+  private vrVignetteMesh: THREE.Mesh;
+  private vrVignetteMat: THREE.MeshBasicMaterial;
+  private settings: SimSettings;
+  private controls: ControlInputs;
+
+  private simRunning = false;
+  private xrSupported = false;
+  private xrFrameCount = 0;
+  private prevTime = performance.now();
+  private hudAccum = 0;
+  private liveSunAccum = 0;
+  private currentWeather: LiveWeatherState = getPresetWeather('partly_cloudy');
+  private currentSolar: SolarState = computeSolarState(37.8199, -122.4783, 'day', 13);
+  private envRequestSeq = 0;
+  private lastCourseTel: CourseTelemetry | null = null;
+  private lastOpsStatus: OpsEventStatus | null = null;
+  private lastTrafficSummary: TrafficSummary | null = null;
+
+  // DOM Elements
+  private canvas = document.getElementById('sim-canvas') as HTMLCanvasElement;
+  private menuModal = document.getElementById('menu-modal')!;
+  private hudOverlay = document.getElementById('hud-overlay')!;
+  private topbarActions = document.getElementById('topbar-actions')!;
+  private cameraViewsBar = document.getElementById('camera-views-bar')!;
+  private controlsBar = document.getElementById('controls-bar')!;
+  private controlsBarText = document.getElementById('controls-bar-text')!;
+  private armsHudPanel = document.getElementById('arms-hud-panel')!;
+  private micBarFill = document.getElementById('mic-bar-fill')!;
+  private btnMicToggle = document.getElementById('btn-mic-toggle') as HTMLButtonElement;
+  private cockpitTooltip = document.getElementById('cockpit-tooltip')!;
+  private gforceOverlay = document.getElementById('gforce-overlay')!;
+
+  private hudAircraftName = document.getElementById('hud-aircraft-name')!;
+  private hudModeBadge = document.getElementById('hud-mode-badge')!;
+  private hudSceneryBadge = document.getElementById('hud-scenery-badge')!;
+  private hudEnvBadge = document.getElementById('hud-env-badge')!;
+  private hudTrafficBadge = document.getElementById('hud-traffic-badge')!;
+  private missionHudCard = document.getElementById('mission-hud-card')!;
+  private hudRaceGate = document.getElementById('hud-race-gate')!;
+  private hudRaceTimer = document.getElementById('hud-race-timer')!;
+  private hudRaceNext = document.getElementById('hud-race-next')!;
+  private hudOpsStatus = document.getElementById('hud-ops-status')!;
+  private eventBanner = document.getElementById('event-banner')!;
+  private btnCatapult = document.getElementById('btn-catapult') as HTMLButtonElement;
+  private hudSeatVal = document.getElementById('hud-seat-val')!;
+  private hudEngVol = document.getElementById('hud-eng-vol') as HTMLInputElement;
+  private hudEngVolVal = document.getElementById('hud-eng-vol-val')!;
+  private btnEngMute = document.getElementById('btn-eng-mute') as HTMLButtonElement;
+  private labelEngineVol = document.getElementById('label-engine-vol')!;
+  private btnEngMuteMenu = document.getElementById('btn-engine-mute-menu') as HTMLButtonElement;
+  private lastNonZeroEngVol = 0.45;
+  private labelSeatHeight = document.getElementById('label-seat-height')!;
+  private labelEnvSummary = document.getElementById('label-env-summary')!;
+  private hudIas = document.getElementById('hud-ias')!;
+  private hudAlt = document.getElementById('hud-alt')!;
+  private hudHdg = document.getElementById('hud-hdg')!;
+  private hudVsi = document.getElementById('hud-vsi')!;
+  private hudThr = document.getElementById('hud-thr')!;
+  private hudG = document.getElementById('hud-g')!;
+  private hudWarnings = document.getElementById('hud-warnings')!;
+  private vrSupportPill = document.getElementById('vr-support-pill')!;
+  private menuStatus = document.getElementById('menu-status')!;
+
+  constructor() {
+    this.settings = this.loadSettings();
+    this.controls = this.createDefaultControls();
+
+    // Renderer configured for Quest 2 WebXR stability & performance
+    const isQuestUa = /OculusBrowser|Quest|Mobile VR/i.test(navigator.userAgent);
+    // Disable MSAA on Quest/Mobile VR to avoid Adreno WebXR framebuffer conflicts
+    const useAntialias = !isQuestUa;
+    this.renderer = new THREE.WebGLRenderer({
+      canvas: this.canvas,
+      antialias: useAntialias,
+      alpha: false,
+      powerPreference: 'high-performance'
+    });
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    this.renderer.setSize(window.innerWidth, window.innerHeight);
+    this.renderer.xr.enabled = true;
+    this.renderer.xr.setReferenceSpaceType('local');
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 1.05;
+
+    sendVrLog('app_init', {
+      ua: navigator.userAgent,
+      isQuestUa,
+      forcedLegacyXrLayer,
+      useAntialias
+    });
+
+    document.title = `SkyQuest VR v${APP_VERSION} — Google 3D Maps Flight Simulator`;
+    const verEl = document.getElementById('app-version-label');
+    if (verEl) verEl.textContent = `v${APP_VERSION}`;
+    const hudVer = document.getElementById('hud-version-badge');
+    if (hudVer) hudVer.textContent = `v${APP_VERSION}`;
+
+    this.scene = new THREE.Scene();
+    this.scene.background = new THREE.Color(0x6fb7e8);
+    this.camera = new THREE.PerspectiveCamera(
+      72,
+      window.innerWidth / window.innerHeight,
+      0.08,
+      25000
+    );
+
+    this.audio = new FlightAudio();
+    this.audio.setAtcEnabled(this.settings.enableAtcRadio);
+    this.audio.setEngineVolume(this.settings.engineVolume);
+    this.audio.setLocationContext(this.settings.locationId);
+    this.voiceMic = new VoiceEngineMic();
+    this.world = new WorldManager(this.scene, this.camera, this.renderer);
+    this.world.setOnLightning(() => this.audio.playThunder());
+    this.skyCourse = new SkyCourseManager(this.scene, (gateIdx, _total, finished) => {
+      this.audio.playGateChime(gateIdx, finished);
+      if (finished) {
+        this.audio.speakAtc('SkyQuest One, fantastic run, course complete!');
+      }
+    });
+    this.skyCourse.setEnabled(this.settings.enableSkyRings);
+    this.specialOps = new SpecialOpsManager(this.scene, {
+      onCatapultFire: () => {
+        this.audio.playCatapultLaunch();
+        this.audio.speakAtc('Catapult one away! Good launch, Hornet One!', 'carrier');
+      },
+      onWireArrest: (wire) => {
+        this.audio.playWireArrest();
+        this.audio.speakAtc(
+          wire === 3
+            ? 'Paddles: Okay three wire! Welcome aboard USS SkyQuest.'
+            : `Paddles: Wire number ${wire} caught, welcome aboard.`,
+          'carrier'
+        );
+      },
+      onStolScore: (ft) => {
+        this.audio.playGateChime(4, true);
+        this.audio.speakAtc(`Bush strip spot landing, ${ft} feet rollout!`, 'tower');
+      }
+    });
+    this.airTraffic = new AirTrafficManager(this.scene);
+    this.airTraffic.setEnabled(this.settings.enableAirTraffic);
+    this.physics = new FlightDynamics(
+      AIRCRAFT_CONFIGS[this.settings.aircraftId],
+      this.settings.flightMode
+    );
+    this.interactor = new CockpitInteractor(
+      this.renderer,
+      this.camera,
+      this.canvas,
+      (kind) => this.audio.playClick(kind)
+    );
+    // In-VR physiological G-force blackout/redout vignette (only visible during extreme G-loads!)
+    this.vrVignetteMat = new THREE.MeshBasicMaterial({
+      color: 0x000000,
+      transparent: true,
+      opacity: 0,
+      depthTest: false,
+      depthWrite: false,
+      side: THREE.BackSide
+    });
+    this.vrVignetteMesh = new THREE.Mesh(new THREE.SphereGeometry(0.16, 12, 8), this.vrVignetteMat);
+    this.vrVignetteMesh.renderOrder = 999;
+    this.vrVignetteMesh.visible = false;
+    this.camera.add(this.vrVignetteMesh);
+
+    this.vrPlaque = new VrStatusPlaque();
+    this.interactor.setSeatHeightOffset(this.settings.seatHeightOffsetM);
+    this.interactor.setVrPanelHooks(
+      this.vrPlaque.root,
+      () => this.vrPlaque.toggleShrink(),
+      (preset) => {
+        document.querySelectorAll('#camera-views-bar .cam-btn').forEach((btn) => {
+          btn.classList.toggle('active', (btn as HTMLElement).dataset.cam === preset);
+        });
+      },
+      (deltaM) => this.adjustSeatHeight(deltaM)
+    );
+
+    this.bindUiEvents();
+    this.syncUiFromSettings();
+    this.detectWebXr();
+
+    // Pre-build initial aircraft, live weather/solar environment & scenic background!
+    this.rebuildAircraft();
+    this.loadSelectedWorld();
+    this.refreshEnvironment(true);
+    this.resetFlight();
+
+    window.addEventListener('resize', () => {
+      this.camera.aspect = window.innerWidth / window.innerHeight;
+      this.camera.updateProjectionMatrix();
+      this.renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    this.renderer.setAnimationLoop((time, frame) => this.tick(time, frame));
+  }
+
+  private createDefaultControls(): ControlInputs {
+    return {
+      pitch: 0,
+      roll: 0,
+      yaw: 0,
+      throttle: 0.65,
+      mixture: 1.0,
+      flaps: 0,
+      gearDown: false,
+      trim: 0,
+      brakes: 0,
+      parkingBrake: false,
+      masterSwitch: true,
+      avionicsSwitch: true,
+      starterHeld: false,
+      airbrake: false
+    };
+  }
+
+  private loadSettings(): SimSettings {
+    const envKey = (import.meta.env.VITE_GOOGLE_MAPS_API_KEY as string | undefined) || '';
+    const defaults: SimSettings = {
+      aircraftId: 'cessna172',
+      flightMode: 'cockpit_forgiving',
+      launchScenario: 'airborne',
+      coldAndDark: false,
+      armsMicAutoEnable: true,
+      enableSkyRings: true,
+      enableAirTraffic: true,
+      enableAtcRadio: true,
+      engineVolume: 0.45,
+      seatHeightOffsetM: 0.06,
+      weatherMode: 'live',
+      lightingMode: 'live',
+      customTimeHour: 13.0,
+      googleMapsApiKey: envKey,
+      tilesQuality: 'high',
+      locationId: 'sfo',
+      customLat: 37.8199,
+      customLon: -122.4783,
+      customAltM: 320
+    };
+    try {
+      const saved = localStorage.getItem(STORAGE_KEY);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        return {
+          ...defaults,
+          ...parsed,
+          googleMapsApiKey:
+            parsed.googleMapsApiKey !== undefined ? parsed.googleMapsApiKey : envKey
+        };
+      }
+    } catch {
+      // ignore storage errors
+    }
+    return defaults;
+  }
+
+  private saveSettings(): void {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(this.settings));
+    } catch {
+      // ignore
+    }
+  }
+
+  private async detectWebXr(): Promise<void> {
+    if ('xr' in navigator && navigator.xr) {
+      try {
+        this.xrSupported = await navigator.xr.isSessionSupported('immersive-vr');
+      } catch {
+        this.xrSupported = false;
+      }
+    }
+    if (this.xrSupported) {
+      this.vrSupportPill.textContent = `WebXR Ready · v${APP_VERSION} (${forcedLegacyXrLayer ? 'XRWebGLLayer' : 'Standard'})`;
+      this.vrSupportPill.classList.add('supported');
+    } else {
+      this.vrSupportPill.textContent = `Desktop Preview · v${APP_VERSION}`;
+    }
+  }
+
+  private bindUiEvents(): void {
+    // Aircraft cards
+    document.querySelectorAll('#aircraft-selector .select-card').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const id = (btn as HTMLElement).dataset.aircraft as AircraftId;
+        this.settings.aircraftId = id;
+        this.syncUiFromSettings();
+        this.saveSettings();
+      });
+    });
+
+    // Mode cards
+    document.querySelectorAll('#mode-selector .select-card').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const mode = (btn as HTMLElement).dataset.mode as FlightMode;
+        this.settings.flightMode = mode;
+        this.syncUiFromSettings();
+        this.saveSettings();
+      });
+    });
+
+    const selectScenario = document.getElementById('select-scenario') as HTMLSelectElement;
+    selectScenario.addEventListener('change', () => {
+      this.settings.launchScenario = selectScenario.value as LaunchScenario;
+      this.skyCourse.setEnabled(
+        this.settings.enableSkyRings && this.settings.launchScenario !== 'free_flight'
+      );
+      this.saveSettings();
+    });
+
+    const chkCold = document.getElementById('chk-cold-dark') as HTMLInputElement;
+    chkCold.addEventListener('change', () => {
+      this.settings.coldAndDark = chkCold.checked;
+      this.saveSettings();
+    });
+
+    const chkArmsMic = document.getElementById('chk-arms-mic') as HTMLInputElement;
+    chkArmsMic.addEventListener('change', () => {
+      this.settings.armsMicAutoEnable = chkArmsMic.checked;
+      this.saveSettings();
+    });
+
+    const chkSkyRings = document.getElementById('chk-sky-rings') as HTMLInputElement;
+    chkSkyRings.addEventListener('change', () => {
+      this.settings.enableSkyRings = chkSkyRings.checked;
+      this.skyCourse.setEnabled(
+        this.settings.enableSkyRings && this.settings.launchScenario !== 'free_flight'
+      );
+      this.saveSettings();
+    });
+
+    const chkAirTraffic = document.getElementById('chk-air-traffic') as HTMLInputElement;
+    chkAirTraffic.addEventListener('change', () => {
+      this.settings.enableAirTraffic = chkAirTraffic.checked;
+      this.airTraffic.setEnabled(this.settings.enableAirTraffic);
+      this.saveSettings();
+    });
+
+    const chkAtcRadio = document.getElementById('chk-atc-radio') as HTMLInputElement;
+    chkAtcRadio.addEventListener('change', () => {
+      this.settings.enableAtcRadio = chkAtcRadio.checked;
+      this.audio.setAtcEnabled(this.settings.enableAtcRadio);
+      this.saveSettings();
+    });
+
+    this.btnCatapult.addEventListener('click', () => {
+      if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+      this.fireCarrierCatapult();
+    });
+
+    const keyInput = document.getElementById('input-google-key') as HTMLInputElement;
+    keyInput.addEventListener('input', () => {
+      this.settings.googleMapsApiKey = keyInput.value.trim();
+      this.saveSettings();
+    });
+
+    const btnToggleKey = document.getElementById('btn-toggle-key') as HTMLButtonElement;
+    btnToggleKey.addEventListener('click', () => {
+      const showing = keyInput.type === 'text';
+      keyInput.type = showing ? 'password' : 'text';
+      btnToggleKey.textContent = showing ? 'Show' : 'Hide';
+    });
+
+    const selectQuality = document.getElementById('select-tiles-quality') as HTMLSelectElement;
+    selectQuality.addEventListener('change', () => {
+      this.settings.tilesQuality = selectQuality.value as TilesQuality;
+      this.saveSettings();
+    });
+
+    const selectLoc = document.getElementById('select-location') as HTMLSelectElement;
+    selectLoc.addEventListener('change', () => {
+      this.settings.locationId = selectLoc.value;
+      this.audio.setLocationContext(this.settings.locationId);
+      document
+        .getElementById('custom-coords-row')!
+        .classList.toggle('hidden', this.settings.locationId !== 'custom');
+      this.saveSettings();
+      this.refreshEnvironment(true);
+    });
+
+    const inLat = document.getElementById('input-lat') as HTMLInputElement;
+    const inLon = document.getElementById('input-lng') as HTMLInputElement;
+    const inAlt = document.getElementById('input-alt') as HTMLInputElement;
+    const syncCustom = () => {
+      this.settings.customLat = parseFloat(inLat.value) || 37.8199;
+      this.settings.customLon = parseFloat(inLon.value) || -122.4783;
+      this.settings.customAltM = parseFloat(inAlt.value) || 320;
+      this.saveSettings();
+      this.refreshEnvironment(true);
+    };
+    inLat.addEventListener('change', syncCustom);
+    inLon.addEventListener('change', syncCustom);
+    inAlt.addEventListener('change', syncCustom);
+
+    // Pilot Seat Height controls (Hangar slider + Reset + Live HUD +/- buttons)
+    const seatSlider = document.getElementById('input-seat-height') as HTMLInputElement;
+    seatSlider.addEventListener('input', () => {
+      this.setSeatHeight((parseFloat(seatSlider.value) || 0) / 100);
+    });
+    document.getElementById('btn-seat-reset')!.addEventListener('click', () => {
+      this.setSeatHeight(0.06);
+    });
+    document.getElementById('btn-seat-up')!.addEventListener('click', () => {
+      if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+      this.adjustSeatHeight(0.03);
+    });
+    document.getElementById('btn-seat-down')!.addEventListener('click', () => {
+      if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+      this.adjustSeatHeight(-0.03);
+    });
+
+    // Engine Volume (ANC Headset) controls in Hangar & live top-right HUD!
+    const menuEngSlider = document.getElementById('input-engine-vol') as HTMLInputElement;
+    menuEngSlider.addEventListener('input', () => {
+      this.setEngineVolume((parseFloat(menuEngSlider.value) || 0) / 100);
+    });
+    this.hudEngVol.addEventListener('input', () => {
+      this.setEngineVolume((parseFloat(this.hudEngVol.value) || 0) / 100);
+    });
+    this.hudEngVol.addEventListener('change', () => {
+      if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+    });
+    const toggleEngMute = () => {
+      if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+      if (this.settings.engineVolume > 0.01) {
+        this.lastNonZeroEngVol = this.settings.engineVolume;
+        this.setEngineVolume(0);
+      } else {
+        this.setEngineVolume(this.lastNonZeroEngVol || 0.45);
+      }
+    };
+    this.btnEngMute.addEventListener('click', toggleEngMute);
+    this.btnEngMuteMenu.addEventListener('click', toggleEngMute);
+
+    document.getElementById('btn-test-atc')!.addEventListener('click', () => {
+      const city = this.getCityDisplayName();
+      this.audio.setLocationContext(this.settings.locationId);
+      this.audio.speakAtcExchange(
+        [
+          { text: `${city} Tower, SkyQuest One, radio check.`, role: 'pilot' },
+          {
+            text: `SkyQuest One, ${city} Tower, reading you five by five, cleared for departure.`,
+            role: 'tower'
+          }
+        ],
+        true
+      );
+    });
+
+    // Live / Preset Weather & Solar Lighting controls (instant live sky preview!)
+    const selectWeather = document.getElementById('select-weather') as HTMLSelectElement;
+    selectWeather.addEventListener('change', () => {
+      this.settings.weatherMode = selectWeather.value as WeatherMode;
+      this.saveSettings();
+      this.refreshEnvironment(true);
+    });
+
+    const selectLighting = document.getElementById('select-lighting') as HTMLSelectElement;
+    const timeSlider = document.getElementById('input-time-slider') as HTMLInputElement;
+    selectLighting.addEventListener('change', () => {
+      this.settings.lightingMode = selectLighting.value as LightingMode;
+      this.saveSettings();
+      this.refreshEnvironment(false);
+    });
+    timeSlider.addEventListener('input', () => {
+      this.settings.lightingMode = 'custom';
+      this.settings.customTimeHour = parseFloat(timeSlider.value) || 13.0;
+      selectLighting.value = 'custom';
+      this.saveSettings();
+      this.refreshEnvironment(false);
+    });
+
+    // Webview cockpit glance buttons (1-4)
+    document.querySelectorAll('#camera-views-bar .cam-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const cam = (btn as HTMLElement).dataset.cam as DesktopCameraPreset;
+        this.interactor.setDesktopCameraPreset(cam, this.settings.aircraftId);
+        if (document.activeElement instanceof HTMLElement) {
+          document.activeElement.blur();
+        }
+      });
+    });
+
+    // Launch buttons
+    document.getElementById('btn-launch-desktop')!.addEventListener('click', () => {
+      this.startFlight(false);
+    });
+    document.getElementById('btn-launch-vr')!.addEventListener('click', () => {
+      this.startFlight(true);
+    });
+    document.getElementById('btn-enter-vr')!.addEventListener('click', () => {
+      if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+      this.enterVrSession();
+    });
+    document.getElementById('btn-recenter')!.addEventListener('click', () => {
+      if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+      this.resetFlight();
+    });
+    document.getElementById('btn-menu')!.addEventListener('click', () => {
+      this.openMenu();
+    });
+
+    // Mic Toggle inside Arms-Out HUD
+    this.btnMicToggle.addEventListener('click', async () => {
+      if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+      if (this.voiceMic.enabled) {
+        this.voiceMic.disable();
+        this.btnMicToggle.textContent = 'Enable Engine-Noise Mic';
+      } else {
+        const ok = await this.voiceMic.enable();
+        this.btnMicToggle.textContent = ok
+          ? 'Mic Active (Make Engine Noise!)'
+          : `Mic Blocked (${this.voiceMic.errorMessage || 'Check HTTPS'})`;
+      }
+    });
+
+    window.addEventListener('keydown', (e) => {
+      if (e.code === 'Escape') {
+        if (this.menuModal.classList.contains('hidden')) {
+          this.openMenu();
+        } else if (this.simRunning) {
+          this.closeMenu();
+        }
+      }
+    });
+  }
+
+  private syncUiFromSettings(): void {
+    document.querySelectorAll('#aircraft-selector .select-card').forEach((el) => {
+      el.classList.toggle('active', (el as HTMLElement).dataset.aircraft === this.settings.aircraftId);
+    });
+    document.querySelectorAll('#mode-selector .select-card').forEach((el) => {
+      el.classList.toggle('active', (el as HTMLElement).dataset.mode === this.settings.flightMode);
+    });
+
+    (document.getElementById('select-scenario') as HTMLSelectElement).value = this.settings.launchScenario;
+    (document.getElementById('chk-cold-dark') as HTMLInputElement).checked = this.settings.coldAndDark;
+    (document.getElementById('chk-arms-mic') as HTMLInputElement).checked = this.settings.armsMicAutoEnable;
+    (document.getElementById('chk-sky-rings') as HTMLInputElement).checked = this.settings.enableSkyRings;
+    (document.getElementById('chk-air-traffic') as HTMLInputElement).checked = this.settings.enableAirTraffic;
+    (document.getElementById('chk-atc-radio') as HTMLInputElement).checked = this.settings.enableAtcRadio;
+    const seatCm = Math.round(this.settings.seatHeightOffsetM * 100);
+    (document.getElementById('input-seat-height') as HTMLInputElement).value = String(seatCm);
+    const seatTxt = `${seatCm >= 0 ? '+' : ''}${seatCm} cm`;
+    this.labelSeatHeight.textContent = seatTxt;
+    this.hudSeatVal.textContent = `${seatCm >= 0 ? '+' : ''}${seatCm}cm`;
+    this.syncEngineVolUi();
+    (document.getElementById('select-weather') as HTMLSelectElement).value = this.settings.weatherMode;
+    (document.getElementById('select-lighting') as HTMLSelectElement).value = this.settings.lightingMode;
+    (document.getElementById('input-time-slider') as HTMLInputElement).value = String(
+      this.settings.lightingMode === 'live'
+        ? Math.round(this.currentSolar.localHour * 4) / 4
+        : this.settings.customTimeHour
+    );
+    (document.getElementById('input-google-key') as HTMLInputElement).value = this.settings.googleMapsApiKey;
+    (document.getElementById('select-tiles-quality') as HTMLSelectElement).value = this.settings.tilesQuality;
+    (document.getElementById('select-location') as HTMLSelectElement).value = this.settings.locationId;
+    (document.getElementById('input-lat') as HTMLInputElement).value = String(this.settings.customLat);
+    (document.getElementById('input-lng') as HTMLInputElement).value = String(this.settings.customLon);
+    (document.getElementById('input-alt') as HTMLInputElement).value = String(this.settings.customAltM);
+    document
+      .getElementById('custom-coords-row')!
+      .classList.toggle('hidden', this.settings.locationId !== 'custom');
+  }
+
+  private setSeatHeight(offsetM: number): void {
+    this.settings.seatHeightOffsetM = THREE.MathUtils.clamp(Math.round(offsetM * 100) / 100, -0.1, 0.3);
+    this.interactor.setSeatHeightOffset(this.settings.seatHeightOffsetM);
+    const seatCm = Math.round(this.settings.seatHeightOffsetM * 100);
+    const slider = document.getElementById('input-seat-height') as HTMLInputElement | null;
+    if (slider) slider.value = String(seatCm);
+    this.labelSeatHeight.textContent = `${seatCm >= 0 ? '+' : ''}${seatCm} cm`;
+    this.hudSeatVal.textContent = `${seatCm >= 0 ? '+' : ''}${seatCm}cm`;
+    this.saveSettings();
+  }
+
+  private adjustSeatHeight(deltaM: number): void {
+    this.setSeatHeight(this.settings.seatHeightOffsetM + deltaM);
+  }
+
+  private setEngineVolume(vol: number): void {
+    const clamped = THREE.MathUtils.clamp(Math.round(vol * 100) / 100, 0, 1);
+    this.settings.engineVolume = clamped;
+    if (clamped > 0.01) this.lastNonZeroEngVol = clamped;
+    this.audio.setEngineVolume(clamped);
+    this.syncEngineVolUi();
+    this.saveSettings();
+  }
+
+  private syncEngineVolUi(): void {
+    const pct = Math.round(this.settings.engineVolume * 100);
+    const menuSlider = document.getElementById('input-engine-vol') as HTMLInputElement | null;
+    if (menuSlider) menuSlider.value = String(pct);
+    this.hudEngVol.value = String(pct);
+    this.labelEngineVol.textContent = pct === 0 ? 'Muted' : `${pct}%`;
+    this.hudEngVolVal.textContent = `${pct}%`;
+    this.btnEngMute.textContent = pct === 0 ? '🔇' : '🔊';
+    this.btnEngMuteMenu.textContent = pct === 0 ? 'Unmute' : 'Mute';
+  }
+
+  private refreshEnvironment(fetchWeather: boolean): void {
+    const coords = this.getSelectedCoords();
+    this.currentSolar = computeSolarState(
+      coords.lat,
+      coords.lon,
+      this.settings.lightingMode,
+      this.settings.customTimeHour
+    );
+
+    const slider = document.getElementById('input-time-slider') as HTMLInputElement | null;
+    if (slider && this.settings.lightingMode !== 'custom') {
+      slider.value = String(Math.round(this.currentSolar.localHour * 4) / 4);
+    }
+
+    if (this.settings.weatherMode !== 'live') {
+      this.currentWeather = getPresetWeather(this.settings.weatherMode);
+      this.world.applyEnvironment(this.currentSolar, this.currentWeather);
+      this.updateEnvBadges();
+      return;
+    }
+
+    // Apply current weather immediately while live Open-Meteo telemetry refreshes cleanly in background
+    this.world.applyEnvironment(this.currentSolar, this.currentWeather);
+    this.updateEnvBadges();
+
+    if (fetchWeather) {
+      const seq = ++this.envRequestSeq;
+      fetchLiveWeather(coords.lat, coords.lon).then((live) => {
+        if (seq !== this.envRequestSeq || this.settings.weatherMode !== 'live') return;
+        this.currentWeather = live;
+        this.world.applyEnvironment(this.currentSolar, this.currentWeather);
+        this.updateEnvBadges();
+      });
+    }
+  }
+
+  private updateEnvBadges(): void {
+    const w = this.currentWeather;
+    const s = this.currentSolar;
+    const tempPart = w.tempC !== null ? `${w.tempC}°C · ` : '';
+    const windKts = Math.round(w.windSpeedMps * 1.94384);
+    const modeTag = w.mode === 'live' ? (w.isLive ? 'LIVE' : 'AUTO') : w.label.toUpperCase();
+    const timeTag =
+      this.settings.lightingMode === 'live'
+        ? `Live ${s.timeLabel} (${s.phaseLabel})`
+        : `${formatHourLabel(s.localHour)} (${s.phaseLabel})`;
+    this.labelEnvSummary.textContent = `${timeTag} · ${tempPart}${w.label} · ${windKts}kt`;
+    this.hudEnvBadge.textContent = `${modeTag} · ${tempPart}${s.timeLabel} · ${windKts}kt`;
+  }
+
+  private async startFlight(launchVr: boolean): Promise<void> {
+    // Prepare aircraft, world & flight state synchronously BEFORE requesting XR session
+    // so XR frame 1 renders the active cockpit & scenery immediately (no mid-session rebuild!).
+    this.audio.init();
+    this.rebuildAircraft();
+    this.loadSelectedWorld();
+    this.refreshEnvironment(true);
+    this.resetFlight();
+    this.simRunning = true;
+    this.closeMenu();
+
+    if (launchVr) {
+      await this.enterVrSession();
+      // Do NOT pop up a 2D mic permission dialog while inside an active VR session
+      return;
+    }
+
+    if (this.settings.flightMode === 'arms_out' && this.settings.armsMicAutoEnable) {
+      const ok = await this.voiceMic.enable();
+      this.btnMicToggle.textContent = ok
+        ? 'Mic Active (Make Engine Noise!)'
+        : 'Enable Engine-Noise Mic';
+    } else if (this.settings.flightMode !== 'arms_out') {
+      this.voiceMic.disable();
+      this.btnMicToggle.textContent = 'Enable Engine-Noise Mic';
+    }
+  }
+
+  private async enterVrSession(): Promise<void> {
+    if (!navigator.xr) {
+      alert(
+        'WebXR is not available in this browser.\n\nTo fly in VR, open this HTTPS URL inside your Meta Quest 2 Browser and tap "Enter Quest 2 VR".'
+      );
+      return;
+    }
+
+    const current = this.renderer.xr.getSession();
+    if (current) {
+      await current.end();
+      return;
+    }
+
+    sendVrLog('enter_vr_start', {
+      aircraft: this.settings.aircraftId,
+      mode: this.settings.flightMode,
+      hasApiKey: Boolean(this.settings.googleMapsApiKey)
+    });
+
+    try {
+      const session = await navigator.xr.requestSession('immersive-vr', {
+        optionalFeatures: ['local-floor', 'bounded-floor', 'hand-tracking']
+      });
+      sendVrLog('request_session_ok', {
+        visibilityState: session.visibilityState,
+        envBlendMode: session.environmentBlendMode
+      });
+      this.xrFrameCount = 0;
+      this.camera.rotation.set(0, 0, 0);
+      this.interactor.requestSeatRecenter();
+      await this.renderer.xr.setSession(session);
+      // Enable Quest 2 hardware Fixed Foveated Rendering (saves ~25-35% GPU fragment load!)
+      this.renderer.xr.setFoveation(0.75);
+      // CRITICAL for Quest 2 VR: switch 3d-tiles-renderer's internal rAF Scheduler to XRSession
+      // so Google 3D Tiles keep downloading & refining at full detail while flying in VR!
+      Scheduler.setXRSession(session);
+      sendVrLog('set_session_ok', {
+        isPresenting: this.renderer.xr.isPresenting,
+        refSpace: this.renderer.xr.getReferenceSpace() !== null,
+        schedulerXr: true
+      });
+      const btn = document.getElementById('btn-enter-vr')!;
+      btn.textContent = 'Exit VR';
+      session.addEventListener('end', () => {
+        Scheduler.setXRSession(null as unknown as XRSession);
+        this.interactor.requestSeatRecenter();
+        sendVrLog('xr_session_end', { frames: this.xrFrameCount });
+        btn.textContent = 'Enter Quest 2 VR';
+      });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      sendVrLog('enter_vr_error', { error: msg });
+      alert(
+        `Could not start Quest 2 VR session: ${msg}\n\nMake sure you are using HTTPS in the Meta Quest Browser.`
+      );
+    }
+  }
+
+  private openMenu(): void {
+    this.audio.setPaused(true);
+    this.interactor.clearTransientInputs();
+    this.menuModal.classList.remove('hidden');
+    this.hudOverlay.classList.add('hidden');
+    this.topbarActions.classList.add('hidden');
+    this.cameraViewsBar.classList.add('hidden');
+    this.controlsBar.classList.add('hidden');
+    this.eventBanner.classList.add('hidden');
+  }
+
+  private closeMenu(): void {
+    this.audio.setPaused(false);
+    this.interactor.clearTransientInputs();
+    this.menuModal.classList.add('hidden');
+    this.hudOverlay.classList.remove('hidden');
+    this.topbarActions.classList.remove('hidden');
+    this.cameraViewsBar.classList.toggle('hidden', this.settings.flightMode === 'arms_out');
+    this.controlsBar.classList.remove('hidden');
+    if (document.activeElement instanceof HTMLElement) {
+      document.activeElement.blur();
+    }
+    this.interactor.resetDesktopMouseArms();
+    this.updateModeHudLabels();
+  }
+
+  private updateModeHudLabels(): void {
+    const cfg = AIRCRAFT_CONFIGS[this.settings.aircraftId];
+    this.hudAircraftName.textContent = cfg.shortName;
+
+    const modeLabel =
+      this.settings.flightMode === 'arms_out'
+        ? 'ARMS-OUT MODE'
+        : this.settings.flightMode === 'cockpit_strict'
+        ? 'COCKPIT · STRICT'
+        : 'COCKPIT · FORGIVING';
+    this.hudModeBadge.textContent = modeLabel;
+    this.armsHudPanel.classList.toggle('hidden', this.settings.flightMode !== 'arms_out');
+
+    if (this.settings.flightMode === 'arms_out') {
+      this.controlsBarText.textContent =
+        'Arms-Out: Tilt mouse or WASD like outstretched wings · Space boost · +/- Seat Height · Enable Mic for "VRRRROOOM!" · Esc Menu';
+    } else if (this.settings.flightMode === 'cockpit_strict') {
+      this.controlsBarText.textContent =
+        'Strict: 1-4 Views · +/- Seat Height · Drag Sky/Wheel Look/Zoom · Click/Drag 3D Controls · WASD Pitch/Roll · Q/E Rudder · R/F Thr · M/V/I Start';
+    } else {
+      this.controlsBarText.textContent =
+        'Forgiving: 1-4 Views · +/- Seat Height · Drag Sky/Wheel Look/Zoom · Click/Drag Any 3D Control · WASD Pitch/Roll · Q/E Rudder · R/F Throttle';
+    }
+  }
+
+  private rebuildAircraft(): void {
+    if (this.aircraftRig) {
+      this.aircraftRig.root.remove(this.interactor.xrRig);
+      // Detach reusable vrPlaque BEFORE disposing the old aircraft so its geometry/material stay alive!
+      this.aircraftRig.root.remove(this.vrPlaque.root);
+      this.scene.remove(this.aircraftRig.root);
+      this.aircraftRig.dispose();
+    }
+
+    const cfg = AIRCRAFT_CONFIGS[this.settings.aircraftId];
+    this.aircraftRig = buildAircraftRig(cfg);
+    this.scene.add(this.aircraftRig.root);
+
+    // Mount XR camera & controllers inside the aircraft cockpit seat!
+    this.interactor.setSeatOffset(cfg.eyeOffset, this.settings.flightMode);
+    this.interactor.setInteractiveControls([...this.aircraftRig.controls, ...this.vrPlaque.controls]);
+    this.aircraftRig.root.add(this.interactor.xrRig);
+
+    // Mount compact, moveable & shrinkable VR info panel neatly at lower-left glareshield edge
+    this.vrPlaque.root.position.set(
+      cfg.eyeOffset[0] - 0.25,
+      cfg.eyeOffset[1] + this.settings.seatHeightOffsetM + 0.04,
+      -0.54
+    );
+    this.vrPlaque.root.lookAt(
+      cfg.eyeOffset[0],
+      cfg.eyeOffset[1] + this.settings.seatHeightOffsetM,
+      cfg.eyeOffset[2]
+    );
+    this.aircraftRig.root.add(this.vrPlaque.root);
+
+    this.physics.setAircraftAndMode(cfg, this.settings.flightMode);
+    this.audio.configureAircraft(cfg);
+    this.updateModeHudLabels();
+  }
+
+  private getSelectedCoords(): {
+    lat: number;
+    lon: number;
+    baseElevationM: number;
+    startAltM: number;
+    headingDeg: number;
+  } {
+    if (this.settings.locationId === 'custom') {
+      return {
+        lat: this.settings.customLat,
+        lon: this.settings.customLon,
+        baseElevationM: 0,
+        startAltM: this.settings.customAltM,
+        headingDeg: 0
+      };
+    }
+    const preset = LOCATION_PRESETS[this.settings.locationId] || LOCATION_PRESETS.sfo;
+    return {
+      lat: preset.lat,
+      lon: preset.lon,
+      baseElevationM: preset.baseElevationM,
+      startAltM: preset.startAltM,
+      headingDeg: preset.headingDeg
+    };
+  }
+
+  private fireCarrierCatapult(): void {
+    if (!this.lastOpsStatus?.onCatapult) return;
+    if (!this.physics.state.engineRunning) {
+      this.controls.masterSwitch = true;
+      this.controls.avionicsSwitch = true;
+      this.physics.state.engineRunning = true;
+      this.physics.state.engineRpmNorm = 1.05;
+    }
+    this.controls.parkingBrake = false;
+    this.controls.throttle = 1.0;
+    this.specialOps.triggerCatapult();
+  }
+
+  private getCityDisplayName(): string {
+    if (!this.world.isUsingGoogleTiles) return 'Bayshore';
+    const names: Record<string, string> = {
+      sfo: 'San Francisco',
+      sydney: 'Sydney',
+      nyc: 'New York',
+      grandcanyon: 'Grand Canyon',
+      alps: 'Zermatt',
+      tokyo: 'Tokyo'
+    };
+    return names[this.settings.locationId] || 'Regional';
+  }
+
+  private loadSelectedWorld(): void {
+    const coords = this.getSelectedCoords();
+    this.world.loadWorld({
+      googleMapsApiKey: this.settings.googleMapsApiKey,
+      lat: coords.lat,
+      lon: coords.lon,
+      baseElevationM: coords.baseElevationM,
+      tilesQuality: this.settings.tilesQuality,
+      onStatus: (msg, isGoogle) => {
+        this.menuStatus.textContent = msg;
+        this.hudSceneryBadge.textContent = isGoogle ? 'GOOGLE 3D MAPS' : 'PROCEDURAL BAY';
+      },
+      onDebugLog: (ev, data) => sendVrLog(ev, data)
+    });
+
+    const locConfig = {
+      locationId: this.settings.locationId,
+      isGoogleTiles: this.world.isUsingGoogleTiles,
+      originLat: coords.lat,
+      originLon: coords.lon,
+      baseElevationM: coords.baseElevationM
+    };
+    this.skyCourse.buildForLocation(locConfig);
+    this.skyCourse.setEnabled(
+      this.settings.enableSkyRings && this.settings.launchScenario !== 'free_flight'
+    );
+    this.specialOps.configureForLocation(locConfig);
+    this.airTraffic.configureForLocation(locConfig);
+    this.airTraffic.setEnabled(this.settings.enableAirTraffic);
+  }
+
+  private resetFlight(): void {
+    const cfg = AIRCRAFT_CONFIGS[this.settings.aircraftId];
+    const coords = this.getSelectedCoords();
+    const scenario = this.settings.launchScenario;
+    const isColdStrict =
+      this.settings.coldAndDark && this.settings.flightMode === 'cockpit_strict';
+
+    let startPos: THREE.Vector3;
+    let headingDeg = coords.headingDeg;
+    let startOnGround = false;
+    let startCold = false;
+
+    if (scenario === 'carrier') {
+      const cSpawn = this.specialOps.getCarrierCatapultSpawn(cfg.gearHeightM);
+      if (this.settings.flightMode === 'arms_out') {
+        startPos = cSpawn.position.clone().add(new THREE.Vector3(0, 14, 95));
+        headingDeg = cSpawn.headingDeg;
+      } else {
+        startPos = cSpawn.position;
+        headingDeg = cSpawn.headingDeg;
+        startOnGround = true;
+        startCold = isColdStrict;
+      }
+    } else if (scenario === 'bush_strip') {
+      const bSpawn = this.specialOps.getBushStripSpawn(cfg.gearHeightM);
+      if (this.settings.flightMode === 'arms_out') {
+        startPos = bSpawn.position.clone().add(new THREE.Vector3(0, 18, 80));
+        headingDeg = bSpawn.headingDeg;
+      } else {
+        startPos = bSpawn.position;
+        headingDeg = bSpawn.headingDeg;
+        startOnGround = true;
+        startCold = isColdStrict;
+      }
+    } else if (scenario === 'runway' || (scenario !== 'free_flight' && isColdStrict)) {
+      startOnGround = true;
+      startCold = isColdStrict;
+      if (!this.world.isUsingGoogleTiles) {
+        // Spawn cleanly lined up on our coastal airport Runway 36!
+        startPos = new THREE.Vector3(0, 4.2 + cfg.gearHeightM, 190);
+        headingDeg = 0;
+      } else {
+        startPos = new THREE.Vector3(0, cfg.gearHeightM + 20, 0);
+      }
+    } else {
+      // Airborne scenic launch facing the bay/city/bridge & first Sky-Ring!
+      startPos = new THREE.Vector3(
+        0,
+        this.world.isUsingGoogleTiles ? coords.startAltM : 260,
+        this.world.isUsingGoogleTiles ? 0 : 450
+      );
+      headingDeg = this.world.isUsingGoogleTiles ? coords.headingDeg : 345;
+    }
+
+    this.world.resetGroundSample();
+    this.skyCourse.resetRace();
+    this.specialOps.resetOpsState();
+    if (!this.renderer.xr.isPresenting) {
+      this.camera.fov = 72;
+      this.camera.updateProjectionMatrix();
+    }
+    this.interactor.requestSeatRecenter();
+
+    this.physics.reset({
+      startPos,
+      headingDeg,
+      coldAndDark: startCold,
+      startOnGround,
+      controls: this.controls
+    });
+
+    if (this.aircraftRig) {
+      this.aircraftRig.root.position.copy(this.physics.state.position);
+      this.aircraftRig.root.quaternion.copy(this.physics.state.quaternion);
+    }
+  }
+
+  private tick(_time?: number, xrFrame?: XRFrame): void {
+    const now = performance.now();
+    const rawDt = Math.max((now - this.prevTime) / 1000, 0.001);
+    const dt = Math.min(rawDt, 0.05);
+    this.prevTime = now;
+
+    const cfg = AIRCRAFT_CONFIGS[this.settings.aircraftId];
+    const micLevel = this.voiceMic.update(dt);
+
+    try {
+      // Lock Quest 2 VR viewpoint cleanly into the pilot's seat (auto-calibrate + seated tether!)
+      const recentered = this.interactor.updateSeatedVrPose(xrFrame);
+      if (recentered) {
+        sendVrLog('vr_seat_recentered', { aircraft: this.settings.aircraftId });
+      }
+
+      if (this.simRunning && this.menuModal.classList.contains('hidden')) {
+        const catapultKey = this.interactor.consumeOneShotKey('KeyC');
+        const { armsInput } = this.interactor.update(
+          dt,
+          this.settings.flightMode,
+          cfg,
+          this.controls,
+          this.physics.state,
+          micLevel,
+          this.voiceMic.enabled
+        );
+
+        const opsSurfaceY = this.specialOps.sampleSurfaceHeight(
+          this.physics.state.position.x,
+          this.physics.state.position.z,
+          this.physics.state.position.y
+        );
+        const groundY = this.world.getGroundHeight(
+          this.physics.state.position.x,
+          this.physics.state.position.z,
+          this.physics.state.position.y,
+          dt,
+          opsSurfaceY
+        );
+
+        this.physics.step(dt, this.controls, groundY, armsInput, rawDt, this.currentWeather);
+
+        if (catapultKey && this.lastOpsStatus?.onCatapult) {
+          this.fireCarrierCatapult();
+        }
+        this.lastOpsStatus = this.specialOps.update(
+          dt,
+          this.physics.state.position,
+          this.physics.state.velocity,
+          this.physics.state.onGround,
+          this.controls.throttle,
+          this.controls.parkingBrake,
+          this.physics.state.engineRunning,
+          catapultKey,
+          this.currentWeather.windDirDeg,
+          this.currentWeather.windSpeedMps
+        );
+        this.lastCourseTel = this.skyCourse.update(dt, this.physics.state.position);
+        this.lastTrafficSummary = this.airTraffic.update(
+          dt,
+          this.physics.state.position,
+          this.world.isUsingGoogleTiles
+        );
+
+        if (this.physics.justTouchedDown) {
+          this.audio.playTouchdown();
+        }
+        this.audio.update(
+          this.physics.state,
+          this.settings.flightMode === 'arms_out' && this.voiceMic.enabled,
+          this.physics.isCranking,
+          this.currentWeather.rainIntensity
+        );
+        this.audio.tickAmbientAtc(
+          dt,
+          this.getCityDisplayName(),
+          this.currentWeather.windDirDeg,
+          Math.round(this.currentWeather.windSpeedMps * 1.94384),
+          this.currentWeather.label,
+          this.lastTrafficSummary.callsigns,
+          this.lastOpsStatus.onCarrierDeck
+        );
+      }
+
+      // Periodically keep live local sun synced during long flights
+      if (this.settings.lightingMode === 'live') {
+        this.liveSunAccum += dt;
+        if (this.liveSunAccum >= 15) {
+          this.liveSunAccum = 0;
+          this.refreshEnvironment(false);
+        }
+      }
+
+      const inVr = this.renderer.xr.isPresenting;
+
+      if (this.aircraftRig) {
+        this.aircraftRig.root.position.copy(this.physics.state.position);
+        this.aircraftRig.root.quaternion.copy(this.physics.state.quaternion);
+        this.aircraftRig.updateVisuals(
+          dt,
+          this.physics.state,
+          this.controls,
+          this.settings.flightMode,
+          inVr,
+          this.world.getNightFactor()
+        );
+
+        this.vrPlaque.root.visible = inVr;
+        if (inVr) {
+          const tInfo = this.world.getTilesLoadProgress();
+          const courseHint =
+            this.lastCourseTel?.active && !this.lastCourseTel.finished
+              ? `Gate ${this.lastCourseTel.currentGate + 1}/${this.lastCourseTel.totalGates} · ${(
+                  this.lastCourseTel.distToNextM / 1000
+                ).toFixed(1)}km HDG ${Math.round(this.lastCourseTel.bearingDeg)}°`
+              : '';
+          const tileHint = tInfo.active
+            ? `3D Tiles: ${tInfo.visibleCount} vis (${Math.round(tInfo.progress * 100)}%)`
+            : 'Procedural Bay Scenery';
+          const envShort = `${this.currentWeather.label} · ${this.currentSolar.timeLabel}`;
+          const bannerHint = this.lastOpsStatus?.bannerText || this.lastCourseTel?.lastEventText || '';
+          this.vrPlaque.update(
+            dt,
+            this.settings.flightMode,
+            bannerHint || this.interactor.activeStatusHint || courseHint || tileHint,
+            this.voiceMic.enabled,
+            micLevel,
+            this.physics.state.warnings[0] || this.physics.state.cautions[0] || '',
+            Math.round(this.settings.seatHeightOffsetM * 100),
+            envShort
+          );
+        }
+      }
+
+      // In-VR High-G blackout / redout feedback
+      if (inVr) {
+        const s = this.physics.state;
+        if (s.blackoutAlpha > 0.02) {
+          this.vrVignetteMesh.visible = true;
+          this.vrVignetteMat.color.setHex(0x000000);
+          this.vrVignetteMat.opacity = s.blackoutAlpha * 0.85;
+        } else if (s.redoutAlpha > 0.02) {
+          this.vrVignetteMesh.visible = true;
+          this.vrVignetteMat.color.setHex(0x990000);
+          this.vrVignetteMat.opacity = s.redoutAlpha * 0.7;
+        } else {
+          this.vrVignetteMesh.visible = false;
+        }
+      } else {
+        this.vrVignetteMesh.visible = false;
+      }
+
+      this.world.update(dt, this.physics.state.position, this.physics.state.velocity);
+      if (!inVr) {
+        this.hudAccum += dt;
+        if (this.hudAccum >= 0.065) {
+          this.hudAccum = 0;
+          this.updateHudDom(micLevel);
+        }
+      }
+    } catch (err) {
+      console.error('Sim tick error:', err);
+      sendVrLog('tick_error', { error: err instanceof Error ? err.message : String(err) });
+    }
+
+    this.renderer.render(this.scene, this.camera);
+
+    if (xrFrame) {
+      this.xrFrameCount++;
+      if (this.xrFrameCount === 1 || this.xrFrameCount === 60 || this.xrFrameCount === 240 || this.xrFrameCount === 500) {
+        const gl = this.renderer.getContext();
+        const refSpace = this.renderer.xr.getReferenceSpace();
+        const pose = refSpace ? xrFrame.getViewerPose(refSpace) : null;
+        sendVrLog('xr_frame', {
+          frame: this.xrFrameCount,
+          hasPose: Boolean(pose),
+          views: pose ? pose.views.length : 0,
+          glError: gl.getError(),
+          acPos: this.physics.state.position.toArray().map((n) => Math.round(n)),
+          tiles: this.world.getDebugStats()
+        });
+      }
+    }
+  }
+
+  private updateHudDom(micLevel: number): void {
+    if (this.hudOverlay.classList.contains('hidden')) return;
+    const s = this.physics.state;
+
+    this.hudIas.textContent = `${Math.round(s.airspeedKts)} kt`;
+    this.hudAlt.textContent = `${Math.round(s.altitudeFt)} ft`;
+    this.hudHdg.textContent = `${Math.round(s.headingDeg).toString().padStart(3, '0')}°`;
+    this.hudVsi.textContent = `${s.verticalSpeedFpm >= 0 ? '+' : ''}${Math.round(s.verticalSpeedFpm)} fpm`;
+    this.hudThr.textContent = `${Math.round(this.controls.throttle * 100)}%${s.afterburnerActive ? ' AB' : ''}`;
+    this.hudG.textContent = `${s.gForce.toFixed(1)}G · ${s.aoaDeg.toFixed(0)}°`;
+
+    const tileInfo = this.world.getTilesLoadProgress();
+    if (tileInfo.active) {
+      const pct = Math.round(tileInfo.progress * 100);
+      this.hudSceneryBadge.textContent =
+        pct < 99 ? `GOOGLE 3D · ${pct}%` : `GOOGLE 3D (${this.settings.tilesQuality.toUpperCase()})`;
+    }
+
+    // Warnings & Cautions pills
+    const pills: string[] = [];
+    for (const w of s.warnings) pills.push(`<span class="warn-pill">${w}</span>`);
+    for (const c of s.cautions) pills.push(`<span class="warn-pill caution">${c}</span>`);
+    const html = pills.join('');
+    if (this.hudWarnings.innerHTML !== html) {
+      this.hudWarnings.innerHTML = html;
+    }
+
+    // Arms-Out mic bar
+    if (this.settings.flightMode === 'arms_out') {
+      this.micBarFill.style.width = `${Math.round(micLevel * 100)}%`;
+    }
+
+    // Traffic badge
+    if (this.lastTrafficSummary) {
+      this.hudTrafficBadge.textContent = this.lastTrafficSummary.label;
+    }
+
+    // Sky-Rings Race Card + Carrier / Bush Ops Status
+    const course = this.lastCourseTel;
+    const ops = this.lastOpsStatus;
+    const showMission = Boolean(
+      (course && course.active) ||
+        ops?.catapultReadyHint ||
+        ops?.meatballStatus ||
+        ops?.onBushStrip
+    );
+    this.missionHudCard.classList.toggle('hidden', !showMission);
+    if (showMission) {
+      if (course && course.active) {
+        const bestStr = course.bestSec ? ` · BEST ${this.skyCourse.formatTime(course.bestSec)}` : '';
+        this.hudRaceGate.textContent = course.finished
+          ? `COURSE FINISHED${bestStr}`
+          : `RING ${course.currentGate + 1}/${course.totalGates} · ${course.courseName}`;
+        this.hudRaceTimer.textContent = this.skyCourse.formatTime(course.elapsedSec);
+        this.hudRaceNext.textContent = course.finished
+          ? 'Reset Flight to race again!'
+          : `Next Ring: ${(course.distToNextM / 1000).toFixed(2)} km · Bearing ${Math.round(course.bearingDeg)
+              .toString()
+              .padStart(3, '0')}°${bestStr}`;
+      } else {
+        this.hudRaceGate.textContent = ops?.onCarrierDeck ? 'USS SKYQUEST CVN-78' : 'STOL BUSH OPS';
+        this.hudRaceTimer.textContent = '';
+        this.hudRaceNext.textContent = '';
+      }
+
+      const opsMsg =
+        ops?.catapultReadyHint ||
+        ops?.meatballStatus ||
+        (ops?.onBushStrip ? 'BACKCOUNTRY STOL STRIP · Short-Field Landing Zone' : '');
+      this.hudOpsStatus.textContent = opsMsg;
+      this.hudOpsStatus.classList.toggle('hidden', !opsMsg);
+    }
+
+    // Contextual Catapult Launch button when positioned on USS SkyQuest Catapult #1!
+    this.btnCatapult.classList.toggle('hidden', !Boolean(ops?.onCatapult && !ops.catapultActive));
+
+    // Center-top celebration banner (Gate Cleared / 3-Wire Catch / Catapult / STOL Rollout!)
+    const banner = ops?.bannerText || course?.lastEventText || '';
+    if (banner) {
+      this.eventBanner.textContent = banner;
+      this.eventBanner.classList.remove('hidden');
+    } else {
+      this.eventBanner.classList.add('hidden');
+    }
+
+    // Cockpit hover/grab tooltip
+    if (this.interactor.activeStatusHint) {
+      this.cockpitTooltip.textContent = this.interactor.activeStatusHint;
+      this.cockpitTooltip.classList.remove('hidden');
+    } else {
+      this.cockpitTooltip.classList.add('hidden');
+    }
+
+    // G-Force blackout / redout vignette
+    if (s.blackoutAlpha > 0.02) {
+      this.gforceOverlay.style.background = `radial-gradient(circle, rgba(0,0,0,${(
+        s.blackoutAlpha * 0.45
+      ).toFixed(2)}) 25%, rgba(0,0,0,${s.blackoutAlpha.toFixed(2)}) 100%)`;
+    } else if (s.redoutAlpha > 0.02) {
+      this.gforceOverlay.style.background = `radial-gradient(circle, rgba(180,0,0,${(
+        s.redoutAlpha * 0.35
+      ).toFixed(2)}) 30%, rgba(160,0,0,${s.redoutAlpha.toFixed(2)}) 100%)`;
+    } else {
+      this.gforceOverlay.style.background = 'none';
+    }
+  }
+}
+
+new SkyQuestApp();

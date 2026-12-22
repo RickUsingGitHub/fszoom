@@ -1,0 +1,972 @@
+import * as THREE from 'three';
+import { AircraftConfig, ControlInputs, FlightMode, FlightState, InteractiveControl } from '../types';
+import { ArmsOutInput } from '../physics/FlightDynamics';
+
+interface GrabSession {
+  control: InteractiveControl;
+  handIndex: number; // 0 = left VR, 1 = right VR, -1 = mouse
+  startHandPos: THREE.Vector3;
+  startHandQuat: THREE.Quaternion;
+  startPanelPos?: THREE.Vector3;
+  startValue: number;
+  startValueInitialized: boolean;
+  startMouseX: number;
+  startMouseY: number;
+}
+
+export type DesktopCameraPreset = 'pilot' | 'left' | 'center' | 'right';
+
+export class CockpitInteractor {
+  public readonly xrRig = new THREE.Group();
+  public hoveredControl: InteractiveControl | null = null;
+  public activeStatusHint = '';
+
+  private renderer: THREE.WebGLRenderer;
+  private camera: THREE.PerspectiveCamera;
+  private domElement: HTMLElement;
+
+  private controllers: THREE.Group[] = [];
+  private controllerGrips: THREE.Group[] = [];
+  private controllerRays: THREE.Line[] = [];
+  private handMeshes: THREE.Mesh[] = [];
+  private wingGuides: THREE.Mesh[] = [];
+  private xrHands: THREE.Group[] = [];
+
+  private interactiveControls: InteractiveControl[] = [];
+  // Cached mesh lists & O(1) lookup map (zero per-frame .map() allocations!)
+  private desktopControlMeshes: THREE.Object3D[] = [];
+  private vrAllControlMeshes: THREE.Object3D[] = [];
+  private vrPanelOnlyMeshes: THREE.Object3D[] = [];
+  private meshToControl = new Map<THREE.Object3D, InteractiveControl>();
+
+  private activeGrabs: Map<number, GrabSession> = new Map();
+  private keysPressed = new Set<string>();
+  // Dedicated one-shot key queue so quick key taps between animation frames are NEVER lost!
+  private queuedOneShotKeys = new Set<string>();
+
+  // Seated VR calibration state (locks pilot viewpoint comfortably into the plane's seat!)
+  private seatEyeOffset = new THREE.Vector3(0, 0.4, 0.14);
+  private seatHeightOffsetM = 0.06;
+  private vrSeatCalibrated = false;
+  private vrCalibHeadPos = new THREE.Vector3();
+  private vrCalibYaw = 0;
+  private recenterBtnWasDown = false;
+  private lastHoveredId: string | null = null;
+  private readonly _yAxis = new THREE.Vector3(0, 1, 0);
+  private readonly _rawPos = new THREE.Vector3();
+  private readonly _rawQuat = new THREE.Quaternion();
+  private readonly _rawEuler = new THREE.Euler(0, 0, 0, 'YXZ');
+  private readonly _rotPos = new THREE.Vector3();
+
+  // Desktop mouse & smooth cockpit view presets
+  private readonly raycaster = new THREE.Raycaster();
+  private readonly pointerNdc = new THREE.Vector2();
+  private isFreeLooking = false;
+  private lookYaw = 0;
+  private lookPitch = 0;
+  private targetLookYaw = 0;
+  private targetLookPitch = 0;
+  private targetRigOffset = new THREE.Vector3();
+  private currentRigOffset = new THREE.Vector3();
+  private mouseArmsPitch = 0;
+  private mouseArmsRoll = 0;
+  private vrPanelRoot: THREE.Object3D | null = null;
+  private onVrPanelShrinkToggle?: () => void;
+  private onCameraPresetChanged?: (preset: DesktopCameraPreset) => void;
+  private onSeatHeightDelta?: (deltaM: number) => void;
+
+  // Reusable math objects
+  private readonly _tempMatrix = new THREE.Matrix4();
+  private readonly _v1 = new THREE.Vector3();
+  private readonly _v2 = new THREE.Vector3();
+  private readonly _q1 = new THREE.Quaternion();
+  private readonly _e1 = new THREE.Euler(0, 0, 0, 'YXZ');
+
+  private onControlClickAudio?: (kind?: 'switch' | 'servo') => void;
+  private currentMode: FlightMode = 'cockpit_forgiving';
+
+  constructor(
+    renderer: THREE.WebGLRenderer,
+    camera: THREE.PerspectiveCamera,
+    domElement: HTMLElement,
+    onControlClickAudio?: (kind?: 'switch' | 'servo') => void
+  ) {
+    this.renderer = renderer;
+    this.camera = camera;
+    this.domElement = domElement;
+    this.onControlClickAudio = onControlClickAudio;
+
+    this.xrRig.add(this.camera);
+    this.setupVrControllers();
+    this.setupDesktopListeners();
+  }
+
+  public setInteractiveControls(controls: InteractiveControl[]): void {
+    this.interactiveControls = controls;
+    this.desktopControlMeshes = [];
+    this.vrAllControlMeshes = [];
+    this.vrPanelOnlyMeshes = [];
+    this.meshToControl.clear();
+
+    for (const c of controls) {
+      this.meshToControl.set(c.mesh, c);
+      this.vrAllControlMeshes.push(c.mesh);
+      const isVrPanel =
+        c.id === 'vr_panel_drag' ||
+        c.id === 'vr_panel_shrink' ||
+        c.id === 'vr_seat_up' ||
+        c.id === 'vr_seat_down';
+      if (isVrPanel) {
+        this.vrPanelOnlyMeshes.push(c.mesh);
+      } else {
+        this.desktopControlMeshes.push(c.mesh);
+      }
+    }
+
+    this.activeGrabs.clear();
+    this.hoveredControl = null;
+    this.lastHoveredId = null;
+  }
+
+  public setVrPanelHooks(
+    panelRoot: THREE.Object3D,
+    onShrinkToggle: () => void,
+    onCameraPresetChanged?: (preset: DesktopCameraPreset) => void,
+    onSeatHeightDelta?: (deltaM: number) => void
+  ): void {
+    this.vrPanelRoot = panelRoot;
+    this.onVrPanelShrinkToggle = onShrinkToggle;
+    this.onCameraPresetChanged = onCameraPresetChanged;
+    this.onSeatHeightDelta = onSeatHeightDelta;
+  }
+
+  public setSeatHeightOffset(offsetM: number): void {
+    this.seatHeightOffsetM = THREE.MathUtils.clamp(offsetM, -0.1, 0.3);
+  }
+
+  public setDesktopCameraPreset(preset: DesktopCameraPreset, aircraftId: string): void {
+    this.onCameraPresetChanged?.(preset);
+    if (preset === 'pilot') {
+      this.targetLookYaw = 0;
+      this.targetLookPitch = -0.22;
+      this.targetRigOffset.set(0, 0, 0.04);
+    } else if (preset === 'left') {
+      this.targetLookYaw = aircraftId === 'cessna172' ? 0.34 : 0.62;
+      this.targetLookPitch = aircraftId === 'cessna172' ? -0.46 : -0.58;
+      this.targetRigOffset.set(aircraftId === 'cessna172' ? 0.02 : 0.08, 0.04, 0.06);
+    } else if (preset === 'center') {
+      this.targetLookYaw = aircraftId === 'cessna172' ? -0.34 : 0;
+      this.targetLookPitch = -0.55;
+      this.targetRigOffset.set(aircraftId === 'cessna172' ? 0.14 : 0, 0.02, 0.06);
+    } else if (preset === 'right') {
+      this.targetLookYaw = aircraftId === 'cessna172' ? -0.58 : -0.62;
+      this.targetLookPitch = aircraftId === 'cessna172' ? -0.42 : -0.56;
+      this.targetRigOffset.set(aircraftId === 'cessna172' ? 0.18 : -0.06, 0.04, 0.06);
+    }
+  }
+
+  public setSeatOffset(eyeOffset: [number, number, number], mode: FlightMode = 'cockpit_forgiving'): void {
+    this.currentMode = mode;
+    this.seatEyeOffset.set(eyeOffset[0], eyeOffset[1], eyeOffset[2]);
+    this.xrRig.position.set(
+      this.seatEyeOffset.x,
+      this.seatEyeOffset.y + this.seatHeightOffsetM,
+      this.seatEyeOffset.z
+    );
+    this.xrRig.rotation.set(0, 0, 0);
+    this.vrSeatCalibrated = false;
+    this.lookYaw = 0;
+    this.targetLookYaw = 0;
+    this.lookPitch = mode === 'arms_out' ? -0.02 : -0.22;
+    this.targetLookPitch = this.lookPitch;
+    this.targetRigOffset.set(0, 0, mode === 'arms_out' ? 0 : 0.04);
+    this.currentRigOffset.copy(this.targetRigOffset);
+    this.mouseArmsPitch = 0;
+    this.mouseArmsRoll = 0;
+    this.onCameraPresetChanged?.('pilot');
+  }
+
+  public requestSeatRecenter(): void {
+    this.vrSeatCalibrated = false;
+  }
+
+  public updateSeatedVrPose(xrFrame?: XRFrame): boolean {
+    if (!xrFrame || !this.renderer.xr.isPresenting) return false;
+    const refSpace = this.renderer.xr.getReferenceSpace();
+    if (!refSpace) return false;
+    const pose = xrFrame.getViewerPose(refSpace);
+    if (!pose) return false;
+
+    const p = pose.transform.position;
+    const o = pose.transform.orientation;
+    this._rawPos.set(p.x, p.y, p.z);
+    this._rawQuat.set(o.x, o.y, o.z, o.w);
+
+    let justRecentered = false;
+    if (!this.vrSeatCalibrated) {
+      this._rawEuler.setFromQuaternion(this._rawQuat, 'YXZ');
+      this.vrCalibYaw = this._rawEuler.y;
+      this.vrCalibHeadPos.copy(this._rawPos);
+      this.vrSeatCalibrated = true;
+      justRecentered = true;
+    }
+
+    this._rotPos
+      .copy(this._rawPos)
+      .sub(this.vrCalibHeadPos)
+      .applyAxisAngle(this._yAxis, -this.vrCalibYaw);
+
+    if (this._rotPos.length() > 0.65) {
+      this.vrCalibHeadPos.copy(this._rawPos);
+      this._rotPos.set(0, 0, 0);
+      justRecentered = true;
+    }
+
+    const clampedX = THREE.MathUtils.clamp(this._rotPos.x, -0.28, 0.28);
+    const clampedY = THREE.MathUtils.clamp(this._rotPos.y, -0.20, 0.20);
+    const clampedZ = THREE.MathUtils.clamp(this._rotPos.z, -0.28, 0.28);
+
+    this._rotPos.copy(this._rawPos).applyAxisAngle(this._yAxis, -this.vrCalibYaw);
+    this.xrRig.rotation.set(0, -this.vrCalibYaw, 0);
+    this.xrRig.position.set(
+      this.seatEyeOffset.x + clampedX - this._rotPos.x,
+      this.seatEyeOffset.y + this.seatHeightOffsetM + clampedY - this._rotPos.y,
+      this.seatEyeOffset.z + clampedZ - this._rotPos.z
+    );
+
+    return justRecentered;
+  }
+
+  private pulseHaptics(handIndex: number, intensity = 0.35, durationMs = 24): void {
+    const session = this.renderer.xr.getSession();
+    if (!session) return;
+    let idx = 0;
+    for (const src of session.inputSources) {
+      if (idx === handIndex || handIndex < 0) {
+        const gp = src.gamepad as
+          | (Gamepad & { hapticActuators?: Array<{ pulse: (v: number, d: number) => void }> })
+          | undefined;
+        gp?.hapticActuators?.[0]?.pulse?.(intensity, durationMs);
+      }
+      idx++;
+    }
+  }
+
+  public resetDesktopMouseArms(): void {
+    this.mouseArmsPitch = 0;
+    this.mouseArmsRoll = 0;
+  }
+
+  public clearTransientInputs(): void {
+    this.keysPressed.clear();
+    this.queuedOneShotKeys.clear();
+    this.pendingActions.length = 0;
+    this.activeGrabs.clear();
+    this.isFreeLooking = false;
+  }
+
+  private setupVrControllers(): void {
+    const rayGeo = new THREE.BufferGeometry().setFromPoints([
+      new THREE.Vector3(0, 0, 0),
+      new THREE.Vector3(0, 0, -1.6)
+    ]);
+
+    for (let i = 0; i < 2; i++) {
+      const controller = this.renderer.xr.getController(i);
+      const grip = this.renderer.xr.getControllerGrip(i);
+      const hand = this.renderer.xr.getHand(i);
+
+      const rayMat = new THREE.LineBasicMaterial({
+        color: i === 0 ? 0x38bdf8 : 0x10b981,
+        transparent: true,
+        opacity: 0.65
+      });
+      const ray = new THREE.Line(rayGeo, rayMat);
+      controller.add(ray);
+
+      const orb = new THREE.Mesh(
+        new THREE.SphereGeometry(0.028, 12, 12),
+        new THREE.MeshStandardMaterial({
+          color: i === 0 ? 0x38bdf8 : 0x10b981,
+          emissive: i === 0 ? 0x0c4a6e : 0x064e3b,
+          roughness: 0.3
+        })
+      );
+      controller.add(orb);
+
+      const wingGuide = new THREE.Mesh(
+        new THREE.BoxGeometry(0.55, 0.014, 0.20),
+        new THREE.MeshBasicMaterial({
+          color: i === 0 ? 0x38bdf8 : 0x34d399,
+          transparent: true,
+          opacity: 0.30
+        })
+      );
+      wingGuide.position.set(i === 0 ? -0.25 : 0.25, 0, 0);
+      wingGuide.visible = false;
+      controller.add(wingGuide);
+
+      const handIndex = i;
+      controller.addEventListener('selectstart', () => this.onVrGrabStart(handIndex));
+      controller.addEventListener('selectend', () => this.onVrGrabEnd(handIndex));
+      controller.addEventListener('squeezestart', () => this.onVrGrabStart(handIndex));
+      controller.addEventListener('squeezeend', () => this.onVrGrabEnd(handIndex));
+
+      this.xrRig.add(controller, grip, hand);
+      this.controllers.push(controller);
+      this.controllerGrips.push(grip);
+      this.controllerRays.push(ray);
+      this.handMeshes.push(orb);
+      this.wingGuides.push(wingGuide);
+      this.xrHands.push(hand);
+    }
+  }
+
+  private setupDesktopListeners(): void {
+    window.addEventListener('keydown', (e) => {
+      const tag = (e.target as HTMLElement)?.tagName;
+      if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;
+      this.keysPressed.add(e.code);
+      if (!e.repeat) {
+        this.queuedOneShotKeys.add(e.code);
+      }
+    });
+    window.addEventListener('keyup', (e) => {
+      this.keysPressed.delete(e.code);
+    });
+    window.addEventListener('blur', () => {
+      this.clearTransientInputs();
+    });
+
+    this.domElement.addEventListener('contextmenu', (e) => e.preventDefault());
+
+    this.domElement.addEventListener('pointerdown', (e) => {
+      // Clear any focused toolbar button so Space / Enter never triggers Reset Flight mid-air
+      if (document.activeElement instanceof HTMLElement && document.activeElement !== document.body) {
+        document.activeElement.blur();
+      }
+      if (e.button === 2) {
+        this.isFreeLooking = true;
+        return;
+      }
+      if (e.button !== 0) return;
+
+      this.updatePointerNdc(e);
+      const hit = this.raycastFromCamera();
+      if (hit) {
+        this.startGrab(hit, -1, new THREE.Vector3(), new THREE.Quaternion(), e.clientX, e.clientY);
+      } else {
+        this.isFreeLooking = true;
+      }
+    });
+
+    this.domElement.addEventListener(
+      'wheel',
+      (e) => {
+        if (this.renderer.xr.isPresenting) return;
+        this.camera.fov = THREE.MathUtils.clamp(this.camera.fov + e.deltaY * 0.035, 48, 94);
+        this.camera.updateProjectionMatrix();
+      },
+      { passive: true }
+    );
+
+    window.addEventListener('pointermove', (e) => {
+      this.updatePointerNdc(e);
+
+      const applyDeadzone = (v: number, dz = 0.14) =>
+        Math.abs(v) < dz ? 0 : ((Math.abs(v) - dz) / (1 - dz)) * Math.sign(v);
+      this.mouseArmsRoll = THREE.MathUtils.clamp(applyDeadzone(this.pointerNdc.x) * 1.1, -1, 1);
+      this.mouseArmsPitch = THREE.MathUtils.clamp(applyDeadzone(this.pointerNdc.y) * 1.0, -1, 1);
+
+      if (this.isFreeLooking) {
+        this.targetLookYaw = THREE.MathUtils.clamp(this.targetLookYaw - e.movementX * 0.0042, -1.65, 1.65);
+        this.targetLookPitch = THREE.MathUtils.clamp(this.targetLookPitch - e.movementY * 0.0042, -1.05, 0.95);
+        this.lookYaw = this.targetLookYaw;
+        this.lookPitch = this.targetLookPitch;
+        return;
+      }
+
+      const mouseGrab = this.activeGrabs.get(-1);
+      if (mouseGrab) {
+        mouseGrab.startHandPos.set(e.clientX, e.clientY, 0);
+      }
+    });
+
+    window.addEventListener('pointerup', (e) => {
+      if (e.button === 2) {
+        this.isFreeLooking = false;
+      }
+      if (e.button === 0) {
+        if ((e.buttons & 2) === 0) {
+          this.isFreeLooking = false;
+        }
+        this.endGrab(-1);
+      }
+    });
+  }
+
+  private updatePointerNdc(e: PointerEvent): void {
+    const rect = this.domElement.getBoundingClientRect();
+    if (rect.width === 0 || rect.height === 0) return;
+    this.pointerNdc.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+    this.pointerNdc.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+  }
+
+  private raycastFromCamera(): InteractiveControl | null {
+    // Only test cockpit controls on desktop — never hit the hidden VR floating panel!
+    if (this.desktopControlMeshes.length === 0) return null;
+    this.raycaster.setFromCamera(this.pointerNdc, this.camera);
+    this.raycaster.far = 3.0;
+    const hits = this.raycaster.intersectObjects(this.desktopControlMeshes, false);
+    if (hits.length === 0) return null;
+    return this.meshToControl.get(hits[0].object) ?? null;
+  }
+
+  private raycastOrProximityFromController(handIndex: number, vrPanelOnly = false): InteractiveControl | null {
+    const ctrl = this.controllers[handIndex];
+    const targetMeshes = vrPanelOnly ? this.vrPanelOnlyMeshes : this.vrAllControlMeshes;
+    if (!ctrl || targetMeshes.length === 0) return null;
+
+    // 1. Proximity check first (natural hands-on reach!)
+    ctrl.getWorldPosition(this._v1);
+    let nearest: InteractiveControl | null = null;
+    let nearestDist = 0.20;
+    for (let i = 0; i < targetMeshes.length; i++) {
+      const m = targetMeshes[i];
+      m.getWorldPosition(this._v2);
+      const d = this._v1.distanceTo(this._v2);
+      if (d < nearestDist) {
+        nearestDist = d;
+        nearest = this.meshToControl.get(m) ?? null;
+      }
+    }
+    if (nearest) return nearest;
+
+    // 2. Raycast fallback for switches and floating VR panel
+    this._tempMatrix.identity().extractRotation(ctrl.matrixWorld);
+    this.raycaster.ray.origin.setFromMatrixPosition(ctrl.matrixWorld);
+    this.raycaster.ray.direction.set(0, 0, -1).applyMatrix4(this._tempMatrix);
+    this.raycaster.far = 2.0;
+
+    const hits = this.raycaster.intersectObjects(targetMeshes, false);
+    if (hits.length === 0) return null;
+    return this.meshToControl.get(hits[0].object) ?? null;
+  }
+
+  private onVrGrabStart(handIndex: number): void {
+    const panelOnly = this.currentMode === 'arms_out';
+    const hit = this.raycastOrProximityFromController(handIndex, panelOnly);
+    if (!hit) return;
+    const ctrl = this.controllers[handIndex];
+    this.startGrab(
+      hit,
+      handIndex,
+      ctrl.position.clone(),
+      ctrl.quaternion.clone(),
+      0,
+      0
+    );
+  }
+
+  private onVrGrabEnd(handIndex: number): void {
+    this.endGrab(handIndex);
+  }
+
+  private pendingActions: Array<{ control: InteractiveControl; phase: 'click' | 'release' }> = [];
+
+  private startGrab(
+    control: InteractiveControl,
+    handIndex: number,
+    handPos: THREE.Vector3,
+    handQuat: THREE.Quaternion,
+    mouseX: number,
+    mouseY: number
+  ): void {
+    if (control.id === 'vr_panel_shrink') {
+      this.onVrPanelShrinkToggle?.();
+      this.onControlClickAudio?.('switch');
+      if (handIndex >= 0) this.pulseHaptics(handIndex, 0.45, 24);
+      return;
+    }
+    if (control.id === 'vr_seat_up' || control.id === 'vr_seat_down') {
+      this.onSeatHeightDelta?.(control.id === 'vr_seat_up' ? 0.03 : -0.03);
+      this.onControlClickAudio?.('switch');
+      if (handIndex >= 0) this.pulseHaptics(handIndex, 0.4, 22);
+      return;
+    }
+
+    if (control.kind === 'toggle' || control.kind === 'detent') {
+      this.pendingActions.push({ control, phase: 'click' });
+      this.onControlClickAudio?.(control.id === 'flaps' || control.id === 'gear' ? 'servo' : 'switch');
+      if (handIndex >= 0) this.pulseHaptics(handIndex, 0.55, 32);
+      return;
+    }
+
+    if (control.kind === 'momentary') {
+      this.pendingActions.push({ control, phase: 'click' });
+      this.onControlClickAudio?.('switch');
+      if (handIndex >= 0) this.pulseHaptics(handIndex, 0.45, 28);
+    } else if (handIndex >= 0) {
+      this.pulseHaptics(handIndex, 0.25, 20);
+    }
+
+    this.activeGrabs.set(handIndex, {
+      control,
+      handIndex,
+      startHandPos: handIndex < 0 ? new THREE.Vector3(mouseX, mouseY, 0) : handPos.clone(),
+      startHandQuat: handQuat.clone(),
+      startPanelPos:
+        control.kind === 'draggable_panel' && this.vrPanelRoot
+          ? this.vrPanelRoot.position.clone()
+          : undefined,
+      startValue: 0,
+      startValueInitialized: false,
+      startMouseX: mouseX,
+      startMouseY: mouseY
+    });
+  }
+
+  private endGrab(handIndex: number): void {
+    const grab = this.activeGrabs.get(handIndex);
+    if (grab && grab.control.kind === 'momentary') {
+      this.pendingActions.push({ control: grab.control, phase: 'release' });
+    }
+    this.activeGrabs.delete(handIndex);
+  }
+
+  public consumeOneShotKey(code: string): boolean {
+    if (this.queuedOneShotKeys.has(code)) {
+      this.queuedOneShotKeys.delete(code);
+      return true;
+    }
+    return false;
+  }
+
+  public update(
+    dt: number,
+    mode: FlightMode,
+    config: AircraftConfig,
+    controls: ControlInputs,
+    state: FlightState,
+    micThrottle: number,
+    micEnabled: boolean
+  ): { armsInput?: ArmsOutInput } {
+    this.currentMode = mode;
+    const inVr = this.renderer.xr.isPresenting;
+
+    // Live pilot seat height adjustment hotkeys (+ / - or PageUp / PageDown) in BOTH modes!
+    if (this.consumeOneShotKey('Equal') || this.consumeOneShotKey('NumpadAdd') || this.consumeOneShotKey('PageUp')) {
+      this.onSeatHeightDelta?.(0.03);
+    }
+    if (this.consumeOneShotKey('Minus') || this.consumeOneShotKey('NumpadSubtract') || this.consumeOneShotKey('PageDown')) {
+      this.onSeatHeightDelta?.(-0.03);
+    }
+
+    // Desktop smooth camera look & preset glance interpolation (only outside XR)
+    if (!inVr) {
+      if (this.consumeOneShotKey('Digit1')) this.setDesktopCameraPreset('pilot', config.id);
+      if (this.consumeOneShotKey('Digit2')) this.setDesktopCameraPreset('left', config.id);
+      if (this.consumeOneShotKey('Digit3')) this.setDesktopCameraPreset('center', config.id);
+      if (this.consumeOneShotKey('Digit4')) this.setDesktopCameraPreset('right', config.id);
+
+      const camLerp = 1 - Math.exp(-dt * 9);
+      this.lookYaw = THREE.MathUtils.lerp(this.lookYaw, this.targetLookYaw, camLerp);
+      this.lookPitch = THREE.MathUtils.lerp(this.lookPitch, this.targetLookPitch, camLerp);
+      this.currentRigOffset.lerp(this.targetRigOffset, camLerp);
+
+      this.xrRig.position.set(
+        this.seatEyeOffset.x + this.currentRigOffset.x,
+        this.seatEyeOffset.y + this.seatHeightOffsetM + this.currentRigOffset.y,
+        this.seatEyeOffset.z + this.currentRigOffset.z
+      );
+      this.camera.rotation.order = 'YXZ';
+      this.camera.rotation.y = this.lookYaw;
+      this.camera.rotation.x = this.lookPitch;
+    }
+
+    // Handle moving the floating VR status panel in BOTH Arms-Out and Cockpit modes!
+    for (const grab of this.activeGrabs.values()) {
+      if (grab.control.kind === 'draggable_panel' && grab.handIndex >= 0 && this.vrPanelRoot && grab.startPanelPos) {
+        const ctrl = this.controllers[grab.handIndex];
+        this._v1.copy(ctrl.position).sub(grab.startHandPos).applyAxisAngle(this._yAxis, -this.vrCalibYaw);
+        this.vrPanelRoot.position.copy(grab.startPanelPos).add(this._v1);
+        this.vrPanelRoot.position.x = THREE.MathUtils.clamp(this.vrPanelRoot.position.x, -0.58, 0.58);
+        this.vrPanelRoot.position.y = THREE.MathUtils.clamp(this.vrPanelRoot.position.y, -0.15, 0.72);
+        this.vrPanelRoot.position.z = THREE.MathUtils.clamp(this.vrPanelRoot.position.z, -0.78, -0.24);
+        this.vrPanelRoot.lookAt(
+          this.seatEyeOffset.x,
+          this.seatEyeOffset.y + this.seatHeightOffsetM,
+          this.seatEyeOffset.z
+        );
+      }
+    }
+
+    // Toggle VR visual helpers based on mode
+    for (let i = 0; i < 2; i++) {
+      this.controllerRays[i].visible = inVr && mode !== 'arms_out';
+      this.wingGuides[i].visible = inVr && mode === 'arms_out';
+    }
+
+    // Check Quest 2 Seat Recenter button (Thumbstick Click or B/Y) in BOTH flight modes!
+    const xrSessionRec = this.renderer.xr.getSession();
+    let recenterPressed = false;
+    if (inVr && xrSessionRec) {
+      for (const source of xrSessionRec.inputSources) {
+        const gp = source.gamepad;
+        if (gp && (gp.buttons[3]?.pressed || gp.buttons[5]?.pressed)) {
+          recenterPressed = true;
+        }
+      }
+    }
+    if (recenterPressed && !this.recenterBtnWasDown) {
+      this.requestSeatRecenter();
+      this.pulseHaptics(-1, 0.5, 40);
+    }
+    this.recenterBtnWasDown = recenterPressed;
+
+    // ==================== MODE 1: ARMS-OUT FLIGHT ====================
+    if (mode === 'arms_out') {
+      if (inVr) {
+        this.updateHoverHighlight(inVr, controls, state, true);
+      } else {
+        this.activeStatusHint = '';
+      }
+      const arms = this.computeArmsOutInput(inVr, micThrottle, micEnabled);
+      controls.pitch = arms.pitch;
+      controls.roll = arms.roll;
+      controls.yaw = arms.yaw;
+      controls.throttle = arms.throttle;
+      this.queuedOneShotKeys.clear();
+      return { armsInput: arms };
+    }
+
+    // ==================== MODE 2: FULL COCKPIT CONTROLS ====================
+    for (const act of this.pendingActions) {
+      this.applyDiscreteControl(act.control, act.phase, controls, config);
+    }
+    this.pendingActions.length = 0;
+
+    // Process active VR & Desktop drags with exact framerate-independent 1:1 physical travel!
+    let stickGrabbed = false;
+    for (const grab of this.activeGrabs.values()) {
+      if (!grab.startValueInitialized) {
+        grab.startValueInitialized = true;
+        if (grab.control.id === 'throttle') grab.startValue = controls.throttle;
+        else if (grab.control.id === 'mixture') grab.startValue = controls.mixture;
+        else if (grab.control.id === 'trim') grab.startValue = controls.trim;
+      }
+
+      if (grab.handIndex >= 0) {
+        const ctrl = this.controllers[grab.handIndex];
+        this._v1.copy(ctrl.position).sub(grab.startHandPos).applyAxisAngle(this._yAxis, -this.vrCalibYaw);
+        const dx = this._v1.x;
+        const dy = this._v1.y;
+        const dz = this._v1.z;
+
+        if (grab.control.id === 'flight_stick') {
+          stickGrabbed = true;
+          this._q1.copy(grab.startHandQuat).invert().multiply(ctrl.quaternion);
+          this._e1.setFromQuaternion(this._q1, 'YXZ');
+          controls.pitch = THREE.MathUtils.clamp(dz * 5.2 + this._e1.x * 1.35, -1, 1);
+          controls.roll = THREE.MathUtils.clamp(dx * 4.8 - this._e1.z * 1.35, -1, 1);
+        } else if (grab.control.id === 'throttle') {
+          // 1:1 physical travel (~22cm push forward or up = full 0->100%, framerate independent!)
+          controls.throttle = THREE.MathUtils.clamp(grab.startValue - dz * 4.4 + dy * 1.6, 0, 1);
+        } else if (grab.control.id === 'mixture') {
+          controls.mixture = THREE.MathUtils.clamp(grab.startValue - dz * 4.8 + dy * 1.2, 0, 1);
+        } else if (grab.control.id === 'trim') {
+          controls.trim = THREE.MathUtils.clamp(grab.startValue + dy * 5.5 - dz * 2.5, -1, 1);
+        }
+      } else {
+        // Desktop Mouse Drag (1:1 exact pixel travel, framerate independent!)
+        const mdx = (grab.startHandPos.x - grab.startMouseX) / 140;
+        const mdy = (grab.startHandPos.y - grab.startMouseY) / 140;
+        if (grab.control.id === 'flight_stick') {
+          stickGrabbed = true;
+          controls.roll = THREE.MathUtils.clamp(mdx, -1, 1);
+          controls.pitch = THREE.MathUtils.clamp(mdy, -1, 1);
+        } else if (grab.control.id === 'throttle') {
+          controls.throttle = THREE.MathUtils.clamp(grab.startValue - mdy * 0.9, 0, 1);
+        } else if (grab.control.id === 'mixture') {
+          controls.mixture = THREE.MathUtils.clamp(grab.startValue - mdy * 0.9, 0, 1);
+        } else if (grab.control.id === 'trim') {
+          controls.trim = THREE.MathUtils.clamp(grab.startValue - mdy * 1.2, -1, 1);
+        }
+      }
+    }
+
+    // Quest 2 Touch Controller Thumbsticks (Rudder + Backup Flight Controls)
+    let vrThumbPitch = 0;
+    let vrThumbRoll = 0;
+    let vrThumbYaw = 0;
+    let vrThumbThrottleDelta = 0;
+    const xrSession = this.renderer.xr.getSession();
+    if (inVr && xrSession) {
+      for (const source of xrSession.inputSources) {
+        const gp = source.gamepad;
+        if (!gp || gp.axes.length < 4) continue;
+        const axX = Math.abs(gp.axes[2]) > 0.1 ? gp.axes[2] : 0;
+        const axY = Math.abs(gp.axes[3]) > 0.1 ? gp.axes[3] : 0;
+        if (source.handedness === 'left') {
+          vrThumbYaw = axX;
+          vrThumbThrottleDelta = -axY;
+        } else if (source.handedness === 'right') {
+          vrThumbRoll = axX;
+          vrThumbPitch = axY;
+        }
+      }
+    }
+
+    const kbPitch =
+      (this.keysPressed.has('KeyS') || this.keysPressed.has('ArrowDown') ? 1 : 0) -
+      (this.keysPressed.has('KeyW') || this.keysPressed.has('ArrowUp') ? 1 : 0);
+    const kbRoll =
+      (this.keysPressed.has('KeyD') || this.keysPressed.has('ArrowRight') ? 1 : 0) -
+      (this.keysPressed.has('KeyA') || this.keysPressed.has('ArrowLeft') ? 1 : 0);
+    const kbYaw =
+      (this.keysPressed.has('KeyE') ? 1 : 0) - (this.keysPressed.has('KeyQ') ? 1 : 0);
+
+    if (!stickGrabbed) {
+      const targetPitch = kbPitch !== 0 ? kbPitch : vrThumbPitch;
+      const targetRoll = kbRoll !== 0 ? kbRoll : vrThumbRoll;
+      const stickAlpha = 1 - Math.exp(-dt * 12);
+      controls.pitch = THREE.MathUtils.lerp(controls.pitch, targetPitch, stickAlpha);
+      controls.roll = THREE.MathUtils.lerp(controls.roll, targetRoll, stickAlpha);
+    }
+
+    const targetYaw = kbYaw !== 0 ? kbYaw : vrThumbYaw;
+    controls.yaw = THREE.MathUtils.lerp(controls.yaw, targetYaw, 1 - Math.exp(-dt * 10));
+
+    const thrUp =
+      this.keysPressed.has('KeyR') ||
+      this.keysPressed.has('ShiftLeft') ||
+      this.keysPressed.has('ShiftRight');
+    const thrDown = this.keysPressed.has('KeyF') || this.keysPressed.has('ControlLeft');
+    if (thrUp) controls.throttle = Math.min(1, controls.throttle + dt * 0.55);
+    if (thrDown) controls.throttle = Math.max(0, controls.throttle - dt * 0.55);
+    if (Math.abs(vrThumbThrottleDelta) > 0.15 && !this.activeGrabs.has(0)) {
+      controls.throttle = THREE.MathUtils.clamp(controls.throttle + vrThumbThrottleDelta * dt * 0.5, 0, 1);
+    }
+
+    if (this.keysPressed.has('KeyT')) controls.trim = Math.min(1, controls.trim + dt * 0.5);
+    if (this.keysPressed.has('KeyY')) controls.trim = Math.max(-1, controls.trim - dt * 0.5);
+    if (this.keysPressed.has('KeyU')) controls.mixture = Math.min(1, controls.mixture + dt * 0.6);
+    if (this.keysPressed.has('KeyJ')) controls.mixture = Math.max(0, controls.mixture - dt * 0.6);
+
+    controls.brakes = this.keysPressed.has('KeyB') ? 1 : 0;
+    const starterTapped = this.consumeOneShotKey('KeyI');
+    if (starterTapped) {
+      this.onControlClickAudio?.('switch');
+    }
+    if (!this.isStarterGrabbed()) {
+      controls.starterHeld = this.keysPressed.has('KeyI') || starterTapped;
+    }
+
+    if (this.consumeOneShotKey('BracketRight')) {
+      controls.flaps = Math.min(3, controls.flaps + 1);
+      this.onControlClickAudio?.('servo');
+    }
+    if (this.consumeOneShotKey('BracketLeft')) {
+      controls.flaps = Math.max(0, controls.flaps - 1);
+      this.onControlClickAudio?.('servo');
+    }
+    if (this.consumeOneShotKey('KeyG') && config.hasRetractableGear) {
+      controls.gearDown = !controls.gearDown;
+      this.onControlClickAudio?.('servo');
+    }
+    if (this.consumeOneShotKey('KeyP')) {
+      controls.parkingBrake = !controls.parkingBrake;
+      this.onControlClickAudio?.('switch');
+    }
+    if (this.consumeOneShotKey('KeyM')) {
+      controls.masterSwitch = !controls.masterSwitch;
+      this.onControlClickAudio?.('switch');
+    }
+    if (this.consumeOneShotKey('KeyV')) {
+      controls.avionicsSwitch = !controls.avionicsSwitch;
+      this.onControlClickAudio?.('switch');
+    }
+    if (this.consumeOneShotKey('KeyK') && config.hasAirbrake) {
+      controls.airbrake = !controls.airbrake;
+      this.onControlClickAudio?.('servo');
+    }
+
+    this.queuedOneShotKeys.clear();
+    this.updateHoverHighlight(inVr, controls, state, false);
+    return {};
+  }
+
+  private isStarterGrabbed(): boolean {
+    for (const g of this.activeGrabs.values()) {
+      if (g.control.id === 'starter_switch') return true;
+    }
+    return false;
+  }
+
+  private applyDiscreteControl(
+    control: InteractiveControl,
+    phase: 'click' | 'release',
+    controls: ControlInputs,
+    config: AircraftConfig
+  ): void {
+    switch (control.id) {
+      case 'master_switch':
+        if (phase === 'click') controls.masterSwitch = !controls.masterSwitch;
+        break;
+      case 'avionics_switch':
+        if (phase === 'click') controls.avionicsSwitch = !controls.avionicsSwitch;
+        break;
+      case 'starter_switch':
+        controls.starterHeld = phase === 'click';
+        break;
+      case 'parking_brake':
+        if (phase === 'click') controls.parkingBrake = !controls.parkingBrake;
+        break;
+      case 'gear':
+        if (phase === 'click' && config.hasRetractableGear) {
+          controls.gearDown = !controls.gearDown;
+        }
+        break;
+      case 'airbrake':
+        if (phase === 'click' && config.hasAirbrake) {
+          controls.airbrake = !controls.airbrake;
+        }
+        break;
+      case 'flaps':
+        if (phase === 'click') {
+          controls.flaps = (controls.flaps + 1) % 4;
+        }
+        break;
+    }
+  }
+
+  private getTrackedHandPos(index: number, out: THREE.Vector3): boolean {
+    const ctrlPos = this.controllers[index]?.position;
+    if (ctrlPos && ctrlPos.lengthSq() > 0.0004) {
+      out.copy(ctrlPos);
+      return true;
+    }
+    // Bare WebXR Hand Tracking fallback (Quest 2 hand-tracking wrist joint!)
+    const handObj = this.xrHands[index] as unknown as {
+      joints?: Record<string, THREE.Object3D | undefined>;
+    };
+    const wrist = handObj?.joints?.['wrist'];
+    if (wrist && wrist.position.lengthSq() > 0.0004) {
+      out.copy(wrist.position);
+      return true;
+    }
+    return false;
+  }
+
+  private computeArmsOutInput(
+    inVr: boolean,
+    micThrottle: number,
+    micEnabled: boolean
+  ): ArmsOutInput {
+    let pitch = 0;
+    let roll = 0;
+    let yaw = 0;
+    let manualBoost = 0;
+
+    if (inVr) {
+      const has0 = this.getTrackedHandPos(0, this._v1);
+      const has1 = this.getTrackedHandPos(1, this._v2);
+
+      if (has0 && has1) {
+        this._v1.applyAxisAngle(this._yAxis, -this.vrCalibYaw);
+        this._v2.applyAxisAngle(this._yAxis, -this.vrCalibYaw);
+        const l = this._v1.x <= this._v2.x ? this._v1 : this._v2;
+        const r = this._v1.x <= this._v2.x ? this._v2 : this._v1;
+
+        const spanX = Math.max(0.28, r.x - l.x);
+        const deltaY = r.y - l.y;
+        const deltaZ = r.z - l.z;
+
+        roll = THREE.MathUtils.clamp(-Math.atan2(deltaY, spanX) * 1.45, -1, 1);
+
+        const headY = this.vrSeatCalibrated ? this.vrCalibHeadPos.y : this.camera.position.y;
+        const avgHandY = (l.y + r.y) * 0.5;
+        const relY = avgHandY - (headY - 0.34);
+        pitch = THREE.MathUtils.clamp(relY * 2.8, -1, 1);
+
+        yaw = THREE.MathUtils.clamp(-deltaZ * 1.3, -1, 1);
+      }
+
+      const xrSession = this.renderer.xr.getSession();
+      if (xrSession) {
+        for (const src of xrSession.inputSources) {
+          const gp = src.gamepad;
+          if (gp && gp.buttons[0]?.pressed) {
+            manualBoost = Math.max(manualBoost, gp.buttons[0].value || 1);
+          }
+        }
+      }
+    } else {
+      const kbPitch =
+        (this.keysPressed.has('KeyS') || this.keysPressed.has('ArrowDown') ? 1 : 0) -
+        (this.keysPressed.has('KeyW') || this.keysPressed.has('ArrowUp') ? 1 : 0);
+      const kbRoll =
+        (this.keysPressed.has('KeyD') || this.keysPressed.has('ArrowRight') ? 1 : 0) -
+        (this.keysPressed.has('KeyA') || this.keysPressed.has('ArrowLeft') ? 1 : 0);
+      const kbYaw =
+        (this.keysPressed.has('KeyE') ? 1 : 0) - (this.keysPressed.has('KeyQ') ? 1 : 0);
+
+      pitch = kbPitch !== 0 ? kbPitch : this.mouseArmsPitch * 0.75;
+      roll = kbRoll !== 0 ? kbRoll : this.mouseArmsRoll * 0.85;
+      yaw = kbYaw;
+      if (this.keysPressed.has('Space') || this.keysPressed.has('ShiftLeft')) {
+        manualBoost = 1;
+      }
+    }
+
+    const baseCruise = micEnabled ? 0.2 : 0.48;
+    const throttle = THREE.MathUtils.clamp(
+      Math.max(baseCruise, micEnabled ? 0.16 + micThrottle * 0.84 : 0, manualBoost),
+      0,
+      1
+    );
+
+    return { pitch, roll, yaw, throttle };
+  }
+
+  private updateHoverHighlight(
+    inVr: boolean,
+    controls: ControlInputs,
+    state: FlightState,
+    vrPanelOnly: boolean
+  ): void {
+    if (this.hoveredControl) {
+      for (const m of this.hoveredControl.highlightMeshes) {
+        const mat = m.material as THREE.MeshStandardMaterial;
+        if (mat.emissive) mat.emissive.setHex(0x000000);
+      }
+    }
+
+    let hovered: InteractiveControl | null = null;
+    if (this.activeGrabs.size > 0) {
+      hovered = this.activeGrabs.values().next().value?.control ?? null;
+    } else if (inVr) {
+      hovered =
+        this.raycastOrProximityFromController(1, vrPanelOnly) ??
+        this.raycastOrProximityFromController(0, vrPanelOnly);
+    } else {
+      hovered = this.raycastFromCamera();
+    }
+
+    this.hoveredControl = hovered;
+    if (hovered) {
+      if (inVr && hovered.id !== this.lastHoveredId && this.activeGrabs.size === 0) {
+        this.pulseHaptics(-1, 0.12, 12);
+      }
+      this.lastHoveredId = hovered.id;
+      for (const m of hovered.highlightMeshes) {
+        const mat = m.material as THREE.MeshStandardMaterial;
+        if (mat.emissive) mat.emissive.setHex(0x0ea5e9);
+      }
+      this.activeStatusHint = `${hovered.label} — ${hovered.getStatus(controls, state)}`;
+    } else {
+      this.lastHoveredId = null;
+      this.activeStatusHint = '';
+    }
+  }
+}

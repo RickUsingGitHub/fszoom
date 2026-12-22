@@ -1,0 +1,848 @@
+import * as THREE from 'three';
+import { AircraftConfig, FlightState } from '../types';
+
+export type AtcRole = 'tower' | 'approach' | 'carrier' | 'pilot';
+
+interface AtcQueueItem {
+  text: string;
+  role: AtcRole;
+  locationId: string;
+  forceInMenu?: boolean;
+  pauseAfterMs?: number;
+}
+
+const AIRLINE_CALLSIGNS: Record<string, string> = {
+  QFA: 'Qantas',
+  VOZ: 'Velocity',
+  JST: 'Jetstar',
+  ANZ: 'New Zealand',
+  REX: 'Rex',
+  SIA: 'Singapore',
+  UAE: 'Emirates',
+  UAL: 'United',
+  SWA: 'Southwest',
+  ASA: 'Alaska',
+  DAL: 'Delta',
+  AAL: 'American',
+  JBU: 'JetBlue',
+  BAW: 'Speedbird',
+  ANA: 'All Nippon',
+  JAL: 'Japan Air',
+  AFR: 'Air France',
+  SWR: 'Swiss',
+  DLH: 'Lufthansa',
+  KLM: 'KLM',
+  EZY: 'Easy',
+  SKW: 'SkyWest'
+};
+
+function formatAviationCallsign(raw: string): string {
+  const clean = raw.trim().toUpperCase();
+  const match = clean.match(/^([A-Z]{3})(\d+[A-Z]?)$/);
+  const digitWord = (ch: string) =>
+    ({ '0': 'zero', '1': 'one', '2': 'two', '3': 'three', '4': 'four', '5': 'five', '6': 'six', '7': 'seven', '8': 'eight', '9': 'niner' }[ch] || ch);
+  if (match && AIRLINE_CALLSIGNS[match[1]]) {
+    const numSpoken = match[2].split('').map(digitWord).join(' ');
+    return `${AIRLINE_CALLSIGNS[match[1]]} ${numSpoken}`;
+  }
+  return clean
+    .replace(/\d/g, (d) => ` ${digitWord(d)} `)
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function makeRadioDistortionCurve(amount = 14): Float32Array<ArrayBuffer> {
+  const n = 512;
+  const curve = new Float32Array(new ArrayBuffer(n * 4));
+  for (let i = 0; i < n; i++) {
+    const x = (i * 2) / n - 1;
+    // Gentle asymmetric AM aviation VHF radio warmth (crisp speech, zero harsh clipping)
+    curve[i] = ((3 + amount) * x * 20 * (Math.PI / 180)) / (Math.PI + amount * Math.abs(x));
+  }
+  return curve;
+}
+
+export class FlightAudio {
+  private ctx: AudioContext | null = null;
+  private masterGain: GainNode | null = null;
+  private engineOsc: OscillatorNode | null = null;
+  private engineOsc2: OscillatorNode | null = null;
+  private engineSubOsc: OscillatorNode | null = null;
+  private engineGain: GainNode | null = null;
+  private engineFilter: BiquadFilterNode | null = null;
+
+  private windGain: GainNode | null = null;
+  private windFilter: BiquadFilterNode | null = null;
+  private rainGain: GainNode | null = null;
+
+  // Dedicated Aviation VHF AM Radio DSP Rack (360-2750Hz bandpass + warmth + compression + carrier hiss)
+  private radioInputNode: GainNode | null = null;
+  private radioMasterGain: GainNode | null = null;
+  private radioCarrierGain: GainNode | null = null;
+  private activeRadioSource: AudioBufferSourceNode | null = null;
+  private decodedTtsCache = new Map<string, AudioBuffer>();
+  private atcQueue: AtcQueueItem[] = [];
+  private atcBusy = false;
+  // Local /api/atc-tts neural middleware only runs on Vite dev server; static hosts (GitHub Pages) cleanly use browser voices without 404s
+  private neuralApiAvailable = import.meta.env.DEV;
+  private currentLocationId = 'sfo';
+
+  private stallOsc: OscillatorNode | null = null;
+  private stallGain: GainNode | null = null;
+
+  private isProp = true;
+  private initialized = false;
+  private paused = false;
+  private atcEnabled = true;
+  private atcCooldown = 7;
+  private engineVolume = 0.45;
+  private isAtcSpeaking = false;
+
+  public init(): void {
+    if (this.initialized) {
+      if (this.ctx?.state === 'suspended') {
+        this.ctx.resume().catch(() => {});
+      }
+      return;
+    }
+
+    const AudioCtx =
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+    if (!AudioCtx) return;
+
+    this.ctx = new AudioCtx();
+    this.masterGain = this.ctx.createGain();
+    this.masterGain.gain.value = 0.28;
+    this.masterGain.connect(this.ctx.destination);
+
+    // Multi-oscillator Engine Synthesis (warm combustion/turbine + sub rumble)
+    this.engineFilter = this.ctx.createBiquadFilter();
+    this.engineFilter.type = 'lowpass';
+    this.engineFilter.frequency.value = 260;
+
+    this.engineGain = this.ctx.createGain();
+    this.engineGain.gain.value = 0.0;
+
+    this.engineOsc = this.ctx.createOscillator();
+    this.engineOsc.type = 'sawtooth';
+    this.engineOsc.frequency.value = 60;
+
+    this.engineOsc2 = this.ctx.createOscillator();
+    this.engineOsc2.type = 'triangle';
+    this.engineOsc2.frequency.value = 120;
+
+    this.engineSubOsc = this.ctx.createOscillator();
+    this.engineSubOsc.type = 'sine';
+    this.engineSubOsc.frequency.value = 30;
+
+    this.engineOsc.connect(this.engineFilter);
+    this.engineOsc2.connect(this.engineFilter);
+    this.engineSubOsc.connect(this.engineFilter);
+    this.engineFilter.connect(this.engineGain);
+    this.engineGain.connect(this.masterGain);
+
+    this.engineOsc.start();
+    this.engineOsc2.start();
+    this.engineSubOsc.start();
+
+    // Broadband Pink-ish Wind / Jet Exhaust Noise Buffer
+    const bufferSize = this.ctx.sampleRate * 2;
+    const noiseBuffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
+    const data = noiseBuffer.getChannelData(0);
+    let b0 = 0;
+    let b1 = 0;
+    let b2 = 0;
+    for (let i = 0; i < bufferSize; i++) {
+      const white = Math.random() * 2 - 1;
+      b0 = 0.997 * b0 + white * 0.029;
+      b1 = 0.985 * b1 + white * 0.032;
+      b2 = 0.950 * b2 + white * 0.048;
+      data[i] = Math.max(-1, Math.min(1, (b0 + b1 + b2 + white * 0.18) * 1.4));
+    }
+    const noiseSrc = this.ctx.createBufferSource();
+    noiseSrc.buffer = noiseBuffer;
+    noiseSrc.loop = true;
+
+    this.windFilter = this.ctx.createBiquadFilter();
+    this.windFilter.type = 'bandpass';
+    this.windFilter.frequency.value = 420;
+    this.windFilter.Q.value = 0.65;
+
+    this.windGain = this.ctx.createGain();
+    this.windGain.gain.value = 0;
+
+    noiseSrc.connect(this.windFilter);
+    this.windFilter.connect(this.windGain);
+    this.windGain.connect(this.masterGain);
+
+    // Subtle rain canopy patter (shares the same pink noise buffer -> zero extra CPU!)
+    const rainFilter = this.ctx.createBiquadFilter();
+    rainFilter.type = 'highpass';
+    rainFilter.frequency.value = 1850;
+    this.rainGain = this.ctx.createGain();
+    this.rainGain.gain.value = 0;
+    noiseSrc.connect(rainFilter);
+    rainFilter.connect(this.rainGain);
+    this.rainGain.connect(this.masterGain);
+
+    // Authentic Aviation VHF AM Radio DSP Rack (118-137 MHz cockpit headset chain)
+    this.radioInputNode = this.ctx.createGain();
+    this.radioInputNode.gain.value = 1.0;
+
+    const radioHp = this.ctx.createBiquadFilter();
+    radioHp.type = 'highpass';
+    radioHp.frequency.value = 340;
+    radioHp.Q.value = 0.8;
+
+    const radioLp = this.ctx.createBiquadFilter();
+    radioLp.type = 'lowpass';
+    radioLp.frequency.value = 2850;
+    radioLp.Q.value = 0.85;
+
+    const radioPresence = this.ctx.createBiquadFilter();
+    radioPresence.type = 'peaking';
+    radioPresence.frequency.value = 1480;
+    radioPresence.Q.value = 1.1;
+    radioPresence.gain.value = 3.8;
+
+    const radioShaper = this.ctx.createWaveShaper();
+    radioShaper.curve = makeRadioDistortionCurve(10);
+    radioShaper.oversample = '2x';
+
+    const radioComp = this.ctx.createDynamicsCompressor();
+    radioComp.threshold.value = -20;
+    radioComp.knee.value = 14;
+    radioComp.ratio.value = 4.5;
+    radioComp.attack.value = 0.005;
+    radioComp.release.value = 0.12;
+
+    this.radioMasterGain = this.ctx.createGain();
+    this.radioMasterGain.gain.value = 0.88;
+
+    this.radioInputNode.connect(radioHp);
+    radioHp.connect(radioLp);
+    radioLp.connect(radioPresence);
+    radioPresence.connect(radioShaper);
+    radioShaper.connect(radioComp);
+    radioComp.connect(this.radioMasterGain);
+    this.radioMasterGain.connect(this.ctx.destination);
+
+    // Subtle VHF carrier static bed (fades up gently only while an ATC transmission is open)
+    const carrierBp = this.ctx.createBiquadFilter();
+    carrierBp.type = 'bandpass';
+    carrierBp.frequency.value = 1250;
+    carrierBp.Q.value = 1.2;
+    this.radioCarrierGain = this.ctx.createGain();
+    this.radioCarrierGain.gain.value = 0;
+    noiseSrc.connect(carrierBp);
+    carrierBp.connect(this.radioCarrierGain);
+    this.radioCarrierGain.connect(this.radioMasterGain);
+
+    noiseSrc.start();
+
+    // Stall Warning Horn
+    this.stallOsc = this.ctx.createOscillator();
+    this.stallOsc.type = 'square';
+    this.stallOsc.frequency.value = 1380;
+    this.stallGain = this.ctx.createGain();
+    this.stallGain.gain.value = 0;
+    this.stallOsc.connect(this.stallGain);
+    this.stallGain.connect(this.masterGain);
+    this.stallOsc.start();
+
+    this.initialized = true;
+  }
+
+  public setPaused(paused: boolean): void {
+    this.paused = paused;
+    if (paused) {
+      this.stopActiveAtc(true);
+    }
+    if (!this.ctx || !this.masterGain) return;
+    const now = this.ctx.currentTime;
+    this.masterGain.gain.setTargetAtTime(paused ? 0.0 : 0.28, now, 0.06);
+  }
+
+  public setAtcEnabled(enabled: boolean): void {
+    this.atcEnabled = enabled;
+    if (!enabled) {
+      this.stopActiveAtc(true);
+    }
+  }
+
+  public setLocationContext(locationId: string): void {
+    this.currentLocationId = locationId;
+  }
+
+  private stopActiveAtc(clearQueue: boolean): void {
+    if (clearQueue) this.atcQueue.length = 0;
+    this.isAtcSpeaking = false;
+    this.atcBusy = false;
+    if (this.activeRadioSource) {
+      try {
+        this.activeRadioSource.stop();
+      } catch {
+        // already stopped
+      }
+      this.activeRadioSource = null;
+    }
+    if (this.ctx && this.radioCarrierGain) {
+      this.radioCarrierGain.gain.setTargetAtTime(0, this.ctx.currentTime, 0.02);
+    }
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      window.speechSynthesis.cancel();
+    }
+  }
+
+  public setEngineVolume(vol: number): void {
+    this.engineVolume = THREE.MathUtils.clamp(vol, 0, 1);
+  }
+
+  public configureAircraft(config: AircraftConfig): void {
+    this.isProp = config.propeller;
+    if (!this.engineOsc || !this.engineOsc2) return;
+    if (this.isProp) {
+      this.engineOsc.type = 'sawtooth';
+      this.engineOsc2.type = 'triangle';
+    } else {
+      this.engineOsc.type = 'sine';
+      this.engineOsc2.type = 'sawtooth';
+    }
+  }
+
+  public playClick(kind: 'switch' | 'servo' = 'switch'): void {
+    if (!this.ctx || !this.masterGain) return;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    if (kind === 'servo') {
+      // Short hydraulic/electric flap or gear actuator whirr
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(160, now);
+      osc.frequency.linearRampToValueAtTime(220, now + 0.16);
+      g.gain.setValueAtTime(0.18, now);
+      g.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
+      osc.connect(g);
+      g.connect(this.masterGain);
+      osc.start(now);
+      osc.stop(now + 0.23);
+    } else {
+      // Crisp mechanical cockpit toggle click
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(980, now);
+      osc.frequency.exponentialRampToValueAtTime(240, now + 0.032);
+      g.gain.setValueAtTime(0.45, now);
+      g.gain.exponentialRampToValueAtTime(0.001, now + 0.038);
+      osc.connect(g);
+      g.connect(this.masterGain);
+      osc.start(now);
+      osc.stop(now + 0.042);
+    }
+  }
+
+  public playTouchdown(): void {
+    if (!this.ctx || !this.masterGain) return;
+    const now = this.ctx.currentTime;
+    // Tire chirp + suspension thump
+    const osc = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(140, now);
+    osc.frequency.exponentialRampToValueAtTime(42, now + 0.14);
+    g.gain.setValueAtTime(0.55, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
+    osc.connect(g);
+    g.connect(this.masterGain);
+    osc.start(now);
+    osc.stop(now + 0.17);
+  }
+
+  public playGateChime(gateIndex: number, finished = false): void {
+    if (this.paused || !this.ctx || !this.masterGain) return;
+    const now = this.ctx.currentTime;
+    const notes = finished ? [523.25, 659.25, 783.99, 1046.5] : [440 * Math.pow(1.06, gateIndex), 660 * Math.pow(1.06, gateIndex)];
+    notes.forEach((freq, i) => {
+      if (!this.ctx || !this.masterGain) return;
+      const osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      osc.type = 'sine';
+      const t0 = now + i * (finished ? 0.11 : 0.07);
+      osc.frequency.setValueAtTime(freq, t0);
+      g.gain.setValueAtTime(0.32, t0);
+      g.gain.exponentialRampToValueAtTime(0.001, t0 + (finished ? 0.45 : 0.24));
+      osc.connect(g);
+      g.connect(this.masterGain);
+      osc.start(t0);
+      osc.stop(t0 + (finished ? 0.48 : 0.26));
+    });
+  }
+
+  public playCatapultLaunch(): void {
+    if (this.paused || !this.ctx || !this.masterGain) return;
+    const now = this.ctx.currentTime;
+    // Steam piston burst + hydraulic shuttle roar
+    const dur = 1.9;
+    const buf = this.ctx.createBuffer(1, Math.floor(this.ctx.sampleRate * dur), this.ctx.sampleRate);
+    const ch = buf.getChannelData(0);
+    for (let i = 0; i < ch.length; i++) {
+      const t = i / ch.length;
+      const env = Math.sin(Math.min(1, t * 8) * Math.PI * 0.5) * Math.pow(1 - t, 0.9);
+      ch[i] = (Math.random() * 2 - 1) * env * 0.9;
+    }
+    const src = this.ctx.createBufferSource();
+    src.buffer = buf;
+    const bp = this.ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.setValueAtTime(180, now);
+    bp.frequency.exponentialRampToValueAtTime(920, now + 0.9);
+    bp.frequency.exponentialRampToValueAtTime(320, now + dur);
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0.7, now);
+    g.gain.exponentialRampToValueAtTime(0.01, now + dur);
+    src.connect(bp);
+    bp.connect(g);
+    g.connect(this.masterGain);
+    src.start(now);
+  }
+
+  public playWireArrest(): void {
+    if (this.paused || !this.ctx || !this.masterGain) return;
+    const now = this.ctx.currentTime;
+    // Metallic tailhook cable grab & hydraulic decelerator whine
+    const osc = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(520, now);
+    osc.frequency.exponentialRampToValueAtTime(95, now + 0.65);
+    g.gain.setValueAtTime(0.42, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.72);
+    osc.connect(g);
+    g.connect(this.masterGain);
+    osc.start(now);
+    osc.stop(now + 0.75);
+  }
+
+  public playRadioSquelch(kind: 'ptt' | 'tail' = 'tail', forceInMenu = false): void {
+    if ((!forceInMenu && this.paused) || !this.ctx || !this.radioMasterGain) return;
+    const now = this.ctx.currentTime;
+    const dur = kind === 'ptt' ? 0.042 : 0.095;
+    const buf = this.ctx.createBuffer(1, Math.floor(this.ctx.sampleRate * dur), this.ctx.sampleRate);
+    const ch = buf.getChannelData(0);
+    for (let i = 0; i < ch.length; i++) {
+      const env = kind === 'ptt' ? 1 - i / ch.length : Math.pow(1 - i / ch.length, 0.7);
+      ch[i] = (Math.random() * 2 - 1) * 0.28 * env;
+    }
+    const src = this.ctx.createBufferSource();
+    src.buffer = buf;
+    const bp = this.ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.value = kind === 'ptt' ? 2150 : 1650;
+    bp.Q.value = 2.6;
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(kind === 'ptt' ? 0.22 : 0.18, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + dur);
+    src.connect(bp);
+    bp.connect(g);
+    g.connect(this.radioMasterGain);
+    src.start(now);
+  }
+
+  private pickNeuralVoice(role: AtcRole, locationId: string): { voice: string; rate: string; lang: string } {
+    if (role === 'carrier') {
+      return { voice: 'en-US-ChristopherNeural', rate: '+10%', lang: 'en-US' };
+    }
+    if (locationId === 'sydney') {
+      if (role === 'tower') return { voice: 'en-AU-WilliamNeural', rate: '+7%', lang: 'en-AU' };
+      if (role === 'approach') return { voice: 'en-AU-NatashaNeural', rate: '+6%', lang: 'en-AU' };
+      return { voice: 'en-GB-RyanNeural', rate: '+5%', lang: 'en-GB' };
+    }
+    if (locationId === 'alps' || locationId === 'tokyo') {
+      if (role === 'tower') return { voice: 'en-GB-RyanNeural', rate: '+6%', lang: 'en-GB' };
+      if (role === 'approach') return { voice: 'en-GB-SoniaNeural', rate: '+5%', lang: 'en-GB' };
+      return { voice: 'en-US-GuyNeural', rate: '+5%', lang: 'en-US' };
+    }
+    if (role === 'tower') return { voice: 'en-US-GuyNeural', rate: '+8%', lang: 'en-US' };
+    if (role === 'approach') return { voice: 'en-US-AriaNeural', rate: '+7%', lang: 'en-US' };
+    return { voice: 'en-GB-RyanNeural', rate: '+5%', lang: 'en-GB' };
+  }
+
+  public speakAtc(phrase: string, role: AtcRole = 'tower', forceInMenu = false): void {
+    if (!forceInMenu && (this.paused || !this.atcEnabled)) return;
+    if (forceInMenu) {
+      this.init();
+      this.stopActiveAtc(true);
+    }
+    if (this.atcQueue.length >= 4) return;
+    this.atcQueue.push({ text: phrase, role, locationId: this.currentLocationId, forceInMenu });
+    this.drainAtcQueue();
+  }
+
+  public speakAtcExchange(
+    lines: Array<{ text: string; role: AtcRole; pauseAfterMs?: number }>,
+    forceInMenu = false
+  ): void {
+    if (!forceInMenu && (this.paused || !this.atcEnabled)) return;
+    if (forceInMenu) {
+      this.init();
+      this.stopActiveAtc(true);
+    }
+    if (this.atcQueue.length > 1) return;
+    for (const item of lines) {
+      this.atcQueue.push({
+        text: item.text,
+        role: item.role,
+        locationId: this.currentLocationId,
+        forceInMenu,
+        pauseAfterMs: item.pauseAfterMs ?? 320
+      });
+    }
+    this.drainAtcQueue();
+  }
+
+  private async drainAtcQueue(): Promise<void> {
+    if (this.atcBusy || this.atcQueue.length === 0) return;
+    const next = this.atcQueue.shift()!;
+    if (!next.forceInMenu && (this.paused || !this.atcEnabled)) {
+      this.atcQueue.length = 0;
+      return;
+    }
+
+    this.atcBusy = true;
+    try {
+      const playedNeural = await this.tryPlayNeuralAtc(next);
+      if (!playedNeural) {
+        await this.playFallbackBrowserAtc(next);
+      }
+    } finally {
+      this.isAtcSpeaking = false;
+      if (this.ctx && this.radioCarrierGain) {
+        this.radioCarrierGain.gain.setTargetAtTime(0, this.ctx.currentTime, 0.03);
+      }
+      const gap = next.pauseAfterMs ?? 240;
+      window.setTimeout(() => {
+        this.atcBusy = false;
+        this.drainAtcQueue();
+      }, gap);
+    }
+  }
+
+  private async tryPlayNeuralAtc(item: AtcQueueItem): Promise<boolean> {
+    if (!this.neuralApiAvailable || !this.ctx || !this.radioInputNode || !this.radioCarrierGain) {
+      return false;
+    }
+    const { voice, rate } = this.pickNeuralVoice(item.role, item.locationId);
+    const cacheKey = `${voice}|${rate}|${item.text}`;
+
+    try {
+      let audioBuf = this.decodedTtsCache.get(cacheKey);
+      if (!audioBuf) {
+        const res = await fetch('/api/atc-tts', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ text: item.text, voice, rate })
+        });
+        if (!res.ok) {
+          if (res.status === 404 || res.status === 405) {
+            // Static production deployment without Vite TTS middleware -> remember to skip network retries
+            this.neuralApiAvailable = false;
+          }
+          return false;
+        }
+        const arrayBuf = await res.arrayBuffer();
+        if (arrayBuf.byteLength < 200) return false;
+        audioBuf = await this.ctx.decodeAudioData(arrayBuf);
+        if (this.decodedTtsCache.size >= 80) {
+          const oldest = this.decodedTtsCache.keys().next().value;
+          if (oldest) this.decodedTtsCache.delete(oldest);
+        }
+        this.decodedTtsCache.set(cacheKey, audioBuf);
+      }
+
+      if (!item.forceInMenu && (this.paused || !this.atcEnabled)) return true;
+      if (this.ctx.state === 'suspended') {
+        await this.ctx.resume().catch(() => {});
+      }
+
+      this.isAtcSpeaking = true;
+      this.playRadioSquelch('ptt', item.forceInMenu);
+      this.radioCarrierGain.gain.setTargetAtTime(0.034, this.ctx.currentTime, 0.025);
+
+      await new Promise<void>((resolve) => {
+        if (!this.ctx || !this.radioInputNode) {
+          resolve();
+          return;
+        }
+        const src = this.ctx.createBufferSource();
+        src.buffer = audioBuf!;
+        src.connect(this.radioInputNode);
+        this.activeRadioSource = src;
+        src.onended = () => {
+          if (this.activeRadioSource === src) this.activeRadioSource = null;
+          this.playRadioSquelch('tail', item.forceInMenu);
+          resolve();
+        };
+        src.start(this.ctx.currentTime + 0.045);
+      });
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  private pickBestBrowserVoice(langPref: string, role: AtcRole): SpeechSynthesisVoice | null {
+    if (typeof window === 'undefined' || !('speechSynthesis' in window)) return null;
+    const voices = window.speechSynthesis.getVoices();
+    if (!voices.length) return null;
+
+    const score = (v: SpeechSynthesisVoice): number => {
+      let s = 0;
+      const name = v.name.toLowerCase();
+      if (v.lang.toLowerCase().startsWith(langPref.toLowerCase())) s += 35;
+      else if (v.lang.toLowerCase().startsWith('en')) s += 15;
+      else return -100;
+
+      if (name.includes('natural')) s += 60;
+      if (name.includes('online')) s += 45;
+      if (name.includes('google')) s += 35;
+      if (name.includes('enhanced') || name.includes('premium') || name.includes('neural')) s += 40;
+      if (name.includes('david') || name.includes('zira')) s -= 20; // Deprioritize older robotic SAPI voices
+      if (role === 'approach' && (name.includes('aria') || name.includes('natasha') || name.includes('sonia') || name.includes('female'))) {
+        s += 12;
+      }
+      if ((role === 'tower' || role === 'carrier') && (name.includes('guy') || name.includes('william') || name.includes('ryan') || name.includes('christopher') || name.includes('male'))) {
+        s += 12;
+      }
+      return s;
+    };
+
+    let best: SpeechSynthesisVoice | null = null;
+    let bestScore = -999;
+    for (const v of voices) {
+      const sc = score(v);
+      if (sc > bestScore) {
+        bestScore = sc;
+        best = v;
+      }
+    }
+    return best;
+  }
+
+  private playFallbackBrowserAtc(item: AtcQueueItem): Promise<void> {
+    return new Promise<void>((resolve) => {
+      if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
+        resolve();
+        return;
+      }
+      try {
+        const { lang } = this.pickNeuralVoice(item.role, item.locationId);
+        const utter = new SpeechSynthesisUtterance(item.text);
+        const bestVoice = this.pickBestBrowserVoice(lang, item.role);
+        if (bestVoice) utter.voice = bestVoice;
+        utter.rate = item.role === 'carrier' ? 1.1 : 1.05;
+        utter.pitch = item.role === 'carrier' ? 0.9 : 0.98;
+        utter.volume = 0.95;
+
+        this.isAtcSpeaking = true;
+        this.playRadioSquelch('ptt', item.forceInMenu);
+        if (this.ctx && this.radioCarrierGain) {
+          this.radioCarrierGain.gain.setTargetAtTime(0.028, this.ctx.currentTime, 0.03);
+        }
+
+        const finish = () => {
+          this.playRadioSquelch('tail', item.forceInMenu);
+          resolve();
+        };
+        utter.onend = finish;
+        utter.onerror = finish;
+        window.speechSynthesis.speak(utter);
+      } catch {
+        resolve();
+      }
+    });
+  }
+
+  public tickAmbientAtc(
+    dt: number,
+    cityLabel: string,
+    windDirDeg: number,
+    windKts: number,
+    weatherLabel: string,
+    callsigns: string[],
+    onCarrier: boolean
+  ): void {
+    if (this.paused || !this.atcEnabled || !this.initialized || this.atcBusy) return;
+    this.atcCooldown -= dt;
+    if (this.atcCooldown > 0) return;
+    this.atcCooldown = 24 + Math.random() * 18;
+
+    const rawCall =
+      callsigns.length > 0
+        ? callsigns[Math.floor(Math.random() * callsigns.length)]
+        : 'QFA421';
+    const spokenCall = formatAviationCallsign(rawCall);
+    const wDir = Math.round(windDirDeg / 10) * 10 || 360;
+
+    if (onCarrier) {
+      const carrierLines: Array<Array<{ text: string; role: AtcRole }>> = [
+        [
+          {
+            text: `USS SkyQuest Air Boss, wind ${wDir} at ${windKts} knots, catapult one is hot and clear for launch.`,
+            role: 'carrier'
+          }
+        ],
+        [
+          { text: `Hornet One, ball, three point two.`, role: 'pilot' },
+          { text: `Roger ball, Paddles has you slightly high, easy power, deck is green.`, role: 'carrier' }
+        ],
+        [
+          {
+            text: `SkyQuest Tower, recovery deck is open, maintain three hundred feet on the break.`,
+            role: 'carrier'
+          }
+        ]
+      ];
+      this.speakAtcExchange(carrierLines[Math.floor(Math.random() * carrierLines.length)]);
+      return;
+    }
+
+    // Authentic two-way multi-speaker aviation VHF radio exchanges!
+    const exchanges: Array<Array<{ text: string; role: AtcRole }>> = [
+      [
+        { text: `${cityLabel} Tower, ${spokenCall}, passing three thousand feet visual.`, role: 'pilot' },
+        {
+          text: `${spokenCall}, ${cityLabel} Tower, roger. Wind ${wDir} at ${windKts} knots, ${weatherLabel}, altimeter two niner niner two.`,
+          role: 'tower'
+        }
+      ],
+      [
+        {
+          text: `${spokenCall}, contact ${cityLabel} Departure on one two four point two, good day.`,
+          role: 'approach'
+        },
+        { text: `One two four point two, ${spokenCall}, see ya.`, role: 'pilot' }
+      ],
+      [
+        {
+          text: `SkyQuest One, ${cityLabel} Approach, traffic twelve o'clock, three miles, ${spokenCall}, report in sight.`,
+          role: 'approach'
+        }
+      ],
+      [
+        {
+          text: `SkyQuest One, ${cityLabel} Tower, cleared visual harbour tour, stay clear of the bridge towers, have a great flight.`,
+          role: 'tower'
+        }
+      ]
+    ];
+    this.speakAtcExchange(exchanges[Math.floor(Math.random() * exchanges.length)]);
+  }
+
+  public playThunder(): void {
+    if (this.paused || !this.ctx || !this.masterGain) return;
+    // Slight realistic speed-of-sound delay after lightning flash
+    const delay = 0.45 + Math.random() * 0.9;
+    const start = this.ctx.currentTime + delay;
+    const dur = 2.6;
+    const bufSize = Math.floor(this.ctx.sampleRate * dur);
+    const buf = this.ctx.createBuffer(1, bufSize, this.ctx.sampleRate);
+    const ch = buf.getChannelData(0);
+    let last = 0;
+    for (let i = 0; i < bufSize; i++) {
+      const t = i / bufSize;
+      const env = Math.sin(Math.min(1, t * 4) * Math.PI * 0.5) * Math.pow(1 - t, 1.55);
+      last = last * 0.92 + (Math.random() * 2 - 1) * 0.25;
+      ch[i] = last * env * 2.2;
+    }
+    const src = this.ctx.createBufferSource();
+    src.buffer = buf;
+    const lp = this.ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.setValueAtTime(160, start);
+    lp.frequency.exponentialRampToValueAtTime(48, start + dur);
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0.65, start);
+    g.gain.exponentialRampToValueAtTime(0.01, start + dur);
+    src.connect(lp);
+    lp.connect(g);
+    g.connect(this.masterGain);
+    src.start(start);
+  }
+
+  public update(
+    state: FlightState,
+    suppressEngineForMic: boolean,
+    isCranking = false,
+    rainIntensity = 0
+  ): void {
+    if (
+      this.paused ||
+      !this.initialized ||
+      !this.ctx ||
+      !this.engineOsc ||
+      !this.engineOsc2 ||
+      !this.engineSubOsc ||
+      !this.engineGain ||
+      !this.engineFilter ||
+      !this.windGain ||
+      !this.windFilter ||
+      !this.stallGain
+    ) {
+      return;
+    }
+
+    const now = this.ctx.currentTime;
+    const rpm = THREE.MathUtils.clamp(state.engineRpmNorm, 0, 1.3);
+    const micDuck = suppressEngineForMic ? 0.32 : 1.0;
+    const atcDuck = this.isAtcSpeaking ? 0.42 : 1.0;
+    const engScale = this.engineVolume * micDuck * atcDuck;
+
+    if (isCranking && !state.engineRunning) {
+      // Rhythmic starter motor chug-chug-chug!
+      const chug = 0.55 + 0.45 * Math.sin(now * 28);
+      this.engineOsc.frequency.setTargetAtTime(28 + chug * 16, now, 0.03);
+      this.engineOsc2.frequency.setTargetAtTime(56 + chug * 20, now, 0.03);
+      this.engineSubOsc.frequency.setTargetAtTime(24, now, 0.04);
+      this.engineFilter.frequency.setTargetAtTime(220, now, 0.04);
+      this.engineGain.gain.setTargetAtTime(0.24 * chug * Math.max(0.15, this.engineVolume), now, 0.03);
+    } else if (this.isProp) {
+      const freq = 34 + rpm * 105;
+      this.engineOsc.frequency.setTargetAtTime(freq, now, 0.06);
+      this.engineOsc2.frequency.setTargetAtTime(freq * 1.98, now, 0.06);
+      this.engineSubOsc.frequency.setTargetAtTime(freq * 0.5, now, 0.06);
+      this.engineFilter.frequency.setTargetAtTime(160 + rpm * 480, now, 0.08);
+      this.engineGain.gain.setTargetAtTime((rpm > 0.02 ? 0.14 + rpm * 0.24 : 0) * engScale, now, 0.08);
+    } else {
+      // Fighter jet twin-turbofan whine + deep core rumble
+      const whine = 280 + rpm * 760;
+      this.engineOsc.frequency.setTargetAtTime(whine, now, 0.08);
+      this.engineOsc2.frequency.setTargetAtTime(75 + rpm * 95, now, 0.08);
+      this.engineSubOsc.frequency.setTargetAtTime(42 + rpm * 38, now, 0.08);
+      this.engineFilter.frequency.setTargetAtTime(600 + rpm * 1700, now, 0.08);
+      this.engineGain.gain.setTargetAtTime((rpm > 0.02 ? 0.09 + rpm * 0.18 : 0) * engScale, now, 0.08);
+    }
+
+    const speedNorm = THREE.MathUtils.clamp(state.airspeedKts / 260, 0, 1.4);
+    const jetRoar =
+      !this.isProp && state.engineRunning
+        ? rpm * (state.afterburnerActive ? 0.52 : 0.22) * this.engineVolume
+        : 0;
+    const airWind = speedNorm * 0.16 * (0.2 + this.engineVolume * 0.8);
+    this.windFilter.frequency.setTargetAtTime(
+      240 + speedNorm * 680 + (state.afterburnerActive ? 220 : 0),
+      now,
+      0.1
+    );
+    this.windGain.gain.setTargetAtTime(Math.min(0.62, airWind + jetRoar) * micDuck * atcDuck, now, 0.1);
+    if (this.rainGain) {
+      this.rainGain.gain.setTargetAtTime(
+        THREE.MathUtils.clamp(rainIntensity, 0, 1) * 0.22 * micDuck,
+        now,
+        0.15
+      );
+    }
+
+    const pulse = Math.sin(now * 26) > 0 ? 1 : 0;
+    this.stallGain.gain.setTargetAtTime(state.stalled ? 0.14 * pulse : 0, now, 0.03);
+  }
+}
