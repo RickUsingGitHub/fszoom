@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
-    <title>SkyQuest VR v1.2.10 — Google 3D Maps Flight Simulator</title>
+    <title>SkyQuest VR v1.2.11 — Google 3D Maps Flight Simulator</title>
     <link rel="stylesheet" href="/src/styles.css" />
   </head>
   <body>
@@ -16,7 +16,7 @@
     <div id="hud-overlay" class="hidden">
       <div class="hud-card hud-telemetry">
         <div class="hud-title-row">
-          <span id="hud-version-badge" class="badge badge-muted">v1.2.10</span>
+          <span id="hud-version-badge" class="badge badge-muted">v1.2.11</span>
           <span id="hud-aircraft-name" class="badge">CESSNA 172</span>
           <span id="hud-mode-badge" class="badge badge-accent">COCKPIT · FORGIVING</span>
           <span id="hud-scenery-badge" class="badge badge-muted">PROCEDURAL BAY</span>
@@ -83,6 +83,13 @@
             <span>Pure 3D (Hide 2D HUD)</span>
             <input type="checkbox" id="chk-hide-2d-hud" />
           </label>
+          <label
+            class="cog-toggle-row"
+            data-tip="Hide all aircraft geometry (cockpit, wings, nose, prop) for an unobstructed floating sky view. Shortcut: Key X"
+          >
+            <span>Hide Aircraft (No Plane)</span>
+            <input type="checkbox" id="chk-hide-aircraft" />
+          </label>
 
           <div class="cog-divider"></div>
 
@@ -140,7 +147,7 @@
       <div class="modal-shell">
         <header class="modal-header">
           <div>
-            <h1>SkyQuest VR <span id="app-version-label" class="ver-tag">v1.2.10</span></h1>
+            <h1>SkyQuest VR <span id="app-version-label" class="ver-tag">v1.2.11</span></h1>
             <p class="subtitle">Quest 2 WebXR &amp; Desktop · Google 3D Maps</p>
           </div>
           <div class="header-right-actions">
@@ -445,7 +452,7 @@
               <div><dt>Mouse Wheel</dt><dd>Zoom cockpit FOV in / out</dd></div>
               <div><dt><kbd>+</kbd> / <kbd>−</kbd> or <kbd>PgUp</kbd> / <kbd>PgDn</kbd></dt><dd>Raise / lower Pilot Seat Height (see over nose)</dd></div>
               <div><dt>Click / Drag 3D Controls</dt><dd>Grab Yoke/Stick, Throttle, Mixture, Trim &amp; flip any switch</dd></div>
-              <div><dt><kbd>O</kbd></dt><dd>Toggle Pure 3D Cockpit (hide/show all 2D HUD &amp; cards)</dd></div>
+              <div><dt><kbd>O</kbd> · <kbd>X</kbd></dt><dd>Hide/Show 2D HUD · Hide/Show Aircraft (also in <strong>⚙</strong>)</dd></div>
               <div><dt><kbd>H</kbd> · <kbd>Esc</kbd></dt><dd>Toggle Help (floating <strong>?</strong>) · Open Hangar (or via <strong>⚙</strong>)</dd></div>
             </dl>
 

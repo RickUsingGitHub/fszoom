@@ -317,6 +317,7 @@ class SkyQuestApp {
   private btnCogMenu = document.getElementById('btn-cog-menu') as HTMLButtonElement;
   private cogPopover = document.getElementById('cog-popover')!;
   private chkHide2dHud = document.getElementById('chk-hide-2d-hud') as HTMLInputElement;
+  private chkHideAircraft = document.getElementById('chk-hide-aircraft') as HTMLInputElement;
   private cogPinned = false;
   private cogCloseTimer: number | null = null;
   private cameraViewsBar = document.getElementById('camera-views-bar')!;
@@ -531,6 +532,7 @@ class SkyQuestApp {
       enableAirTraffic: true,
       enableAtcRadio: true,
       hide2dHud: false,
+      hideAircraft: false,
       engineVolume: 0.45,
       seatHeightOffsetM: 0.06,
       weatherMode: 'live',
@@ -874,6 +876,10 @@ class SkyQuestApp {
       if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
       this.setHide2dHud(this.chkHide2dHud.checked);
     });
+    this.chkHideAircraft.addEventListener('change', () => {
+      if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+      this.setHideAircraft(this.chkHideAircraft.checked);
+    });
 
     // Help & Controls Modal (accessible from both Hangar & live in-flight HUD + H key!)
     document.getElementById('btn-help-hud')!.addEventListener('click', () => {
@@ -935,6 +941,14 @@ class SkyQuestApp {
         ) {
           this.setHide2dHud(!this.settings.hide2dHud);
         }
+      } else if (e.code === 'KeyX' && !e.repeat) {
+        if (
+          this.simRunning &&
+          this.menuModal.classList.contains('hidden') &&
+          this.helpModal.classList.contains('hidden')
+        ) {
+          this.setHideAircraft(!this.settings.hideAircraft);
+        }
       }
     });
   }
@@ -954,6 +968,7 @@ class SkyQuestApp {
     (document.getElementById('chk-air-traffic') as HTMLInputElement).checked = this.settings.enableAirTraffic;
     (document.getElementById('chk-atc-radio') as HTMLInputElement).checked = this.settings.enableAtcRadio;
     this.chkHide2dHud.checked = this.settings.hide2dHud;
+    this.chkHideAircraft.checked = this.settings.hideAircraft;
     const seatCm = Math.round(this.settings.seatHeightOffsetM * 100);
     (document.getElementById('input-seat-height') as HTMLInputElement).value = String(seatCm);
     const seatTxt = `${seatCm >= 0 ? '+' : ''}${seatCm} cm`;
@@ -1372,6 +1387,13 @@ class SkyQuestApp {
     this.applyHudVisibility();
   }
 
+  private setHideAircraft(hide: boolean): void {
+    this.settings.hideAircraft = hide;
+    this.chkHideAircraft.checked = hide;
+    this.aircraftRig?.setAircraftVisible(!hide);
+    this.saveSettings();
+  }
+
   private applyHudVisibility(): void {
     const inFlightUi = this.simRunning && this.menuModal.classList.contains('hidden');
     if (!inFlightUi) return;
@@ -1484,6 +1506,7 @@ class SkyQuestApp {
 
     const cfg = AIRCRAFT_CONFIGS[this.settings.aircraftId];
     this.aircraftRig = buildAircraftRig(cfg);
+    this.aircraftRig.setAircraftVisible(!this.settings.hideAircraft);
     this.scene.add(this.aircraftRig.root);
 
     // Mount XR camera & controllers inside the aircraft cockpit seat!
@@ -1770,15 +1793,19 @@ class SkyQuestApp {
           this.physics.isCranking,
           this.currentWeather.rainIntensity
         );
-        this.audio.tickAmbientAtc(
-          dt,
-          this.getCityDisplayName(),
-          this.currentWeather.windDirDeg,
-          Math.round(this.currentWeather.windSpeedMps * 1.94384),
-          this.currentWeather.label,
-          this.lastTrafficSummary.callsigns,
-          this.lastOpsStatus.onCarrierDeck
-        );
+        const activePreset = LOCATION_PRESETS[this.settings.locationId];
+        this.audio.tickAmbientAtc(dt, {
+          locationId: this.settings.locationId,
+          cityLabel: this.getCityDisplayName(),
+          isAustralia: Boolean(activePreset?.isAustralia),
+          isGoogleTiles: this.world.isUsingGoogleTiles,
+          windDirDeg: this.currentWeather.windDirDeg,
+          windKts: Math.round(this.currentWeather.windSpeedMps * 1.94384),
+          weatherLabel: this.currentWeather.label,
+          altitudeFt: this.physics.state.altitudeFt,
+          callsigns: this.lastTrafficSummary.callsigns,
+          onCarrier: this.lastOpsStatus.onCarrierDeck
+        });
       }
 
       if (this.fallbackBannerTimer > 0) {

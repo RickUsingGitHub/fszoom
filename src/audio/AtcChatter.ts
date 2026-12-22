@@ -1,0 +1,941 @@
+export type AtcRole = 'tower' | 'approach' | 'carrier' | 'pilot' | 'pilot2';
+
+export interface AtcLine {
+  text: string;
+  role: AtcRole;
+  pauseAfterMs?: number;
+}
+
+export interface AmbientAtcContext {
+  locationId: string;
+  cityLabel: string;
+  isAustralia: boolean;
+  isGoogleTiles: boolean;
+  windDirDeg: number;
+  windKts: number;
+  weatherLabel: string;
+  altitudeFt: number;
+  callsigns: string[];
+  onCarrier: boolean;
+}
+
+interface LocationChatterPack {
+  freq: string;
+  facility: 'Tower' | 'Centre' | 'Approach' | 'Traffic';
+  useQnh: boolean;
+  exchanges: Array<(ctx: ResolvedChatterCtx) => AtcLine[]>;
+}
+
+interface ResolvedChatterCtx {
+  city: string;
+  call1: string;
+  call2: string;
+  windDir: number;
+  windKts: number;
+  weather: string;
+  pressureCall: string;
+  altRounded: number;
+  freq: string;
+}
+
+const AIRLINE_CALLSIGNS: Record<string, string> = {
+  QFA: 'Qantas',
+  VOZ: 'Velocity',
+  JST: 'Jetstar',
+  ANZ: 'New Zealand',
+  REX: 'Rex',
+  SIA: 'Singapore',
+  UAE: 'Emirates',
+  UAL: 'United',
+  SWA: 'Southwest',
+  ASA: 'Alaska',
+  DAL: 'Delta',
+  AAL: 'American',
+  JBU: 'JetBlue',
+  BAW: 'Speedbird',
+  ANA: 'All Nippon',
+  JAL: 'Japan Air',
+  AFR: 'Air France',
+  SWR: 'Swiss',
+  DLH: 'Lufthansa',
+  KLM: 'KLM',
+  EZY: 'Easy',
+  SKW: 'SkyWest'
+};
+
+export function formatAviationCallsign(raw: string): string {
+  const clean = raw.trim().toUpperCase();
+  const match = clean.match(/^([A-Z]{3})(\d+[A-Z]?)$/);
+  const digitWord = (ch: string) =>
+    ({
+      '0': 'zero',
+      '1': 'one',
+      '2': 'two',
+      '3': 'three',
+      '4': 'four',
+      '5': 'five',
+      '6': 'six',
+      '7': 'seven',
+      '8': 'eight',
+      '9': 'niner'
+    }[ch] || ch);
+  if (match && AIRLINE_CALLSIGNS[match[1]]) {
+    const numSpoken = match[2].split('').map(digitWord).join(' ');
+    return `${AIRLINE_CALLSIGNS[match[1]]} ${numSpoken}`;
+  }
+  return clean
+    .replace(/\d/g, (d) => ` ${digitWord(d)} `)
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function makePressurePhrase(useQnh: boolean): string {
+  if (useQnh) {
+    const vals = [
+      'QNH one zero one three',
+      'QNH one zero one seven',
+      'QNH one zero two one',
+      'QNH one zero one five'
+    ];
+    return vals[Math.floor(Math.random() * vals.length)];
+  }
+  const vals = [
+    'altimeter two niner niner two',
+    'altimeter three zero zero four',
+    'altimeter two niner eight eight'
+  ];
+  return vals[Math.floor(Math.random() * vals.length)];
+}
+
+// Per-location tailored aviation radio chatter — accurate landmarks, frequencies & regional airspace!
+const LOCATION_PACKS: Record<string, LocationChatterPack> = {
+  // ==================== NEW SOUTH WALES ====================
+  sydney: {
+    freq: 'one two four decimal four',
+    facility: 'Tower',
+    useQnh: true,
+    exchanges: [
+      (c) => [
+        { text: `Sydney Tower, SkyQuest One, tracking Harbour Scenic One past Bennelong Point.`, role: 'pilot' },
+        { text: `SkyQuest One, Sydney Tower, cleared Harbour Scenic, stay east of the Harbour Bridge at fifteen hundred, ${c.pressureCall}.`, role: 'tower' }
+      ],
+      (c) => [
+        { text: `Sydney Approach, ${c.call1}, passing North Head southbound at four thousand.`, role: 'pilot2' },
+        { text: `${c.call1}, Sydney Approach, identified. Expect runway one six right, wind ${c.windDir} at ${c.windKts} knots.`, role: 'approach' }
+      ],
+      () => [
+        { text: `Rose Bay Traffic, Seaplane Bravo Echo X-ray, departing Rose Bay for Palm Beach, climbing through five hundred.`, role: 'pilot2' },
+        { text: `Copied Bravo Echo X-ray, helicopter inbound from Fort Denison at eight hundred, keeping clear west.`, role: 'pilot' }
+      ],
+      (c) => [
+        { text: `SkyQuest One, Sydney Radar, traffic one o'clock, two miles, ${c.call2} crossing Sydney Heads northbound, report visual.`, role: 'approach' },
+        { text: `Traffic in sight, SkyQuest One.`, role: 'pilot' }
+      ],
+      (c) => [
+        { text: `${c.call1}, contact Sydney Departure on ${c.freq}, g'day.`, role: 'tower' },
+        { text: `${c.freq}, ${c.call1}, cheers.`, role: 'pilot2' }
+      ]
+    ]
+  },
+  katoomba: {
+    freq: 'one two six decimal seven',
+    facility: 'Traffic',
+    useQnh: true,
+    exchanges: [
+      (c) => [
+        { text: `Katoomba Traffic, SkyQuest One, overhead Echo Point and the Three Sisters at ${c.altRounded} feet, tracking west along Jamison Valley.`, role: 'pilot' },
+        { text: `Katoomba Traffic, Blue Mountains Chopper Two is orbiting Narrow Neck five hundred below, we have you visual.`, role: 'pilot2' }
+      ],
+      (c) => [
+        { text: `Melbourne Centre, ${c.call1}, passing Mount Victoria westbound at six thousand five hundred, ${c.weather}.`, role: 'pilot2' },
+        { text: `${c.call1}, Melbourne Centre, ${c.pressureCall}, watch for moderate ridge turbulence off the Blue Mountains escarpment.`, role: 'approach' }
+      ],
+      () => [
+        { text: `Katoomba Traffic, Cessna Victor Hotel Lima, inbound from Megalong Valley for Katoomba strip, five miles southwest.`, role: 'pilot2' },
+        { text: `Victor Hotel Lima, Katoomba CTAF, wind favouring zero six, watch the downdraft off the cliff edge.`, role: 'tower' }
+      ],
+      (c) => [
+        { text: `SkyQuest One, Sydney Centre, Blue Mountains area ${c.pressureCall}, wind ${c.windDir} at ${c.windKts} knots across the ridge.`, role: 'approach' }
+      ]
+    ]
+  },
+  hunter_valley: {
+    freq: 'one two six decimal seven',
+    facility: 'Traffic',
+    useQnh: true,
+    exchanges: [
+      () => [
+        { text: `Cessnock Traffic, Balloon Alpha Seven, drifting northeast across Pokolbin vineyards at twelve hundred feet.`, role: 'pilot2' },
+        { text: `Copied Balloon Alpha Seven, SkyQuest One has you in sight, remaining well clear south over Brokenback Range.`, role: 'pilot' }
+      ],
+      (c) => [
+        { text: `Williamtown Approach, ${c.call1}, tracking Maitland to Pokolbin at three thousand five hundred, ${c.weather}.`, role: 'pilot2' },
+        { text: `${c.call1}, Williamtown Approach, remain west of the Hunter restricted boundary, ${c.pressureCall}.`, role: 'approach' }
+      ],
+      (c) => [
+        { text: `Cessnock Traffic, Cherokee Charlie Golf Echo, turning base runway three five, Pokolbin wind ${c.windDir} at ${c.windKts} knots.`, role: 'pilot2' }
+      ],
+      () => [
+        { text: `Hunter Valley Traffic, Tiger Moth joyflight departing Cessnock for Broke and Lovedale vineyards, climbing through fifteen hundred.`, role: 'pilot' }
+      ]
+    ]
+  },
+  newcastle: {
+    freq: 'one three five decimal seven',
+    facility: 'Approach',
+    useQnh: true,
+    exchanges: [
+      (c) => [
+        { text: `Williamtown Approach, SkyQuest One, coastal scenic inbound past Nobbys Head at ${c.altRounded} feet.`, role: 'pilot' },
+        { text: `SkyQuest One, Williamtown Approach, cleared coastal lane south of Stockton Bight, ${c.pressureCall}.`, role: 'approach' }
+      ],
+      (c) => [
+        { text: `Newcastle Tower, ${c.call1}, ten miles south over Lake Macquarie, inbound full stop.`, role: 'pilot2' },
+        { text: `${c.call1}, cleared visual approach runway three zero, wind ${c.windDir} at ${c.windKts} knots.`, role: 'tower' }
+      ],
+      () => [
+        { text: `Newcastle Coastal Traffic, Rescue Helicopter Four, departing John Hunter Hospital tracking Bar Beach southbound at one thousand.`, role: 'pilot2' }
+      ],
+      () => [
+        { text: `Williamtown Approach, caution fast military jet departures northeast over Stockton Beach, maintain coastal VFR lane.`, role: 'approach' }
+      ]
+    ]
+  },
+  byron_bay: {
+    freq: 'one two four decimal two',
+    facility: 'Traffic',
+    useQnh: true,
+    exchanges: [
+      () => [
+        { text: `Ballina Byron Traffic, Jump Plane Mike Oscar Kilo, two minutes to parachute drop over Tyagarah at twelve thousand feet.`, role: 'pilot2' },
+        { text: `Copied Mike Oscar Kilo, SkyQuest One tracking east around Cape Byron Lighthouse, staying well clear of the drop zone.`, role: 'pilot' }
+      ],
+      (c) => [
+        { text: `Ballina Traffic, ${c.call1}, overhead Lennox Head inbound runway zero six, ${c.weather}, wind ${c.windDir} at ${c.windKts} knots.`, role: 'pilot2' },
+        { text: `${c.call1}, Brisbane Centre, no reported IFR traffic, ${c.pressureCall}.`, role: 'approach' }
+      ],
+      () => [
+        { text: `Byron Coastal Traffic, Shark Patrol One, orbiting Julian Rocks and Main Beach at five hundred feet.`, role: 'pilot2' }
+      ],
+      () => [
+        { text: `Byron Traffic, ultralight Tango Uniform Alpha, departing Tyagarah northbound along Belongil Beach.`, role: 'pilot2' }
+      ]
+    ]
+  },
+  wollongong: {
+    freq: 'one two seven decimal three',
+    facility: 'Traffic',
+    useQnh: true,
+    exchanges: [
+      () => [
+        { text: `Illawarra Traffic, caution hang gliders and paragliders operating off Bald Hill and Stanwell Park up to two thousand feet.`, role: 'tower' },
+        { text: `Thanks for the heads up, SkyQuest One tracking seaward of Sea Cliff Bridge.`, role: 'pilot' }
+      ],
+      (c) => [
+        { text: `Shellharbour Traffic, ${c.call1}, passing Five Islands inbound for runway one six, wind ${c.windDir} at ${c.windKts} knots.`, role: 'pilot2' },
+        { text: `${c.call1}, Shellharbour CTAF, circuit clear, watch mechanical lift off the Illawarra Escarpment.`, role: 'approach' }
+      ],
+      (c) => [
+        { text: `Sydney Radar, SkyQuest One, coastal southbound past Wollongong Lighthouse, ${c.pressureCall}.`, role: 'pilot' },
+        { text: `SkyQuest One, Sydney Radar, flight following active, enjoy the coast.`, role: 'approach' }
+      ]
+    ]
+  },
+  kosciuszko: {
+    freq: 'one two five decimal zero',
+    facility: 'Centre',
+    useQnh: true,
+    exchanges: [
+      (c) => [
+        { text: `Melbourne Centre, SkyQuest One, scenic flight over Mount Kosciuszko and the Main Range at ${c.altRounded} feet.`, role: 'pilot' },
+        { text: `SkyQuest One, Melbourne Centre, ${c.pressureCall}. Caution moderate mountain wave and rotor turbulence leeward of the Snowy peaks.`, role: 'approach' }
+      ],
+      (c) => [
+        { text: `Snowy Mountains Traffic, Alpine Chopper Three, lifting off Jindabyne tracking up Thredbo Valley to Charlotte Pass.`, role: 'pilot2' },
+        { text: `Copied Alpine Chopper Three, we are holding north over Perisher Valley, wind ${c.windDir} at ${c.windKts} knots.`, role: 'pilot' }
+      ],
+      (c) => [
+        { text: `Melbourne Centre, ${c.call1}, crossing Mount Kosciuszko northbound at flight level one two zero, smooth air above the ridge.`, role: 'pilot2' },
+        { text: `${c.call1}, roger, thanks for the ride report, ${c.weather} across the Snowy Mountains.`, role: 'approach' }
+      ],
+      () => [
+        { text: `Cooma Snowy Mountains Traffic, King Air Echo Delta Foxtrot, ten miles south over Lake Jindabyne, descending on the visual.`, role: 'pilot2' }
+      ],
+      () => [
+        { text: `Snowy Mountains Area Traffic, glider competition operating along the Crackenback ridge up to nine thousand five hundred.`, role: 'tower' }
+      ]
+    ]
+  },
+
+  // ==================== VICTORIA ====================
+  melbourne: {
+    freq: 'one two zero decimal five',
+    facility: 'Tower',
+    useQnh: true,
+    exchanges: [
+      (c) => [
+        { text: `Melbourne Radar, SkyQuest One, city orbit east of the MCG and Yarra River, ${c.pressureCall}.`, role: 'pilot' },
+        { text: `SkyQuest One, Melbourne Radar, remain clear of Tullamarine arrival track, wind ${c.windDir} at ${c.windKts} knots.`, role: 'approach' }
+      ],
+      (c) => [
+        { text: `Essendon Tower, ${c.call1}, inbound via Bolte Bridge at two thousand.`, role: 'pilot2' },
+        { text: `${c.call1}, Essendon Tower, cleared visual runway two six, ${c.weather}.`, role: 'tower' }
+      ],
+      () => [
+        { text: `Moorabbin Approach, Police Airwing departing Yarra helipad westbound along Port Phillip Bay.`, role: 'pilot2' }
+      ]
+    ]
+  },
+  twelve_apostles: {
+    freq: 'one two six decimal seven',
+    facility: 'Traffic',
+    useQnh: true,
+    exchanges: [
+      () => [
+        { text: `Port Campbell Traffic, Apostles Heli Four, lifting off Visitor Pad for Loch Ard Gorge and the sea stacks, clockwise orbit at one thousand.`, role: 'pilot2' },
+        { text: `Copied Apostles Heli Four, SkyQuest One tracking offshore seaward of the limestone cliffs.`, role: 'pilot' }
+      ],
+      (c) => [
+        { text: `Melbourne Centre, ${c.call1}, Great Ocean Road coastal scenic eastbound past Cape Otway, ${c.pressureCall}.`, role: 'pilot2' },
+        { text: `${c.call1}, Melbourne Centre, Southern Ocean wind ${c.windDir} at ${c.windKts} knots, enjoy the coast.`, role: 'approach' }
+      ],
+      () => [
+        { text: `Great Ocean Road Traffic, Cessna Bravo Golf Sierra, tracking Peterborough to Apollo Bay at two thousand five hundred.`, role: 'pilot2' }
+      ]
+    ]
+  },
+  yarra_valley: {
+    freq: 'one two six decimal seven',
+    facility: 'Traffic',
+    useQnh: true,
+    exchanges: [
+      () => [
+        { text: `Coldstream Traffic, hot air balloon cluster airborne near Yarra Glen drifting toward Healesville up to two thousand feet.`, role: 'pilot2' },
+        { text: `Thanks for the call, staying south over the Dandenong Ranges.`, role: 'pilot' }
+      ],
+      (c) => [
+        { text: `Lilydale Traffic, Warrior Hotel Romeo Tango, downwind runway one eight left, wind ${c.windDir} at ${c.windKts} knots, ${c.weather}.`, role: 'pilot2' }
+      ],
+      (c) => [
+        { text: `Melbourne Centre, SkyQuest One, scenic flight over Yarra Valley vineyards, ${c.pressureCall}.`, role: 'pilot' },
+        { text: `SkyQuest One, Melbourne Centre, flight following active, watch light training traffic around Coldstream and Lilydale.`, role: 'approach' }
+      ]
+    ]
+  },
+  phillip_island: {
+    freq: 'one two six decimal seven',
+    facility: 'Traffic',
+    useQnh: true,
+    exchanges: [
+      (c) => [
+        { text: `Phillip Island Traffic, SkyQuest One, orbiting Cape Woolamai and the Grand Prix Circuit at ${c.altRounded} feet.`, role: 'pilot' },
+        { text: `Phillip Island Traffic, Cherokee Victor Lima, inbound from San Remo across Western Port Bay at fifteen hundred.`, role: 'pilot2' }
+      ],
+      (c) => [
+        { text: `Melbourne Centre, ${c.call1}, crossing Bass Strait northbound via Cowes, ${c.pressureCall}, wind ${c.windDir} at ${c.windKts} knots.`, role: 'pilot2' },
+        { text: `${c.call1}, Melbourne Centre, roger, clear into Moorabbin lane.`, role: 'approach' }
+      ]
+    ]
+  },
+  wilsons_prom: {
+    freq: 'one two three decimal nine',
+    facility: 'Centre',
+    useQnh: true,
+    exchanges: [
+      (c) => [
+        { text: `Melbourne Centre, SkyQuest One, rounding South Point Lighthouse and Squeaky Beach on Wilsons Promontory.`, role: 'pilot' },
+        { text: `SkyQuest One, Melbourne Centre, ${c.pressureCall}, brisk Bass Strait breeze ${c.windDir} at ${c.windKts} knots, report coasting north at Tidal River.`, role: 'approach' }
+      ],
+      () => [
+        { text: `Promontory Traffic, twin Otter inbound from Flinders Island crossing Oberon Bay at four thousand five hundred.`, role: 'pilot2' }
+      ]
+    ]
+  },
+
+  // ==================== QUEENSLAND ====================
+  gold_coast: {
+    freq: 'one one eight decimal seven',
+    facility: 'Tower',
+    useQnh: true,
+    exchanges: [
+      (c) => [
+        { text: `Gold Coast Tower, SkyQuest One, coastal lane past Surfers Paradise high-rises at fifteen hundred.`, role: 'pilot' },
+        { text: `SkyQuest One, Gold Coast Tower, cleared coastal northbound past South Stradbroke, ${c.pressureCall}, wind ${c.windDir} at ${c.windKts} knots.`, role: 'tower' }
+      ],
+      (c) => [
+        { text: `Gold Coast Approach, ${c.call1}, passing Burleigh Heads on visual for runway one four.`, role: 'pilot2' },
+        { text: `${c.call1}, cleared to land runway one four, watch Seaworld helipad traffic offshore.`, role: 'approach' }
+      ]
+    ]
+  },
+  brisbane: {
+    freq: 'one two zero decimal five',
+    facility: 'Tower',
+    useQnh: true,
+    exchanges: [
+      (c) => [
+        { text: `Brisbane Tower, SkyQuest One, city scenic tracking the Brisbane River past Story Bridge.`, role: 'pilot' },
+        { text: `SkyQuest One, Brisbane Tower, stay west of the main jet arrival corridor, ${c.pressureCall}, wind ${c.windDir} at ${c.windKts} knots.`, role: 'tower' }
+      ],
+      (c) => [
+        { text: `Brisbane Approach, ${c.call1}, crossing Moreton Bay from Mount Coot-tha, descending through five thousand.`, role: 'pilot2' },
+        { text: `${c.call1}, Brisbane Approach, expect runway zero one right, ${c.weather}.`, role: 'approach' }
+      ]
+    ]
+  },
+  whitsundays: {
+    freq: 'one one eight decimal seven',
+    facility: 'Tower',
+    useQnh: true,
+    exchanges: [
+      (c) => [
+        { text: `Hamilton Island Tower, SkyQuest One, scenic transit over Whitehaven Beach and Hill Inlet at ${c.altRounded} feet.`, role: 'pilot' },
+        { text: `SkyQuest One, Hamilton Island Tower, roger, watch seaplane departures from Whitehaven southern cove, ${c.pressureCall}.`, role: 'tower' }
+      ],
+      (c) => [
+        { text: `Whitsunday Traffic, Air Whitsunday Seaplane Two, lifting off Hardy Reef inbound Shute Harbour, wind ${c.windDir} at ${c.windKts} knots.`, role: 'pilot2' }
+      ],
+      (c) => [
+        { text: `Hamilton Tower, ${c.call1}, ten miles northwest over Hook Island, visual approach runway one four.`, role: 'pilot2' },
+        { text: `${c.call1}, Hamilton Tower, cleared visual approach, watch gusty crosswind off Dent Passage.`, role: 'tower' }
+      ]
+    ]
+  },
+  cairns: {
+    freq: 'one one eight decimal four',
+    facility: 'Approach',
+    useQnh: true,
+    exchanges: [
+      (c) => [
+        { text: `Cairns Approach, SkyQuest One, departing Trinity Inlet toward Green Island and the Great Barrier Reef.`, role: 'pilot' },
+        { text: `SkyQuest One, Cairns Approach, cleared coastal reef scenic, ${c.pressureCall}, watch tropical showers building over Kuranda Range.`, role: 'approach' }
+      ],
+      (c) => [
+        { text: `Cairns Tower, ${c.call1}, ten miles east inbound from Fitzroy Island, wind ${c.windDir} at ${c.windKts} knots.`, role: 'pilot2' },
+        { text: `${c.call1}, Cairns Tower, cleared visual runway one five, ${c.weather}.`, role: 'tower' }
+      ]
+    ]
+  },
+  noosa: {
+    freq: 'one two four decimal four',
+    facility: 'Tower',
+    useQnh: true,
+    exchanges: [
+      (c) => [
+        { text: `Sunshine Coast Tower, SkyQuest One, rounding Noosa Heads National Park and Laguna Bay at fifteen hundred.`, role: 'pilot' },
+        { text: `SkyQuest One, Sunshine Coast Tower, cleared coastal track toward Teewah Beach, ${c.pressureCall}, wind ${c.windDir} at ${c.windKts} knots.`, role: 'tower' }
+      ],
+      (c) => [
+        { text: `Sunshine Coast Approach, ${c.call1}, descending past Coolum for Maroochydore runway one three.`, role: 'pilot2' },
+        { text: `${c.call1}, cleared visual approach, g'day.`, role: 'approach' }
+      ]
+    ]
+  },
+
+  // ==================== WESTERN AUSTRALIA ====================
+  perth: {
+    freq: 'one two seven decimal four',
+    facility: 'Tower',
+    useQnh: true,
+    exchanges: [
+      (c) => [
+        { text: `Perth Tower, SkyQuest One, Swan River scenic orbit passing Kings Park and Elizabeth Quay.`, role: 'pilot' },
+        { text: `SkyQuest One, Perth Tower, cleared city scenic, Fremantle Doctor sea breeze ${c.windDir} at ${c.windKts} knots, ${c.pressureCall}.`, role: 'tower' }
+      ],
+      (c) => [
+        { text: `Perth Approach, ${c.call1}, passing Rottnest eastbound on arrival for runway two one.`, role: 'pilot2' },
+        { text: `${c.call1}, Perth Approach, descend to four thousand, watch Jandakot VFR traffic south of the river.`, role: 'approach' }
+      ]
+    ]
+  },
+  rottnest: {
+    freq: 'one two six decimal seven',
+    facility: 'Traffic',
+    useQnh: true,
+    exchanges: [
+      (c) => [
+        { text: `Rottnest Traffic, Air Taxi Charlie Alpha Bravo, departing Thomson Bay eastbound for Jandakot, wind ${c.windDir} at ${c.windKts} knots.`, role: 'pilot2' },
+        { text: `Copied Charlie Alpha Bravo, SkyQuest One orbiting Wadjemup Lighthouse at ${c.altRounded} feet.`, role: 'pilot' }
+      ],
+      (c) => [
+        { text: `Perth Centre, SkyQuest One, circling Rottnest turquoise bays, ${c.pressureCall}, crystal clear visibility.`, role: 'pilot' },
+        { text: `SkyQuest One, Perth Centre, roger, watch island shuttle arrivals from the east.`, role: 'approach' }
+      ]
+    ]
+  },
+  margaret_river: {
+    freq: 'one two six decimal seven',
+    facility: 'Traffic',
+    useQnh: true,
+    exchanges: [
+      (c) => [
+        { text: `Busselton Margaret River Traffic, SkyQuest One, coastal scenic passing Surfers Point and Cape Leeuwin ridge.`, role: 'pilot' },
+        { text: `Margaret River Traffic, charter twin departing Busselton southwestbound at three thousand, ${c.pressureCall}.`, role: 'pilot2' }
+      ],
+      (c) => [
+        { text: `Perth Centre, ${c.call1}, tracking north along the Leeuwin Naturaliste coast, Indian Ocean breeze ${c.windDir} at ${c.windKts} knots.`, role: 'pilot2' },
+        { text: `${c.call1}, Perth Centre, roger, smooth flight up the coast.`, role: 'approach' }
+      ]
+    ]
+  },
+  broome: {
+    freq: 'one two six decimal zero',
+    facility: 'Traffic',
+    useQnh: true,
+    exchanges: [
+      (c) => [
+        { text: `Broome Traffic, Horizontal Falls Seaplane Three, inbound over Cable Beach descending for Broome runway one zero.`, role: 'pilot2' },
+        { text: `Copied Seaplane Three, SkyQuest One tracking south over Roebuck Bay red cliffs, ${c.pressureCall}.`, role: 'pilot' }
+      ],
+      (c) => [
+        { text: `Broome Tower, ${c.call1}, fifteen miles northeast over Kimberley coast, wind ${c.windDir} at ${c.windKts} knots, ${c.weather}.`, role: 'pilot2' },
+        { text: `${c.call1}, Broome Tower, cleared visual approach, watch coastal haze over Gantheaume Point.`, role: 'tower' }
+      ]
+    ]
+  },
+
+  // ==================== SOUTH AUSTRALIA ====================
+  adelaide: {
+    freq: 'one two zero decimal five',
+    facility: 'Tower',
+    useQnh: true,
+    exchanges: [
+      (c) => [
+        { text: `Adelaide Tower, SkyQuest One, city scenic tracking Adelaide Oval and Glenelg Jetty.`, role: 'pilot' },
+        { text: `SkyQuest One, Adelaide Tower, cleared coastal northbound, ${c.pressureCall}, wind ${c.windDir} at ${c.windKts} knots.`, role: 'tower' }
+      ],
+      (c) => [
+        { text: `Adelaide Approach, ${c.call1}, passing Mount Lofty descending for runway two three.`, role: 'pilot2' },
+        { text: `${c.call1}, Adelaide Approach, cleared visual, watch Parafield training aircraft north of the city.`, role: 'approach' }
+      ]
+    ]
+  },
+  barossa: {
+    freq: 'one two six decimal seven',
+    facility: 'Traffic',
+    useQnh: true,
+    exchanges: [
+      () => [
+        { text: `Gawler Barossa Traffic, Glider Tug Alpha Two, towing glider northeast toward Tanunda vineyards, climbing through three thousand.`, role: 'pilot2' },
+        { text: `Copied Alpha Two, SkyQuest One keeping a sharp lookout over Lyndoch hills.`, role: 'pilot' }
+      ],
+      (c) => [
+        { text: `Adelaide Approach, SkyQuest One, Barossa Valley scenic flight, ${c.pressureCall}, wind ${c.windDir} at ${c.windKts} knots.`, role: 'pilot' },
+        { text: `SkyQuest One, Adelaide Approach, flight following active, enjoy the valley.`, role: 'approach' }
+      ]
+    ]
+  },
+  kangaroo_island: {
+    freq: 'one two six decimal seven',
+    facility: 'Traffic',
+    useQnh: true,
+    exchanges: [
+      (c) => [
+        { text: `Kingscote Traffic, ${c.call1}, crossing Backstairs Passage inbound from Adelaide, wind ${c.windDir} at ${c.windKts} knots.`, role: 'pilot2' },
+        { text: `Copied ${c.call1}, SkyQuest One scenic orbiting Remarkable Rocks and Flinders Chase cliffs.`, role: 'pilot' }
+      ],
+      (c) => [
+        { text: `Melbourne Centre, SkyQuest One, coastal west end of Kangaroo Island near Admirals Arch, ${c.pressureCall}.`, role: 'pilot' },
+        { text: `SkyQuest One, Melbourne Centre, roger, Southern Ocean swells strong today, fly safe.`, role: 'approach' }
+      ]
+    ]
+  },
+  flinders_ranges: {
+    freq: 'one two six decimal seven',
+    facility: 'Traffic',
+    useQnh: true,
+    exchanges: [
+      (c) => [
+        { text: `Wilpena Traffic, Outback Scenic Two, departing Rawnsley Park for clockwise orbit of Wilpena Pound at five thousand feet.`, role: 'pilot2' },
+        { text: `Copied Outback Scenic Two, SkyQuest One passing St Mary Peak ridge, ${c.pressureCall}.`, role: 'pilot' }
+      ],
+      (c) => [
+        { text: `Melbourne Centre, SkyQuest One, Flinders Ranges scenic, ${c.weather}, light desert thermals over the amphitheatre.`, role: 'pilot' },
+        { text: `SkyQuest One, Melbourne Centre, roger, wind ${c.windDir} at ${c.windKts} knots, have a great flight.`, role: 'approach' }
+      ]
+    ]
+  },
+
+  // ==================== TASMANIA ====================
+  hobart: {
+    freq: 'one one eight decimal one',
+    facility: 'Tower',
+    useQnh: true,
+    exchanges: [
+      (c) => [
+        { text: `Hobart Tower, SkyQuest One, scenic pass along kunanyi Mount Wellington and the Derwent River.`, role: 'pilot' },
+        { text: `SkyQuest One, Hobart Tower, cleared Derwent scenic, ${c.pressureCall}, watch mechanical turbulence off Mount Wellington in ${c.windKts} knot winds.`, role: 'tower' }
+      ],
+      (c) => [
+        { text: `Hobart Approach, ${c.call1}, passing MONA peninsula inbound runway one two.`, role: 'pilot2' },
+        { text: `${c.call1}, Hobart Approach, cleared visual approach, watch Cambridge scenic traffic east of the river.`, role: 'approach' }
+      ]
+    ]
+  },
+  cradle_mountain: {
+    freq: 'one two five decimal zero',
+    facility: 'Centre',
+    useQnh: true,
+    exchanges: [
+      (c) => [
+        { text: `Melbourne Centre, SkyQuest One, Tasmanian Highlands scenic overhead Dove Lake and Cradle Mountain.`, role: 'pilot' },
+        { text: `SkyQuest One, Melbourne Centre, ${c.pressureCall}, watch rapid cloud build-up and highland lee waves along Barn Bluff.`, role: 'approach' }
+      ],
+      (c) => [
+        { text: `Cradle Valley Traffic, wilderness charter Echo Kilo Sierra, inbound from Strahan tracking north of the Overland Track, wind ${c.windDir} at ${c.windKts} knots.`, role: 'pilot2' }
+      ]
+    ]
+  },
+  wineglass_bay: {
+    freq: 'one two six decimal seven',
+    facility: 'Traffic',
+    useQnh: true,
+    exchanges: [
+      (c) => [
+        { text: `Freycinet Traffic, East Coast Scenic One, orbiting The Hazards granite peaks and Wineglass Bay at ${c.altRounded} feet.`, role: 'pilot2' },
+        { text: `Copied Scenic One, SkyQuest One passing Schouten Island northbound, ${c.pressureCall}.`, role: 'pilot' }
+      ],
+      (c) => [
+        { text: `Melbourne Centre, SkyQuest One, Freycinet Peninsula coastal flight, wind ${c.windDir} at ${c.windKts} knots, ${c.weather}.`, role: 'pilot' },
+        { text: `SkyQuest One, Melbourne Centre, roger, watch light charter traffic out of Friendly Beaches.`, role: 'approach' }
+      ]
+    ]
+  },
+  port_arthur: {
+    freq: 'one two five decimal five',
+    facility: 'Approach',
+    useQnh: true,
+    exchanges: [
+      (c) => [
+        { text: `Hobart Approach, SkyQuest One, scenic pass along Cape Pillar dolerite sea cliffs and Tasman Island.`, role: 'pilot' },
+        { text: `SkyQuest One, Hobart Approach, ${c.pressureCall}, watch strong Southern Ocean updrafts off the sea cliffs, wind ${c.windDir} at ${c.windKts} knots.`, role: 'approach' }
+      ],
+      () => [
+        { text: `Tasman Peninsula Traffic, seaplane Bravo Tango Mike, departing Port Arthur bay westbound toward Storm Bay.`, role: 'pilot2' }
+      ]
+    ]
+  },
+
+  // ==================== NORTHERN TERRITORY ====================
+  uluru: {
+    freq: 'one two six decimal seven',
+    facility: 'Traffic',
+    useQnh: true,
+    exchanges: [
+      (c) => [
+        { text: `Yulara Traffic, SkyQuest One, joining the clockwise scenic circuit around Uluru at ${c.altRounded} feet.`, role: 'pilot' },
+        { text: `Yulara Traffic, Red Centre Chopper Five is outbound west toward Kata Tjuta at three thousand five hundred, ${c.pressureCall}.`, role: 'pilot2' }
+      ],
+      (c) => [
+        { text: `Yulara Traffic, ${c.call1}, fifteen miles east inbound Connellan runway one three, wind ${c.windDir} at ${c.windKts} knots.`, role: 'pilot2' },
+        { text: `${c.call1}, Brisbane Centre, no conflicting IFR, remember sacred site exclusion over the monolith.`, role: 'approach' }
+      ]
+    ]
+  },
+  kata_tjuta: {
+    freq: 'one two six decimal seven',
+    facility: 'Traffic',
+    useQnh: true,
+    exchanges: [
+      (c) => [
+        { text: `Yulara Traffic, SkyQuest One, scenic orbit around the Kata Tjuta sandstone domes and Valley of the Winds.`, role: 'pilot' },
+        { text: `Yulara Traffic, Outback Air Two returning eastbound to Connellan, ${c.pressureCall}, light red desert thermals today.`, role: 'pilot2' }
+      ],
+      (c) => [
+        { text: `Brisbane Centre, ${c.call1}, passing The Olgas westbound, ${c.weather}, wind ${c.windDir} at ${c.windKts} knots.`, role: 'pilot2' },
+        { text: `${c.call1}, Brisbane Centre, roger, clear skies across the Red Centre.`, role: 'approach' }
+      ]
+    ]
+  },
+  darwin: {
+    freq: 'one three three decimal one',
+    facility: 'Tower',
+    useQnh: true,
+    exchanges: [
+      (c) => [
+        { text: `Darwin Tower, SkyQuest One, harbour scenic past Mindil Beach and Stokes Hill Wharf.`, role: 'pilot' },
+        { text: `SkyQuest One, Darwin Tower, cleared harbour visual, ${c.pressureCall}, wind ${c.windDir} at ${c.windKts} knots.`, role: 'tower' }
+      ],
+      (c) => [
+        { text: `Darwin Approach, ${c.call1}, inbound from Tiwi Islands over Beagle Gulf, ${c.weather}.`, role: 'pilot2' },
+        { text: `${c.call1}, Darwin Approach, cleared runway two niner, watch RAAF military jet circuit traffic.`, role: 'approach' }
+      ]
+    ]
+  },
+  kakadu: {
+    freq: 'one two six decimal seven',
+    facility: 'Traffic',
+    useQnh: true,
+    exchanges: [
+      (c) => [
+        { text: `Jabiru Traffic, Kakadu Air Four, tracking the Arnhem Land sandstone escarpment toward Jim Jim Falls at four thousand.`, role: 'pilot2' },
+        { text: `Copied Kakadu Air Four, SkyQuest One crossing Yellow Water floodplains westbound, ${c.pressureCall}.`, role: 'pilot' }
+      ],
+      (c) => [
+        { text: `Brisbane Centre, SkyQuest One, Kakadu escarpment scenic, wind ${c.windDir} at ${c.windKts} knots, ${c.weather}.`, role: 'pilot' },
+        { text: `SkyQuest One, Brisbane Centre, watch afternoon tropical build-ups along the plateau.`, role: 'approach' }
+      ]
+    ]
+  },
+
+  // ==================== ACT ====================
+  canberra: {
+    freq: 'one one eight decimal seven',
+    facility: 'Tower',
+    useQnh: true,
+    exchanges: [
+      (c) => [
+        { text: `Canberra Tower, SkyQuest One, scenic orbit over Lake Burley Griffin, staying clear of Black Mountain Tower.`, role: 'pilot' },
+        { text: `SkyQuest One, Canberra Tower, cleared lake visual, remain clear of the Parliament House restricted zone, ${c.pressureCall}.`, role: 'tower' }
+      ],
+      (c) => [
+        { text: `Canberra Approach, ${c.call1}, ten miles north descending for runway three five, wind ${c.windDir} at ${c.windKts} knots.`, role: 'pilot2' },
+        { text: `${c.call1}, Canberra Approach, cleared visual approach, ${c.weather}.`, role: 'approach' }
+      ]
+    ]
+  },
+  namadgi: {
+    freq: 'one two four decimal five',
+    facility: 'Approach',
+    useQnh: true,
+    exchanges: [
+      (c) => [
+        { text: `Canberra Approach, SkyQuest One, mountain scenic over Namadgi and the Brindabella Ranges.`, role: 'pilot' },
+        { text: `SkyQuest One, Canberra Approach, ${c.pressureCall}, watch ridge turbulence over Tidbinbilla Valley and Mount Bimberi.`, role: 'approach' }
+      ],
+      (c) => [
+        { text: `Canberra Approach, ${c.call1}, passing Cotter Dam valley inbound from the west, wind ${c.windDir} at ${c.windKts} knots.`, role: 'pilot2' },
+        { text: `${c.call1}, Canberra Approach, identified, track direct runway three five.`, role: 'approach' }
+      ]
+    ]
+  },
+
+  // ==================== INTERNATIONAL ICONS ====================
+  sfo: {
+    freq: 'one three five decimal one',
+    facility: 'Approach',
+    useQnh: false,
+    exchanges: [
+      (c) => [
+        { text: `NorCal Approach, SkyQuest One, Bay Tour westbound over Alcatraz toward the Golden Gate.`, role: 'pilot' },
+        { text: `SkyQuest One, NorCal Approach, cleared Bay Tour, stay clear of the Golden Gate towers, ${c.pressureCall}.`, role: 'approach' }
+      ],
+      (c) => [
+        { text: `San Francisco Tower, ${c.call1}, visual approach runway two eight right, wind ${c.windDir} at ${c.windKts} knots.`, role: 'pilot2' },
+        { text: `${c.call1}, cleared to land two eight right, watch marine layer fog rolling past Marin Headlands.`, role: 'tower' }
+      ],
+      () => [
+        { text: `Bay Tour Traffic, Seaplane November Four One Echo, departing Sausalito Richardson Bay climbing through eight hundred.`, role: 'pilot2' }
+      ]
+    ]
+  },
+  nyc: {
+    freq: 'one two zero decimal eight',
+    facility: 'Approach',
+    useQnh: false,
+    exchanges: [
+      (c) => [
+        { text: `Hudson River Traffic, SkyQuest One, southbound past Lower Manhattan at eleven hundred, approaching Statue of Liberty.`, role: 'pilot' },
+        { text: `Hudson Traffic, Liberty Tour Chopper Six northbound by Battery Park at eight hundred, keeping east shore.`, role: 'pilot2' }
+      ],
+      (c) => [
+        { text: `New York Approach, ${c.call1}, passing Verrazzano Bridge for Kennedy runway three one left, ${c.pressureCall}.`, role: 'pilot2' },
+        { text: `${c.call1}, New York Approach, wind ${c.windDir} at ${c.windKts} knots, ${c.weather}, maintain three thousand.`, role: 'approach' }
+      ]
+    ]
+  },
+  grandcanyon: {
+    freq: 'one one nine decimal zero',
+    facility: 'Tower',
+    useQnh: false,
+    exchanges: [
+      (c) => [
+        { text: `Grand Canyon Corridor Traffic, SkyQuest One, entering Dragon Corridor northbound above the South Rim, ${c.pressureCall}.`, role: 'pilot' },
+        { text: `Dragon Corridor Traffic, Papillon Tour Three is westbound over the Colorado River Gorge five hundred below.`, role: 'pilot2' }
+      ],
+      (c) => [
+        { text: `Grand Canyon Tower, ${c.call1}, ten miles south inbound runway two one, wind ${c.windDir} at ${c.windKts} knots.`, role: 'pilot2' },
+        { text: `${c.call1}, Grand Canyon Tower, cleared visual, check high desert density altitude on approach.`, role: 'tower' }
+      ]
+    ]
+  },
+  alps: {
+    freq: 'one two four decimal seven',
+    facility: 'Centre',
+    useQnh: true,
+    exchanges: [
+      (c) => [
+        { text: `Swiss Info, SkyQuest One, alpine flight climbing up Zermatt Valley toward the Matterhorn east face.`, role: 'pilot' },
+        { text: `SkyQuest One, Swiss Info, ${c.pressureCall}, watch Air Zermatt rescue helicopter operating near Gornergrat glacier.`, role: 'approach' }
+      ],
+      (c) => [
+        { text: `Zermatt Mountain Traffic, Air Zermatt Echo Two, departing helipad northbound, ridge wind ${c.windDir} at ${c.windKts} knots.`, role: 'pilot2' }
+      ]
+    ]
+  },
+  tokyo: {
+    freq: 'one one nine decimal one',
+    facility: 'Approach',
+    useQnh: true,
+    exchanges: [
+      (c) => [
+        { text: `Tokyo Approach, SkyQuest One, Bay scenic passing Rainbow Bridge and Odaiba waterfront.`, role: 'pilot' },
+        { text: `SkyQuest One, Tokyo Approach, remain west of Haneda runway three four arrival path, ${c.pressureCall}.`, role: 'approach' }
+      ],
+      (c) => [
+        { text: `Tokyo Tower, ${c.call1}, visual approach Haneda three four right, wind ${c.windDir} at ${c.windKts} knots, ${c.weather}.`, role: 'pilot2' },
+        { text: `${c.call1}, cleared to land three four right, good day.`, role: 'tower' }
+      ]
+    ]
+  },
+  procedural_bay: {
+    freq: 'one two four decimal two',
+    facility: 'Tower',
+    useQnh: true,
+    exchanges: [
+      (c) => [
+        { text: `Bayshore Tower, SkyQuest One, visual coastal tour inbound past the Red Suspension Bridge.`, role: 'pilot' },
+        { text: `SkyQuest One, Bayshore Tower, cleared harbour tour, wind ${c.windDir} at ${c.windKts} knots, ${c.pressureCall}.`, role: 'tower' }
+      ],
+      (c) => [
+        { text: `Bayshore Approach, ${c.call1}, passing USS SkyQuest carrier group offshore at three thousand.`, role: 'pilot2' },
+        { text: `${c.call1}, Bayshore Approach, roger, remain clear of carrier recovery airspace.`, role: 'approach' }
+      ],
+      () => [
+        { text: `Bayshore Traffic, bush plane Victor Alpha Charlie, short final on the gravel STOL peninsula strip.`, role: 'pilot2' }
+      ]
+    ]
+  }
+};
+
+// Track recently spoken exchange indices per key so back-to-back chatter NEVER repeats!
+const recentIndicesByKey = new Map<string, number[]>();
+
+function pickNonRepeatingIndex(key: string, total: number): number {
+  if (total <= 1) return 0;
+  const recent = recentIndicesByKey.get(key) || [];
+  const candidates: number[] = [];
+  for (let i = 0; i < total; i++) {
+    if (!recent.includes(i)) candidates.push(i);
+  }
+  const pool = candidates.length > 0 ? candidates : Array.from({ length: total }, (_, i) => i);
+  const picked = pool[Math.floor(Math.random() * pool.length)];
+  recent.push(picked);
+  const keepMax = Math.max(1, Math.min(total - 1, 4));
+  while (recent.length > keepMax) recent.shift();
+  recentIndicesByKey.set(key, recent);
+  return picked;
+}
+
+export function buildAmbientAtcExchange(ctx: AmbientAtcContext): AtcLine[] {
+  const wDir = Math.round(ctx.windDirDeg / 10) * 10 || 360;
+  const altRounded = Math.max(500, Math.round(ctx.altitudeFt / 500) * 500);
+
+  if (ctx.onCarrier) {
+    const carrierExchanges: AtcLine[][] = [
+      [
+        {
+          text: `USS SkyQuest Air Boss, deck wind ${wDir} at ${ctx.windKts} knots, catapult one is hot and clear for launch.`,
+          role: 'carrier'
+        }
+      ],
+      [
+        { text: `Hornet One, ball, three point two.`, role: 'pilot' },
+        { text: `Roger ball, Paddles has you slightly high, easy power, deck is green.`, role: 'carrier' }
+      ],
+      [
+        {
+          text: `SkyQuest Tower, recovery deck is open, maintain three hundred feet on the upwind break.`,
+          role: 'carrier'
+        }
+      ],
+      [
+        { text: `Air Boss, Plane Guard Helicopter Seven on station port quarter, ready for recovery.`, role: 'pilot2' },
+        { text: `Roger Plane Guard Seven, wind over the bow ${ctx.windKts} knots, standby.`, role: 'carrier' }
+      ]
+    ];
+    return carrierExchanges[pickNonRepeatingIndex('carrier', carrierExchanges.length)];
+  }
+
+  const raw1 =
+    ctx.callsigns.length > 0
+      ? ctx.callsigns[Math.floor(Math.random() * ctx.callsigns.length)]
+      : ctx.isAustralia
+      ? 'QFA421'
+      : 'UAL863';
+  const raw2 =
+    ctx.callsigns.length > 1
+      ? ctx.callsigns[(ctx.callsigns.indexOf(raw1) + 1) % ctx.callsigns.length]
+      : ctx.isAustralia
+      ? 'VOZ812'
+      : 'DAL402';
+
+  const packKey = !ctx.isGoogleTiles ? 'procedural_bay' : ctx.locationId;
+  const pack = LOCATION_PACKS[packKey];
+  const useQnh = pack ? pack.useQnh : ctx.isAustralia;
+  const pressureCall = makePressurePhrase(useQnh);
+
+  const resolved: ResolvedChatterCtx = {
+    city: ctx.cityLabel,
+    call1: formatAviationCallsign(raw1),
+    call2: formatAviationCallsign(raw2),
+    windDir: wDir,
+    windKts: ctx.windKts,
+    weather: ctx.weatherLabel,
+    pressureCall,
+    altRounded,
+    freq: pack?.freq || 'one two four decimal two'
+  };
+
+  // Combine location-specific bespoke chatter with universal regional aviation chatter (never mentioning irrelevant landmarks!)
+  const pool: Array<() => AtcLine[]> = [];
+  if (pack) {
+    for (const fn of pack.exchanges) {
+      pool.push(() => fn(resolved));
+    }
+  }
+
+  // Dynamic universal regional exchanges (accurate for ANY terrain — mountain, outback, coast, or city!)
+  pool.push(
+    () => [
+      {
+        text: `${resolved.city} Approach, ${resolved.call1}, passing ${Math.max(2500, resolved.altRounded + 1000)} feet visual.`,
+        role: 'pilot2'
+      },
+      {
+        text: `${resolved.call1}, ${resolved.city} Approach, roger. Wind ${resolved.windDir} at ${resolved.windKts} knots, ${resolved.weather}, ${resolved.pressureCall}.`,
+        role: 'approach'
+      }
+    ],
+    () => [
+      {
+        text: `SkyQuest One, ${resolved.city} Radar, traffic twelve o'clock, four miles, ${resolved.call2} crossing left to right, report in sight.`,
+        role: 'approach'
+      },
+      { text: `Looking for traffic, SkyQuest One.`, role: 'pilot' }
+    ],
+    () => [
+      {
+        text: `${resolved.call1}, contact ${resolved.city} Centre on ${resolved.freq}, ${ctx.isAustralia ? "g'day" : 'good day'}.`,
+        role: 'tower'
+      },
+      {
+        text: `${resolved.freq}, ${resolved.call1}, ${ctx.isAustralia ? 'cheers' : 'see ya'}.`,
+        role: 'pilot2'
+      }
+    ]
+  );
+
+  // Live weather-reactive advisory when flying in rough or wet conditions!
+  if (/rain|storm|thunder|overcast/i.test(ctx.weatherLabel) || ctx.windKts >= 18) {
+    pool.push(() => [
+      {
+        text: `All stations ${resolved.city} area, weather advisory: ${resolved.weather}, gusts ${resolved.windKts} knots from ${resolved.windDir}, ${resolved.pressureCall}.`,
+        role: 'tower'
+      }
+    ]);
+  }
+
+  const idx = pickNonRepeatingIndex(packKey, pool.length);
+  return pool[idx]();
+}

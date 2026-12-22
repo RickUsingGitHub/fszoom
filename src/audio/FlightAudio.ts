@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { AircraftConfig, FlightState } from '../types';
+import { AmbientAtcContext, AtcRole, buildAmbientAtcExchange } from './AtcChatter';
 
-export type AtcRole = 'tower' | 'approach' | 'carrier' | 'pilot';
+export type { AtcRole };
 
 interface AtcQueueItem {
   text: string;
@@ -9,46 +10,6 @@ interface AtcQueueItem {
   locationId: string;
   forceInMenu?: boolean;
   pauseAfterMs?: number;
-}
-
-const AIRLINE_CALLSIGNS: Record<string, string> = {
-  QFA: 'Qantas',
-  VOZ: 'Velocity',
-  JST: 'Jetstar',
-  ANZ: 'New Zealand',
-  REX: 'Rex',
-  SIA: 'Singapore',
-  UAE: 'Emirates',
-  UAL: 'United',
-  SWA: 'Southwest',
-  ASA: 'Alaska',
-  DAL: 'Delta',
-  AAL: 'American',
-  JBU: 'JetBlue',
-  BAW: 'Speedbird',
-  ANA: 'All Nippon',
-  JAL: 'Japan Air',
-  AFR: 'Air France',
-  SWR: 'Swiss',
-  DLH: 'Lufthansa',
-  KLM: 'KLM',
-  EZY: 'Easy',
-  SKW: 'SkyWest'
-};
-
-function formatAviationCallsign(raw: string): string {
-  const clean = raw.trim().toUpperCase();
-  const match = clean.match(/^([A-Z]{3})(\d+[A-Z]?)$/);
-  const digitWord = (ch: string) =>
-    ({ '0': 'zero', '1': 'one', '2': 'two', '3': 'three', '4': 'four', '5': 'five', '6': 'six', '7': 'seven', '8': 'eight', '9': 'niner' }[ch] || ch);
-  if (match && AIRLINE_CALLSIGNS[match[1]]) {
-    const numSpoken = match[2].split('').map(digitWord).join(' ');
-    return `${AIRLINE_CALLSIGNS[match[1]]} ${numSpoken}`;
-  }
-  return clean
-    .replace(/\d/g, (d) => ` ${digitWord(d)} `)
-    .replace(/\s+/g, ' ')
-    .trim();
 }
 
 function makeRadioDistortionCurve(amount = 14): Float32Array<ArrayBuffer> {
@@ -87,6 +48,7 @@ export class FlightAudio {
   private neuralApiAvailable = import.meta.env.DEV;
   private currentLocationId = 'sydney';
   private currentIsAustralia = true;
+  private speakerSpin = 0;
 
   private stallOsc: OscillatorNode | null = null;
   private stallGain: GainNode | null = null;
@@ -98,6 +60,16 @@ export class FlightAudio {
   private atcCooldown = 7;
   private engineVolume = 0.45;
   private isAtcSpeaking = false;
+
+  constructor() {
+    // Pre-warm asynchronous browser speechSynthesis voice list (Chrome/Safari/Edge load it lazily)
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      window.speechSynthesis.getVoices();
+      window.speechSynthesis.addEventListener?.('voiceschanged', () => {
+        window.speechSynthesis.getVoices();
+      });
+    }
+  }
 
   public init(): void {
     if (this.initialized) {
@@ -193,22 +165,22 @@ export class FlightAudio {
 
     const radioHp = this.ctx.createBiquadFilter();
     radioHp.type = 'highpass';
-    radioHp.frequency.value = 340;
-    radioHp.Q.value = 0.8;
+    radioHp.frequency.value = 280;
+    radioHp.Q.value = 0.7;
 
     const radioLp = this.ctx.createBiquadFilter();
     radioLp.type = 'lowpass';
-    radioLp.frequency.value = 2850;
-    radioLp.Q.value = 0.85;
+    radioLp.frequency.value = 3050;
+    radioLp.Q.value = 0.75;
 
     const radioPresence = this.ctx.createBiquadFilter();
     radioPresence.type = 'peaking';
-    radioPresence.frequency.value = 1480;
-    radioPresence.Q.value = 1.1;
-    radioPresence.gain.value = 3.8;
+    radioPresence.frequency.value = 1550;
+    radioPresence.Q.value = 1.0;
+    radioPresence.gain.value = 2.2;
 
     const radioShaper = this.ctx.createWaveShaper();
-    radioShaper.curve = makeRadioDistortionCurve(10);
+    radioShaper.curve = makeRadioDistortionCurve(4.2);
     radioShaper.oversample = '2x';
 
     const radioComp = this.ctx.createDynamicsCompressor();
@@ -451,22 +423,47 @@ export class FlightAudio {
   }
 
   private pickNeuralVoice(role: AtcRole, locationId: string): { voice: string; rate: string; lang: string } {
+    const spin = this.speakerSpin;
     if (role === 'carrier') {
-      return { voice: 'en-US-ChristopherNeural', rate: '+10%', lang: 'en-US' };
+      const voices = ['en-US-BrianNeural', 'en-US-ChristopherNeural'];
+      return { voice: voices[spin % voices.length], rate: '+5%', lang: 'en-US' };
     }
     if (this.currentIsAustralia || locationId === 'sydney') {
-      if (role === 'tower') return { voice: 'en-AU-WilliamNeural', rate: '+7%', lang: 'en-AU' };
-      if (role === 'approach') return { voice: 'en-AU-NatashaNeural', rate: '+6%', lang: 'en-AU' };
-      return { voice: 'en-AU-WilliamNeural', rate: '+5%', lang: 'en-AU' };
+      if (role === 'tower') {
+        return { voice: 'en-AU-WilliamMultilingualNeural', rate: '+4%', lang: 'en-AU' };
+      }
+      if (role === 'approach') {
+        const voices = ['en-AU-NatashaNeural', 'en-NZ-MollyNeural'];
+        return { voice: voices[spin % voices.length], rate: '+4%', lang: 'en-AU' };
+      }
+      if (role === 'pilot2') {
+        const voices = ['en-NZ-MitchellNeural', 'en-GB-OliverNeural', 'en-US-AndrewNeural'];
+        return { voice: voices[spin % voices.length], rate: '+3%', lang: 'en-AU' };
+      }
+      // Player / SkyQuest One pilot — distinct from Tower so they never sound like the same speaker!
+      const pilotVoices = ['en-GB-OliverNeural', 'en-NZ-MitchellNeural', 'en-US-AndrewNeural'];
+      return { voice: pilotVoices[(spin + 1) % pilotVoices.length], rate: '+3%', lang: 'en-AU' };
     }
     if (locationId === 'alps' || locationId === 'tokyo') {
-      if (role === 'tower') return { voice: 'en-GB-RyanNeural', rate: '+6%', lang: 'en-GB' };
-      if (role === 'approach') return { voice: 'en-GB-SoniaNeural', rate: '+5%', lang: 'en-GB' };
-      return { voice: 'en-US-GuyNeural', rate: '+5%', lang: 'en-US' };
+      if (role === 'tower') return { voice: 'en-GB-OliverNeural', rate: '+4%', lang: 'en-GB' };
+      if (role === 'approach') return { voice: 'en-GB-HollieNeural', rate: '+4%', lang: 'en-GB' };
+      if (role === 'pilot2') return { voice: 'en-AU-WilliamMultilingualNeural', rate: '+3%', lang: 'en-AU' };
+      return { voice: 'en-US-AndrewNeural', rate: '+3%', lang: 'en-US' };
     }
-    if (role === 'tower') return { voice: 'en-US-GuyNeural', rate: '+8%', lang: 'en-US' };
-    if (role === 'approach') return { voice: 'en-US-AriaNeural', rate: '+7%', lang: 'en-US' };
-    return { voice: 'en-GB-RyanNeural', rate: '+5%', lang: 'en-GB' };
+    // US locations (SFO, NYC, Grand Canyon)
+    if (role === 'tower') {
+      const voices = ['en-US-AndrewNeural', 'en-US-BrianNeural'];
+      return { voice: voices[spin % voices.length], rate: '+4%', lang: 'en-US' };
+    }
+    if (role === 'approach') {
+      const voices = ['en-US-AvaNeural', 'en-US-EmmaNeural', 'en-US-AriaNeural'];
+      return { voice: voices[spin % voices.length], rate: '+4%', lang: 'en-US' };
+    }
+    if (role === 'pilot2') {
+      const voices = ['en-US-SteffanNeural', 'en-AU-WilliamMultilingualNeural', 'en-GB-OliverNeural'];
+      return { voice: voices[spin % voices.length], rate: '+3%', lang: 'en-US' };
+    }
+    return { voice: 'en-US-SteffanNeural', rate: '+3%', lang: 'en-US' };
   }
 
   public speakAtc(phrase: string, role: AtcRole = 'tower', forceInMenu = false): void {
@@ -490,6 +487,7 @@ export class FlightAudio {
       this.stopActiveAtc(true);
     }
     if (this.atcQueue.length > 1) return;
+    this.speakerSpin = (this.speakerSpin + 1) % 12;
     for (const item of lines) {
       this.atcQueue.push({
         text: item.text,
@@ -597,37 +595,58 @@ export class FlightAudio {
     const voices = window.speechSynthesis.getVoices();
     if (!voices.length) return null;
 
-    const score = (v: SpeechSynthesisVoice): number => {
-      let s = 0;
-      const name = v.name.toLowerCase();
-      if (v.lang.toLowerCase().startsWith(langPref.toLowerCase())) s += 35;
-      else if (v.lang.toLowerCase().startsWith('en')) s += 15;
-      else return -100;
+    const legacyRoboticRe =
+      /\b(david|zira|mark|james|catherine|george|hazel|susan|richard|sean|linda|heera|ravi|fred|albert|ralph|kathy|zarvox|trinoids|whisper|boing|bubbles|cellos|jester|bad news|good news|espeak)\b/i;
+    const goodLocalMacRe =
+      /\b(karen|lee|daniel|samantha|moira|tessa|oliver|serena|alex|ava|allison|tom|aaron|nicky|arthur|martha|gordon|matilda)\b/i;
+    const femaleHintRe =
+      /\b(natasha|aria|ava|emma|jenny|sonia|hollie|molly|karen|samantha|moira|tessa|serena|allison|nicky|martha|matilda|female|woman)\b/i;
+    const maleHintRe =
+      /\b(william|andrew|brian|steffan|christopher|guy|oliver|mitchell|daniel|lee|alex|tom|aaron|arthur|gordon|male|man)\b/i;
 
-      if (name.includes('natural')) s += 60;
-      if (name.includes('online')) s += 45;
-      if (name.includes('google')) s += 35;
-      if (name.includes('enhanced') || name.includes('premium') || name.includes('neural')) s += 40;
-      if (name.includes('david') || name.includes('zira')) s -= 20; // Deprioritize older robotic SAPI voices
-      if (role === 'approach' && (name.includes('aria') || name.includes('natasha') || name.includes('sonia') || name.includes('female'))) {
-        s += 12;
-      }
-      if ((role === 'tower' || role === 'carrier') && (name.includes('guy') || name.includes('william') || name.includes('ryan') || name.includes('christopher') || name.includes('male'))) {
-        s += 12;
-      }
-      return s;
-    };
-
-    let best: SpeechSynthesisVoice | null = null;
-    let bestScore = -999;
+    const scored: Array<{ v: SpeechSynthesisVoice; sc: number }> = [];
     for (const v of voices) {
-      const sc = score(v);
-      if (sc > bestScore) {
-        bestScore = sc;
-        best = v;
+      if (!v.lang.toLowerCase().startsWith('en')) continue;
+      const name = v.name.toLowerCase();
+      let s = 10;
+
+      // Strongly prioritize true neural / online / Google / Enhanced voices OVER local robotic SAPI voices!
+      const isNeuralOrOnline =
+        name.includes('natural') || name.includes('online') || name.includes('neural');
+      if (isNeuralOrOnline) s += 130;
+      else if (name.includes('premium') || name.includes('enhanced') || name.includes('siri')) s += 105;
+      else if (name.includes('google')) s += 95;
+      else if (goodLocalMacRe.test(name)) s += 55;
+
+      // Heavily penalize robotic legacy Windows SAPI / novelty voices (e.g. Microsoft James/David/Zira)
+      if (!isNeuralOrOnline && legacyRoboticRe.test(name)) {
+        s -= 95;
       }
+
+      // Accent preference (important, but never enough to override a neural voice with a robotic SAPI voice!)
+      if (v.lang.toLowerCase().startsWith(langPref.toLowerCase())) s += 26;
+      else if (this.currentIsAustralia && /^(en-au|en-nz|en-gb)/i.test(v.lang)) s += 14;
+
+      if (role === 'approach' && femaleHintRe.test(name)) s += 16;
+      if ((role === 'tower' || role === 'carrier' || role === 'pilot' || role === 'pilot2') && maleHintRe.test(name)) {
+        s += 14;
+      }
+
+      scored.push({ v, sc: s });
     }
-    return best;
+
+    if (scored.length === 0) return null;
+    scored.sort((a, b) => b.sc - a.sc);
+
+    // Pick distinct top high-quality voices across roles so Pilot & Tower don't sound identical!
+    const topScore = scored[0].sc;
+    const topTier = scored.filter((item) => item.sc >= topScore - 18);
+    if (topTier.length > 1) {
+      const roleOffset =
+        role === 'tower' ? 0 : role === 'pilot' ? 1 : role === 'pilot2' ? 2 : role === 'approach' ? 0 : 1;
+      return topTier[(this.speakerSpin + roleOffset) % topTier.length].v;
+    }
+    return scored[0].v;
   }
 
   private playFallbackBrowserAtc(item: AtcQueueItem): Promise<void> {
@@ -641,14 +660,15 @@ export class FlightAudio {
         const utter = new SpeechSynthesisUtterance(item.text);
         const bestVoice = this.pickBestBrowserVoice(lang, item.role);
         if (bestVoice) utter.voice = bestVoice;
-        utter.rate = item.role === 'carrier' ? 1.1 : 1.05;
-        utter.pitch = item.role === 'carrier' ? 0.9 : 0.98;
+        // Keep pitch strictly at 1.0 on browser speechSynthesis to prevent metallic pitch-shift artifacts!
+        utter.rate = item.role === 'carrier' ? 1.04 : 1.01;
+        utter.pitch = 1.0;
         utter.volume = 0.95;
 
         this.isAtcSpeaking = true;
         this.playRadioSquelch('ptt', item.forceInMenu);
         if (this.ctx && this.radioCarrierGain) {
-          this.radioCarrierGain.gain.setTargetAtTime(0.028, this.ctx.currentTime, 0.03);
+          this.radioCarrierGain.gain.setTargetAtTime(0.024, this.ctx.currentTime, 0.03);
         }
 
         const finish = () => {
@@ -664,80 +684,14 @@ export class FlightAudio {
     });
   }
 
-  public tickAmbientAtc(
-    dt: number,
-    cityLabel: string,
-    windDirDeg: number,
-    windKts: number,
-    weatherLabel: string,
-    callsigns: string[],
-    onCarrier: boolean
-  ): void {
+  public tickAmbientAtc(dt: number, ctx: AmbientAtcContext): void {
     if (this.paused || !this.atcEnabled || !this.initialized || this.atcBusy) return;
     this.atcCooldown -= dt;
     if (this.atcCooldown > 0) return;
-    this.atcCooldown = 24 + Math.random() * 18;
+    this.atcCooldown = 22 + Math.random() * 16;
 
-    const rawCall =
-      callsigns.length > 0
-        ? callsigns[Math.floor(Math.random() * callsigns.length)]
-        : 'QFA421';
-    const spokenCall = formatAviationCallsign(rawCall);
-    const wDir = Math.round(windDirDeg / 10) * 10 || 360;
-
-    if (onCarrier) {
-      const carrierLines: Array<Array<{ text: string; role: AtcRole }>> = [
-        [
-          {
-            text: `USS SkyQuest Air Boss, wind ${wDir} at ${windKts} knots, catapult one is hot and clear for launch.`,
-            role: 'carrier'
-          }
-        ],
-        [
-          { text: `Hornet One, ball, three point two.`, role: 'pilot' },
-          { text: `Roger ball, Paddles has you slightly high, easy power, deck is green.`, role: 'carrier' }
-        ],
-        [
-          {
-            text: `SkyQuest Tower, recovery deck is open, maintain three hundred feet on the break.`,
-            role: 'carrier'
-          }
-        ]
-      ];
-      this.speakAtcExchange(carrierLines[Math.floor(Math.random() * carrierLines.length)]);
-      return;
-    }
-
-    // Authentic two-way multi-speaker aviation VHF radio exchanges!
-    const exchanges: Array<Array<{ text: string; role: AtcRole }>> = [
-      [
-        { text: `${cityLabel} Tower, ${spokenCall}, passing three thousand feet visual.`, role: 'pilot' },
-        {
-          text: `${spokenCall}, ${cityLabel} Tower, roger. Wind ${wDir} at ${windKts} knots, ${weatherLabel}, altimeter two niner niner two.`,
-          role: 'tower'
-        }
-      ],
-      [
-        {
-          text: `${spokenCall}, contact ${cityLabel} Departure on one two four point two, good day.`,
-          role: 'approach'
-        },
-        { text: `One two four point two, ${spokenCall}, see ya.`, role: 'pilot' }
-      ],
-      [
-        {
-          text: `SkyQuest One, ${cityLabel} Approach, traffic twelve o'clock, three miles, ${spokenCall}, report in sight.`,
-          role: 'approach'
-        }
-      ],
-      [
-        {
-          text: `SkyQuest One, ${cityLabel} Tower, cleared visual harbour tour, stay clear of the bridge towers, have a great flight.`,
-          role: 'tower'
-        }
-      ]
-    ];
-    this.speakAtcExchange(exchanges[Math.floor(Math.random() * exchanges.length)]);
+    const exchange = buildAmbientAtcExchange(ctx);
+    this.speakAtcExchange(exchange);
   }
 
   public playThunder(): void {

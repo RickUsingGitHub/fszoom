@@ -1,13 +1,20 @@
 import type { Plugin } from 'vite';
 
 const ALLOWED_VOICES = new Set([
-  'en-AU-WilliamNeural',
+  'en-AU-WilliamMultilingualNeural',
   'en-AU-NatashaNeural',
+  'en-NZ-MitchellNeural',
+  'en-NZ-MollyNeural',
+  'en-GB-OliverNeural',
+  'en-GB-HollieNeural',
+  'en-US-AndrewNeural',
+  'en-US-BrianNeural',
+  'en-US-AvaNeural',
+  'en-US-EmmaNeural',
   'en-US-GuyNeural',
   'en-US-AriaNeural',
   'en-US-ChristopherNeural',
-  'en-GB-RyanNeural',
-  'en-GB-SoniaNeural'
+  'en-US-SteffanNeural'
 ]);
 
 const audioCache = new Map<string, Buffer>();
@@ -40,7 +47,7 @@ export function atcNeuralTtsPlugin(): Plugin {
             const text = String(parsed.text || '').trim().slice(0, 280);
             const voice = ALLOWED_VOICES.has(String(parsed.voice))
               ? String(parsed.voice)
-              : 'en-US-GuyNeural';
+              : 'en-AU-WilliamMultilingualNeural';
             const rate = /^[-+]\d{1,2}%$/.test(String(parsed.rate || ''))
               ? String(parsed.rate)
               : '+6%';

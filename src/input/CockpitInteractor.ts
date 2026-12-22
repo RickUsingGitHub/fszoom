@@ -412,14 +412,27 @@ export class CockpitInteractor {
     this.pointerNdc.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
   }
 
+  private isEffectivelyVisible(obj: THREE.Object3D): boolean {
+    let cur: THREE.Object3D | null = obj;
+    while (cur) {
+      if (!cur.visible) return false;
+      cur = cur.parent;
+    }
+    return true;
+  }
+
   private raycastFromCamera(): InteractiveControl | null {
-    // Only test cockpit controls on desktop — never hit the hidden VR floating panel!
+    // Only test visible cockpit controls on desktop — never hit hidden aircraft or VR panel!
     if (this.desktopControlMeshes.length === 0) return null;
     this.raycaster.setFromCamera(this.pointerNdc, this.camera);
     this.raycaster.far = 3.0;
     const hits = this.raycaster.intersectObjects(this.desktopControlMeshes, false);
-    if (hits.length === 0) return null;
-    return this.meshToControl.get(hits[0].object) ?? null;
+    for (let i = 0; i < hits.length; i++) {
+      if (this.isEffectivelyVisible(hits[i].object)) {
+        return this.meshToControl.get(hits[i].object) ?? null;
+      }
+    }
+    return null;
   }
 
   private raycastOrProximityFromController(handIndex: number, vrPanelOnly = false): InteractiveControl | null {
@@ -433,6 +446,7 @@ export class CockpitInteractor {
     let nearestDist = 0.20;
     for (let i = 0; i < targetMeshes.length; i++) {
       const m = targetMeshes[i];
+      if (!this.isEffectivelyVisible(m)) continue;
       m.getWorldPosition(this._v2);
       const d = this._v1.distanceTo(this._v2);
       if (d < nearestDist) {
@@ -449,8 +463,12 @@ export class CockpitInteractor {
     this.raycaster.far = 2.0;
 
     const hits = this.raycaster.intersectObjects(targetMeshes, false);
-    if (hits.length === 0) return null;
-    return this.meshToControl.get(hits[0].object) ?? null;
+    for (let i = 0; i < hits.length; i++) {
+      if (this.isEffectivelyVisible(hits[i].object)) {
+        return this.meshToControl.get(hits[i].object) ?? null;
+      }
+    }
+    return null;
   }
 
   private onVrGrabStart(handIndex: number): void {

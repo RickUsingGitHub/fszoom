@@ -188,6 +188,7 @@ export interface SimSettings {
   enableAirTraffic: boolean;
   enableAtcRadio: boolean;
   hide2dHud: boolean;
+  hideAircraft: boolean;
   engineVolume: number;      // 0..1 (ANC headset engine noise level)
   seatHeightOffsetM: number; // -0.10 .. +0.30 meters
   weatherMode: WeatherMode;

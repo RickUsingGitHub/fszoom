@@ -6,8 +6,10 @@ import { getGripTexture, getPanelGrainTexture } from './ProceduralTextures';
 export interface AircraftRig {
   root: THREE.Group;
   cockpitGroup: THREE.Group;
+  airframeGroup: THREE.Group;
   controls: InteractiveControl[];
   instruments: CockpitInstruments;
+  setAircraftVisible: (visible: boolean) => void;
   updateVisuals: (
     dt: number,
     state: FlightState,
@@ -1382,6 +1384,13 @@ export function buildAircraftRig(config: AircraftConfig): AircraftRig {
   hTail.position.set(0, 0.15, 4.0);
   airframe.add(tailBoom, vTail, hTail);
 
+  let aircraftVisible = true;
+  const setAircraftVisible = (visible: boolean): void => {
+    aircraftVisible = visible;
+    cockpitGroup.visible = visible;
+    airframe.visible = visible;
+  };
+
   // ==================== UPDATE VISUALS EACH FRAME ====================
   const updateVisuals = (
     dt: number,
@@ -1391,6 +1400,7 @@ export function buildAircraftRig(config: AircraftConfig): AircraftRig {
     inVr = false,
     nightFactor = 0
   ): void => {
+    if (!aircraftVisible) return;
     instruments.update(dt, state, controls, inVr);
 
     // Keep glareshield & instrument displays visible in ALL modes (including Arms-Out!) so gauges & struts stay connected
@@ -1560,8 +1570,10 @@ export function buildAircraftRig(config: AircraftConfig): AircraftRig {
   return {
     root,
     cockpitGroup,
+    airframeGroup: airframe,
     controls: interactiveControls,
     instruments,
+    setAircraftVisible,
     updateVisuals,
     dispose
   };
