@@ -202,36 +202,162 @@ html, body {
   border-color: rgba(56, 189, 248, 0.65);
 }
 
-/* Top-right buttons */
+/* Top-right Floating ? & Cog Action Dock */
 #topbar-actions {
   position: fixed;
   top: 14px;
   right: 14px;
-  z-index: 15;
+  z-index: 22;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  transition: opacity 0.2s ease;
+}
+
+#topbar-actions.clean-mode {
+  opacity: 0.42;
+}
+
+#topbar-actions.clean-mode:hover,
+#topbar-actions.clean-mode.cog-open {
+  opacity: 1;
+}
+
+.fab-icon-btn {
+  width: 38px;
+  height: 38px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(8, 17, 30, 0.78);
+  border: 1px solid rgba(56, 189, 248, 0.42);
+  color: #e0f2fe;
+  font-size: 17px;
+  font-weight: 800;
+  backdrop-filter: blur(10px);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.42);
+  padding: 0;
+}
+
+.fab-icon-btn:hover,
+.fab-icon-btn[aria-expanded="true"] {
+  background: rgba(14, 165, 233, 0.28);
+  border-color: var(--accent);
+  color: #ffffff;
+}
+
+.cog-menu-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+/* Invisible hover bridge between Cog button and popover so moving the cursor down never closes it */
+.cog-menu-wrap::after {
+  content: '';
+  position: absolute;
+  top: 34px;
+  right: 0;
+  width: 248px;
+  height: 16px;
+  pointer-events: none;
+}
+
+.cog-menu-wrap.open::after {
+  pointer-events: auto;
+}
+
+.cog-popover {
+  position: absolute;
+  top: 46px;
+  right: 0;
+  width: 248px;
+  padding: 12px;
+  border-radius: 14px;
+  background: rgba(7, 17, 30, 0.94);
+  border: 1px solid rgba(56, 189, 248, 0.45);
+  box-shadow: 0 18px 46px rgba(0, 0, 0, 0.65);
+  backdrop-filter: blur(12px);
   display: flex;
   flex-direction: column;
-  align-items: flex-end;
-  gap: 8px;
+  gap: 9px;
+  z-index: 25;
 }
 
-.topbar-btn-row {
+.cog-toggle-row {
   display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #e2e8f0;
+  cursor: pointer;
+  padding: 3px 2px;
 }
 
-.topbar-sub-row {
+.cog-toggle-row input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+.cog-divider {
+  height: 1px;
+  background: rgba(148, 163, 184, 0.2);
+}
+
+.cog-control-row {
   display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 7px;
 }
 
-.hud-mini-slider {
-  width: 68px !important;
+.cog-slider {
+  flex: 1;
+  min-width: 72px;
   height: 6px;
   cursor: pointer;
+}
+
+.cog-stepper {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.cog-views-btns {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.cog-views-btns .cam-btn {
+  padding: 3px 9px;
+  font-size: 11px;
+}
+
+.cog-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.cog-btn {
+  width: 100%;
+  padding: 8px 10px;
+  font-size: 12.5px;
+  text-align: center;
+}
+
+.cog-btn-pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 7px;
 }
 
 button {
@@ -878,4 +1004,102 @@ kbd {
 
 .help-bullets strong {
   color: #f1f5f9;
+}
+
+/* Compact Cards, Inline Info Dots & Viewport-Safe Floating Glass Tooltips */
+.card-top-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  width: 100%;
+}
+
+.mode-card-compact {
+  padding: 10px 11px;
+  justify-content: center;
+}
+
+.label-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.label-with-tip {
+  display: inline-flex !important;
+  align-items: center;
+  gap: 6px;
+}
+
+.two-col-checks {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.mini-status-pill {
+  font-size: 10px;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(16, 185, 129, 0.16);
+  border: 1px solid rgba(16, 185, 129, 0.45);
+  color: #6ee7b7;
+  white-space: nowrap;
+}
+
+.tip-dot {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 15px;
+  height: 15px;
+  flex-shrink: 0;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 800;
+  font-style: italic;
+  font-family: Georgia, serif;
+  line-height: 1;
+  color: #93c5fd;
+  background: rgba(56, 189, 248, 0.14);
+  border: 1px solid rgba(56, 189, 248, 0.42);
+  cursor: help;
+  transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.select-card:hover .tip-dot,
+.checkbox-label:hover .tip-dot,
+.tip-dot:hover,
+.tip-dot:focus {
+  background: rgba(56, 189, 248, 0.34);
+  border-color: #7dd3fc;
+  color: #ffffff;
+  outline: none;
+}
+
+.sky-tooltip {
+  position: fixed;
+  z-index: 9999;
+  max-width: min(300px, calc(100vw - 24px));
+  padding: 9px 12px;
+  border-radius: 10px;
+  background: rgba(6, 15, 28, 0.96);
+  border: 1px solid rgba(56, 189, 248, 0.55);
+  color: #e2e8f0;
+  font-size: 12px;
+  line-height: 1.42;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.65);
+  backdrop-filter: blur(10px);
+  pointer-events: none;
+  opacity: 0;
+  transform: translateY(3px);
+  transition: opacity 0.11s ease, transform 0.11s ease;
+}
+
+.sky-tooltip.visible {
+  opacity: 1;
+  transform: translateY(0);
 }

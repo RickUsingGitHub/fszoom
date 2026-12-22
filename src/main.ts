@@ -256,14 +256,14 @@ class VrStatusPlaque {
       ctx.fillRect(18, 84, 476 * THREE.MathUtils.clamp(micLevel, 0, 1), 26);
       ctx.fillStyle = '#94a3b8';
       ctx.font = '14px monospace';
-      ctx.fillText(`${envLabel} · Grey/Green Top Btns = Seat -/+`, 18, 136);
+      ctx.fillText(`${envLabel} · Top Btns = Seat −/+`, 18, 136);
     } else {
       ctx.fillStyle = '#f8fafc';
       ctx.font = '18px monospace';
-      ctx.fillText(hint ? hint.slice(0, 44) : 'Grab Controls · Top Bar: Move / Seat-+ / Shrink', 18, 82);
+      ctx.fillText(hint ? hint.slice(0, 44) : 'Grab Controls · Top Bar: Move / Seat / Shrink', 18, 82);
       ctx.fillStyle = '#94a3b8';
       ctx.font = '15px monospace';
-      ctx.fillText(`${envLabel} · Stick Click/B/Y = Recenter`, 18, 130);
+      ctx.fillText(`${envLabel} · Stick Click / B / Y = Recenter`, 18, 130);
     }
 
     this.tex.needsUpdate = true;
@@ -313,9 +313,16 @@ class SkyQuestApp {
   private helpModal = document.getElementById('help-modal')!;
   private hudOverlay = document.getElementById('hud-overlay')!;
   private topbarActions = document.getElementById('topbar-actions')!;
+  private cogMenuWrap = document.getElementById('cog-menu-wrap')!;
+  private btnCogMenu = document.getElementById('btn-cog-menu') as HTMLButtonElement;
+  private cogPopover = document.getElementById('cog-popover')!;
+  private chkHide2dHud = document.getElementById('chk-hide-2d-hud') as HTMLInputElement;
+  private cogPinned = false;
+  private cogCloseTimer: number | null = null;
   private cameraViewsBar = document.getElementById('camera-views-bar')!;
-  private controlsBar = document.getElementById('controls-bar')!;
-  private controlsBarText = document.getElementById('controls-bar-text')!;
+  private skyTooltip = document.getElementById('sky-tooltip')!;
+  private tooltipTarget: HTMLElement | null = null;
+  private tooltipPinned = false;
   private armsHudPanel = document.getElementById('arms-hud-panel')!;
   private micBarFill = document.getElementById('mic-bar-fill')!;
   private btnMicToggle = document.getElementById('btn-mic-toggle') as HTMLButtonElement;
@@ -412,7 +419,9 @@ class SkyQuestApp {
         this.audio.speakAtc('SkyQuest One, fantastic run, course complete!');
       }
     });
-    this.skyCourse.setEnabled(this.settings.enableSkyRings);
+    this.skyCourse.setEnabled(
+      this.settings.enableSkyRings && this.settings.launchScenario !== 'free_flight'
+    );
     this.specialOps = new SpecialOpsManager(this.scene, {
       onCatapultFire: () => {
         this.audio.playCatapultLaunch();
@@ -464,7 +473,7 @@ class SkyQuestApp {
       this.vrPlaque.root,
       () => this.vrPlaque.toggleShrink(),
       (preset) => {
-        document.querySelectorAll('#camera-views-bar .cam-btn').forEach((btn) => {
+        document.querySelectorAll('.cam-btn').forEach((btn) => {
           btn.classList.toggle('active', (btn as HTMLElement).dataset.cam === preset);
         });
       },
@@ -472,6 +481,8 @@ class SkyQuestApp {
     );
 
     this.bindUiEvents();
+    this.initTooltips();
+    this.initCogMenu();
     this.syncUiFromSettings();
     this.detectWebXr();
 
@@ -513,12 +524,13 @@ class SkyQuestApp {
     const defaults: SimSettings = {
       aircraftId: 'cessna172',
       flightMode: 'cockpit_forgiving',
-      launchScenario: 'airborne',
+      launchScenario: 'free_flight',
       coldAndDark: false,
       armsMicAutoEnable: true,
       enableSkyRings: true,
       enableAirTraffic: true,
       enableAtcRadio: true,
+      hide2dHud: false,
       engineVolume: 0.45,
       seatHeightOffsetM: 0.06,
       weatherMode: 'live',
@@ -533,6 +545,7 @@ class SkyQuestApp {
       customAltM: 280
     };
     const auDefaultFlagKey = 'skyquest_au_default_v1';
+    const freeFlightDefaultFlagKey = 'skyquest_free_flight_default_v1';
     try {
       const saved = localStorage.getItem(STORAGE_KEY);
       if (saved) {
@@ -554,14 +567,26 @@ class SkyQuestApp {
         if (loadedLocationId !== 'custom' && !LOCATION_PRESETS[loadedLocationId]) {
           loadedLocationId = 'sydney';
         }
+        let loadedScenario: LaunchScenario =
+          typeof parsed.launchScenario === 'string'
+            ? (parsed.launchScenario as LaunchScenario)
+            : defaults.launchScenario;
+        if (!localStorage.getItem(freeFlightDefaultFlagKey)) {
+          localStorage.setItem(freeFlightDefaultFlagKey, '1');
+          if (loadedScenario === 'airborne') {
+            loadedScenario = 'free_flight';
+          }
+        }
         return {
           ...defaults,
           ...parsed,
+          launchScenario: loadedScenario,
           locationId: loadedLocationId,
           googleMapsApiKey: savedUserKey
         };
       }
       localStorage.setItem(auDefaultFlagKey, '1');
+      localStorage.setItem(freeFlightDefaultFlagKey, '1');
     } catch {
       // ignore storage errors
     }
@@ -813,8 +838,8 @@ class SkyQuestApp {
       this.refreshEnvironment(false);
     });
 
-    // Webview cockpit glance buttons (1-4)
-    document.querySelectorAll('#camera-views-bar .cam-btn').forEach((btn) => {
+    // Webview cockpit glance buttons (1-4, both bottom bar & Cog popover)
+    document.querySelectorAll('.cam-btn').forEach((btn) => {
       btn.addEventListener('click', () => {
         const cam = (btn as HTMLElement).dataset.cam as DesktopCameraPreset;
         this.interactor.setDesktopCameraPreset(cam, this.settings.aircraftId);
@@ -833,14 +858,21 @@ class SkyQuestApp {
     });
     document.getElementById('btn-enter-vr')!.addEventListener('click', () => {
       if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+      this.closeCogMenu();
       this.enterVrSession();
     });
     document.getElementById('btn-recenter')!.addEventListener('click', () => {
       if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+      this.closeCogMenu();
       this.resetFlight();
     });
     document.getElementById('btn-menu')!.addEventListener('click', () => {
+      this.closeCogMenu();
       this.openMenu();
+    });
+    this.chkHide2dHud.addEventListener('change', () => {
+      if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+      this.setHide2dHud(this.chkHide2dHud.checked);
     });
 
     // Help & Controls Modal (accessible from both Hangar & live in-flight HUD + H key!)
@@ -866,12 +898,12 @@ class SkyQuestApp {
       if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
       if (this.voiceMic.enabled) {
         this.voiceMic.disable();
-        this.btnMicToggle.textContent = 'Enable Engine-Noise Mic';
+        this.btnMicToggle.textContent = 'Enable Mic';
       } else {
         const ok = await this.voiceMic.enable();
         this.btnMicToggle.textContent = ok
-          ? 'Mic Active (Make Engine Noise!)'
-          : `Mic Blocked (${this.voiceMic.errorMessage || 'Check HTTPS'})`;
+          ? 'Mic Active'
+          : `Mic Blocked (${this.voiceMic.errorMessage || 'HTTPS'})`;
       }
     });
 
@@ -882,6 +914,8 @@ class SkyQuestApp {
       if (e.code === 'Escape') {
         if (!this.helpModal.classList.contains('hidden')) {
           this.closeHelp();
+        } else if (!this.cogPopover.classList.contains('hidden')) {
+          this.closeCogMenu();
         } else if (this.menuModal.classList.contains('hidden')) {
           this.openMenu();
         } else if (this.simRunning) {
@@ -892,6 +926,14 @@ class SkyQuestApp {
           this.openHelp();
         } else {
           this.closeHelp();
+        }
+      } else if (e.code === 'KeyO' && !e.repeat) {
+        if (
+          this.simRunning &&
+          this.menuModal.classList.contains('hidden') &&
+          this.helpModal.classList.contains('hidden')
+        ) {
+          this.setHide2dHud(!this.settings.hide2dHud);
         }
       }
     });
@@ -911,6 +953,7 @@ class SkyQuestApp {
     (document.getElementById('chk-sky-rings') as HTMLInputElement).checked = this.settings.enableSkyRings;
     (document.getElementById('chk-air-traffic') as HTMLInputElement).checked = this.settings.enableAirTraffic;
     (document.getElementById('chk-atc-radio') as HTMLInputElement).checked = this.settings.enableAtcRadio;
+    this.chkHide2dHud.checked = this.settings.hide2dHud;
     const seatCm = Math.round(this.settings.seatHeightOffsetM * 100);
     (document.getElementById('input-seat-height') as HTMLInputElement).value = String(seatCm);
     const seatTxt = `${seatCm >= 0 ? '+' : ''}${seatCm} cm`;
@@ -926,13 +969,17 @@ class SkyQuestApp {
     );
     const keyInputEl = document.getElementById('input-google-key') as HTMLInputElement;
     keyInputEl.value = this.settings.googleMapsApiKey;
+    const bundledPill = document.getElementById('bundled-key-pill');
+    const keyTip = document.getElementById('tip-google-key');
     if (this.bundledApiKey) {
-      keyInputEl.placeholder = 'Built-in Google 3D Maps key active (optional: paste your own key)';
-      const hintEl = document.getElementById('google-key-hint');
-      if (hintEl) {
-        hintEl.innerHTML =
-          'A built-in <strong>Google Maps 3D</strong> key is active automatically (hidden from the input box). Paste your own key above only if you want to override it, or check Procedural Coastal Bay.';
+      keyInputEl.placeholder = 'Built-in key active · paste to override';
+      bundledPill?.classList.remove('hidden');
+      if (keyTip) {
+        keyTip.dataset.tip =
+          'A built-in Google Maps 3D key is active automatically (hidden from the input box). Paste your own key only to override it, or check Procedural Coastal Bay.';
       }
+    } else {
+      bundledPill?.classList.add('hidden');
     }
     (document.getElementById('chk-procedural-bay') as HTMLInputElement).checked = this.settings.useProceduralBay;
     (document.getElementById('select-tiles-quality') as HTMLSelectElement).value = this.settings.tilesQuality;
@@ -1095,12 +1142,10 @@ class SkyQuestApp {
 
     if (this.settings.flightMode === 'arms_out' && this.settings.armsMicAutoEnable) {
       const ok = await this.voiceMic.enable();
-      this.btnMicToggle.textContent = ok
-        ? 'Mic Active (Make Engine Noise!)'
-        : 'Enable Engine-Noise Mic';
+      this.btnMicToggle.textContent = ok ? 'Mic Active' : 'Enable Mic';
     } else if (this.settings.flightMode !== 'arms_out') {
       this.voiceMic.disable();
-      this.btnMicToggle.textContent = 'Enable Engine-Noise Mic';
+      this.btnMicToggle.textContent = 'Enable Mic';
     }
   }
 
@@ -1163,7 +1208,195 @@ class SkyQuestApp {
     }
   }
 
+  private initTooltips(): void {
+    const findTipTarget = (node: EventTarget | null): HTMLElement | null => {
+      if (!(node instanceof Element)) return null;
+      return node.closest('[data-tip]') as HTMLElement | null;
+    };
+
+    const showTip = (el: HTMLElement) => {
+      const text = el.dataset.tip;
+      if (!text) return;
+      this.tooltipTarget = el;
+      this.skyTooltip.textContent = text;
+      this.skyTooltip.classList.remove('hidden');
+
+      const rect = el.getBoundingClientRect();
+      const tipRect = this.skyTooltip.getBoundingClientRect();
+      const pad = 10;
+
+      let left = rect.left + rect.width / 2 - tipRect.width / 2;
+      left = Math.max(pad, Math.min(left, window.innerWidth - tipRect.width - pad));
+
+      let top = rect.top - tipRect.height - 9;
+      if (top < pad) {
+        top = Math.min(rect.bottom + 9, window.innerHeight - tipRect.height - pad);
+      }
+
+      this.skyTooltip.style.left = `${Math.round(left)}px`;
+      this.skyTooltip.style.top = `${Math.round(top)}px`;
+      this.skyTooltip.classList.add('visible');
+    };
+
+    const hideTip = (force = false) => {
+      if (this.tooltipPinned && !force) return;
+      this.tooltipPinned = false;
+      this.tooltipTarget = null;
+      this.skyTooltip.classList.remove('visible');
+      this.skyTooltip.classList.add('hidden');
+    };
+
+    document.addEventListener('pointerover', (e) => {
+      if (e.pointerType === 'touch') return;
+      const el = findTipTarget(e.target);
+      if (el) {
+        this.tooltipPinned = false;
+        showTip(el);
+      } else if (this.tooltipTarget && !this.tooltipPinned) {
+        hideTip();
+      }
+    });
+
+    document.addEventListener('pointerout', (e) => {
+      if (e.pointerType === 'touch') return;
+      if (!this.tooltipTarget || this.tooltipPinned) return;
+      const nextEl = findTipTarget(e.relatedTarget);
+      if (!nextEl) {
+        hideTip();
+      } else if (nextEl !== this.tooltipTarget) {
+        showTip(nextEl);
+      }
+    });
+
+    document.addEventListener('focusin', (e) => {
+      const el = findTipTarget(e.target);
+      if (el) showTip(el);
+    });
+
+    document.addEventListener('focusout', () => {
+      hideTip(true);
+    });
+
+    // Touch / Quest 2 click support for any info dot (capture phase so tapping (i) won't toggle parent card/checkbox!)
+    document.addEventListener(
+      'click',
+      (e) => {
+        const dot = e.target instanceof Element ? e.target.closest('.tip-dot') : null;
+        const target = dot ? findTipTarget(dot) : null;
+        if (target) {
+          e.preventDefault();
+          e.stopPropagation();
+          if (this.tooltipPinned && this.tooltipTarget === target) {
+            hideTip(true);
+          } else {
+            this.tooltipPinned = true;
+            showTip(target);
+          }
+          return;
+        }
+        if (this.tooltipPinned) {
+          hideTip(true);
+        }
+      },
+      true
+    );
+
+    window.addEventListener('scroll', () => hideTip(true), true);
+    window.addEventListener('resize', () => hideTip(true));
+  }
+
+  private initCogMenu(): void {
+    const cancelClose = () => {
+      if (this.cogCloseTimer !== null) {
+        window.clearTimeout(this.cogCloseTimer);
+        this.cogCloseTimer = null;
+      }
+    };
+
+    const openCog = (pin = false) => {
+      cancelClose();
+      if (pin) this.cogPinned = true;
+      this.hideTooltip();
+      this.cogPopover.classList.remove('hidden');
+      this.cogMenuWrap.classList.add('open');
+      this.topbarActions.classList.add('cog-open');
+      this.btnCogMenu.setAttribute('aria-expanded', 'true');
+    };
+
+    this.cogMenuWrap.addEventListener('pointerenter', (e) => {
+      if (e.pointerType === 'touch') return;
+      openCog(false);
+    });
+
+    this.cogMenuWrap.addEventListener('pointerleave', (e) => {
+      if (e.pointerType === 'touch' || this.cogPinned) return;
+      cancelClose();
+      this.cogCloseTimer = window.setTimeout(() => {
+        if (!this.cogPinned) this.closeCogMenu();
+      }, 220);
+    });
+
+    this.btnCogMenu.addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (this.cogPinned && !this.cogPopover.classList.contains('hidden')) {
+        this.closeCogMenu();
+      } else {
+        openCog(true);
+      }
+    });
+
+    // Clicking anywhere outside the Cog popover closes it cleanly
+    document.addEventListener('pointerdown', (e) => {
+      if (this.cogPopover.classList.contains('hidden')) return;
+      if (e.target instanceof Node && this.cogMenuWrap.contains(e.target)) return;
+      this.closeCogMenu();
+    });
+  }
+
+  private closeCogMenu(): void {
+    if (this.cogCloseTimer !== null) {
+      window.clearTimeout(this.cogCloseTimer);
+      this.cogCloseTimer = null;
+    }
+    this.cogPinned = false;
+    this.cogPopover.classList.add('hidden');
+    this.cogMenuWrap.classList.remove('open');
+    this.topbarActions.classList.remove('cog-open');
+    this.btnCogMenu.setAttribute('aria-expanded', 'false');
+  }
+
+  private setHide2dHud(hide: boolean): void {
+    this.settings.hide2dHud = hide;
+    this.chkHide2dHud.checked = hide;
+    this.saveSettings();
+    this.applyHudVisibility();
+  }
+
+  private applyHudVisibility(): void {
+    const inFlightUi = this.simRunning && this.menuModal.classList.contains('hidden');
+    if (!inFlightUi) return;
+    const hide = this.settings.hide2dHud;
+    this.hudOverlay.classList.toggle('hidden', hide);
+    this.cameraViewsBar.classList.toggle('hidden', hide || this.settings.flightMode === 'arms_out');
+    this.topbarActions.classList.toggle('clean-mode', hide);
+    if (hide) {
+      this.cockpitTooltip.classList.add('hidden');
+      if (!this.fallbackBannerText) {
+        this.eventBanner.classList.add('hidden');
+      }
+    }
+  }
+
+  private hideTooltip(): void {
+    this.tooltipPinned = false;
+    this.tooltipTarget = null;
+    this.skyTooltip.classList.remove('visible');
+    this.skyTooltip.classList.add('hidden');
+  }
+
   private openHelp(): void {
+    this.hideTooltip();
+    this.closeCogMenu();
     this.interactor.clearTransientInputs();
     if (this.menuModal.classList.contains('hidden')) {
       this.audio.setPaused(true);
@@ -1172,6 +1405,7 @@ class SkyQuestApp {
   }
 
   private closeHelp(): void {
+    this.hideTooltip();
     this.helpModal.classList.add('hidden');
     this.interactor.clearTransientInputs();
     if (this.simRunning && this.menuModal.classList.contains('hidden')) {
@@ -1183,30 +1417,32 @@ class SkyQuestApp {
   }
 
   private openMenu(): void {
+    this.hideTooltip();
+    this.closeCogMenu();
     this.helpModal.classList.add('hidden');
     this.audio.setPaused(true);
     this.interactor.clearTransientInputs();
     this.menuModal.classList.remove('hidden');
     this.hudOverlay.classList.add('hidden');
     this.topbarActions.classList.add('hidden');
+    this.topbarActions.classList.remove('clean-mode');
     this.cameraViewsBar.classList.add('hidden');
-    this.controlsBar.classList.add('hidden');
     this.eventBanner.classList.add('hidden');
   }
 
   private closeMenu(): void {
+    this.hideTooltip();
+    this.closeCogMenu();
     this.audio.setPaused(false);
     this.interactor.clearTransientInputs();
     this.menuModal.classList.add('hidden');
-    this.hudOverlay.classList.remove('hidden');
     this.topbarActions.classList.remove('hidden');
-    this.cameraViewsBar.classList.toggle('hidden', this.settings.flightMode === 'arms_out');
-    this.controlsBar.classList.remove('hidden');
     if (document.activeElement instanceof HTMLElement) {
       document.activeElement.blur();
     }
     this.interactor.resetDesktopMouseArms();
     this.updateModeHudLabels();
+    this.applyHudVisibility();
   }
 
   private updateModeHudLabels(): void {
@@ -1215,22 +1451,25 @@ class SkyQuestApp {
 
     const modeLabel =
       this.settings.flightMode === 'arms_out'
-        ? 'ARMS-OUT MODE'
+        ? 'ARMS-OUT'
         : this.settings.flightMode === 'cockpit_strict'
-        ? 'COCKPIT · STRICT'
-        : 'COCKPIT · FORGIVING';
+        ? 'STRICT'
+        : 'FORGIVING';
     this.hudModeBadge.textContent = modeLabel;
     this.armsHudPanel.classList.toggle('hidden', this.settings.flightMode !== 'arms_out');
 
-    if (this.settings.flightMode === 'arms_out') {
-      this.controlsBarText.textContent =
-        'Arms-Out: Tilt mouse or WASD like outstretched wings · Space boost · +/- Seat Height · Enable Mic for "VRRRROOOM!" · Esc Menu';
-    } else if (this.settings.flightMode === 'cockpit_strict') {
-      this.controlsBarText.textContent =
-        'Strict: 1-4 Views · +/- Seat Height · Drag Sky/Wheel Look/Zoom · Click/Drag 3D Controls · WASD Pitch/Roll · Q/E Rudder · R/F Thr · M/V/I Start';
-    } else {
-      this.controlsBarText.textContent =
-        'Forgiving: 1-4 Views · +/- Seat Height · Drag Sky/Wheel Look/Zoom · Click/Drag Any 3D Control · WASD Pitch/Roll · Q/E Rudder · R/F Throttle';
+    const helpBtn = document.getElementById('btn-help-hud');
+    if (helpBtn) {
+      if (this.settings.flightMode === 'arms_out') {
+        helpBtn.dataset.tip =
+          'Controls Guide (Key H) · Arms-Out: Tilt mouse/WASD like wings · Space boost · Enable Mic for engine noise · +/- Seat';
+      } else if (this.settings.flightMode === 'cockpit_strict') {
+        helpBtn.dataset.tip =
+          'Controls Guide (Key H) · Strict: WASD Pitch/Roll · Q/E Rudder · R/F Throttle · M/V/I Start · 1-4 Views · Click/Drag 3D Controls';
+      } else {
+        helpBtn.dataset.tip =
+          'Controls Guide (Key H) · Forgiving: WASD Pitch/Roll · Q/E Rudder · R/F Throttle · 1-4 Views · Click/Drag Any 3D Control';
+      }
     }
   }
 
@@ -1653,8 +1892,35 @@ class SkyQuestApp {
   }
 
   private updateHudDom(micLevel: number): void {
-    if (this.hudOverlay.classList.contains('hidden')) return;
     const s = this.physics.state;
+    const ops = this.lastOpsStatus;
+
+    // Contextual Catapult Launch button works even in Pure 3D mode when latched on Catapult #1
+    this.btnCatapult.classList.toggle('hidden', !Boolean(ops?.onCatapult && !ops.catapultActive));
+
+    // G-Force blackout / redout vignette applies even in Pure 3D Cockpit mode
+    if (s.blackoutAlpha > 0.02) {
+      this.gforceOverlay.style.background = `radial-gradient(circle, rgba(0,0,0,${(
+        s.blackoutAlpha * 0.45
+      ).toFixed(2)}) 25%, rgba(0,0,0,${s.blackoutAlpha.toFixed(2)}) 100%)`;
+    } else if (s.redoutAlpha > 0.02) {
+      this.gforceOverlay.style.background = `radial-gradient(circle, rgba(180,0,0,${(
+        s.redoutAlpha * 0.35
+      ).toFixed(2)}) 30%, rgba(160,0,0,${s.redoutAlpha.toFixed(2)}) 100%)`;
+    } else {
+      this.gforceOverlay.style.background = 'none';
+    }
+
+    if (this.hudOverlay.classList.contains('hidden')) {
+      // Only show critical quota fallback notice in Pure 3D mode
+      if (this.fallbackBannerText) {
+        this.eventBanner.textContent = this.fallbackBannerText;
+        this.eventBanner.classList.remove('hidden');
+      } else {
+        this.eventBanner.classList.add('hidden');
+      }
+      return;
+    }
 
     this.hudIas.textContent = `${Math.round(s.airspeedKts)} kt`;
     this.hudAlt.textContent = `${Math.round(s.altitudeFt)} ft`;
@@ -1691,7 +1957,6 @@ class SkyQuestApp {
 
     // Sky-Rings Race Card + Carrier / Bush Ops Status
     const course = this.lastCourseTel;
-    const ops = this.lastOpsStatus;
     const showMission = Boolean(
       (course && course.active) ||
         ops?.catapultReadyHint ||
@@ -1725,9 +1990,6 @@ class SkyQuestApp {
       this.hudOpsStatus.classList.toggle('hidden', !opsMsg);
     }
 
-    // Contextual Catapult Launch button when positioned on USS SkyQuest Catapult #1!
-    this.btnCatapult.classList.toggle('hidden', !Boolean(ops?.onCatapult && !ops.catapultActive));
-
     // Center-top celebration / fallback banner (Quota Fallback / Gate Cleared / 3-Wire Catch / Catapult / STOL Rollout!)
     const banner = this.fallbackBannerText || ops?.bannerText || course?.lastEventText || '';
     if (banner) {
@@ -1743,19 +2005,6 @@ class SkyQuestApp {
       this.cockpitTooltip.classList.remove('hidden');
     } else {
       this.cockpitTooltip.classList.add('hidden');
-    }
-
-    // G-Force blackout / redout vignette
-    if (s.blackoutAlpha > 0.02) {
-      this.gforceOverlay.style.background = `radial-gradient(circle, rgba(0,0,0,${(
-        s.blackoutAlpha * 0.45
-      ).toFixed(2)}) 25%, rgba(0,0,0,${s.blackoutAlpha.toFixed(2)}) 100%)`;
-    } else if (s.redoutAlpha > 0.02) {
-      this.gforceOverlay.style.background = `radial-gradient(circle, rgba(180,0,0,${(
-        s.redoutAlpha * 0.35
-      ).toFixed(2)}) 30%, rgba(160,0,0,${s.redoutAlpha.toFixed(2)}) 100%)`;
-    } else {
-      this.gforceOverlay.style.background = 'none';
     }
   }
 }
