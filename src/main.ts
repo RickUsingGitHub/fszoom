@@ -289,6 +289,7 @@ class SkyQuestApp {
   private vrVignetteMat: THREE.MeshBasicMaterial;
   private settings: SimSettings;
   private controls: ControlInputs;
+  private readonly bundledApiKey = ((import.meta.env.VITE_GOOGLE_MAPS_API_KEY as string | undefined) || '').trim();
 
   private simRunning = false;
   private xrSupported = false;
@@ -502,7 +503,6 @@ class SkyQuestApp {
   }
 
   private loadSettings(): SimSettings {
-    const envKey = (import.meta.env.VITE_GOOGLE_MAPS_API_KEY as string | undefined) || '';
     const defaults: SimSettings = {
       aircraftId: 'cessna172',
       flightMode: 'cockpit_forgiving',
@@ -517,7 +517,8 @@ class SkyQuestApp {
       weatherMode: 'live',
       lightingMode: 'live',
       customTimeHour: 13.0,
-      googleMapsApiKey: envKey,
+      googleMapsApiKey: '',
+      useProceduralBay: false,
       tilesQuality: 'high',
       locationId: 'sfo',
       customLat: 37.8199,
@@ -528,17 +529,27 @@ class SkyQuestApp {
       const saved = localStorage.getItem(STORAGE_KEY);
       if (saved) {
         const parsed = JSON.parse(saved);
+        // Never display or retain the bundled default key inside the user-editable input box!
+        const savedUserKey =
+          typeof parsed.googleMapsApiKey === 'string' &&
+          parsed.googleMapsApiKey.trim() !== this.bundledApiKey
+            ? parsed.googleMapsApiKey.trim()
+            : '';
         return {
           ...defaults,
           ...parsed,
-          googleMapsApiKey:
-            parsed.googleMapsApiKey !== undefined ? parsed.googleMapsApiKey : envKey
+          googleMapsApiKey: savedUserKey
         };
       }
     } catch {
       // ignore storage errors
     }
     return defaults;
+  }
+
+  private getEffectiveGoogleApiKey(): string {
+    if (this.settings.useProceduralBay) return '';
+    return this.settings.googleMapsApiKey.trim() || this.bundledApiKey;
   }
 
   private saveSettings(): void {
@@ -638,6 +649,12 @@ class SkyQuestApp {
     const keyInput = document.getElementById('input-google-key') as HTMLInputElement;
     keyInput.addEventListener('input', () => {
       this.settings.googleMapsApiKey = keyInput.value.trim();
+      this.saveSettings();
+    });
+
+    const chkProcedural = document.getElementById('chk-procedural-bay') as HTMLInputElement;
+    chkProcedural.addEventListener('change', () => {
+      this.settings.useProceduralBay = chkProcedural.checked;
       this.saveSettings();
     });
 
@@ -839,7 +856,17 @@ class SkyQuestApp {
         ? Math.round(this.currentSolar.localHour * 4) / 4
         : this.settings.customTimeHour
     );
-    (document.getElementById('input-google-key') as HTMLInputElement).value = this.settings.googleMapsApiKey;
+    const keyInputEl = document.getElementById('input-google-key') as HTMLInputElement;
+    keyInputEl.value = this.settings.googleMapsApiKey;
+    if (this.bundledApiKey) {
+      keyInputEl.placeholder = 'Built-in Google 3D Maps key active (optional: paste your own key)';
+      const hintEl = document.getElementById('google-key-hint');
+      if (hintEl) {
+        hintEl.innerHTML =
+          'A built-in <strong>Google Maps 3D</strong> key is active automatically (hidden from the input box). Paste your own key above only if you want to override it, or check Procedural Coastal Bay.';
+      }
+    }
+    (document.getElementById('chk-procedural-bay') as HTMLInputElement).checked = this.settings.useProceduralBay;
     (document.getElementById('select-tiles-quality') as HTMLSelectElement).value = this.settings.tilesQuality;
     (document.getElementById('select-location') as HTMLSelectElement).value = this.settings.locationId;
     (document.getElementById('input-lat') as HTMLInputElement).value = String(this.settings.customLat);
@@ -980,7 +1007,7 @@ class SkyQuestApp {
     sendVrLog('enter_vr_start', {
       aircraft: this.settings.aircraftId,
       mode: this.settings.flightMode,
-      hasApiKey: Boolean(this.settings.googleMapsApiKey)
+      hasApiKey: Boolean(this.getEffectiveGoogleApiKey())
     });
 
     try {
@@ -1164,7 +1191,7 @@ class SkyQuestApp {
   private loadSelectedWorld(): void {
     const coords = this.getSelectedCoords();
     this.world.loadWorld({
-      googleMapsApiKey: this.settings.googleMapsApiKey,
+      googleMapsApiKey: this.getEffectiveGoogleApiKey(),
       lat: coords.lat,
       lon: coords.lon,
       baseElevationM: coords.baseElevationM,

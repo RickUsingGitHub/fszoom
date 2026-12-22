@@ -176,7 +176,8 @@ export interface SimSettings {
   weatherMode: WeatherMode;
   lightingMode: LightingMode;
   customTimeHour: number;    // 0 .. 24 hours (used when lightingMode === 'custom')
-  googleMapsApiKey: string;
+  googleMapsApiKey: string;  // Optional user-entered override key (never stores bundled env key)
+  useProceduralBay: boolean; // Force built-in procedural bay even when bundled key is present
   tilesQuality: TilesQuality;
   locationId: string;
   customLat: number;
