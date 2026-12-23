@@ -85,8 +85,8 @@ export class CockpitInteractor {
   private onExitVrSession?: () => void;
 
   // Superman mode state
-  private supermanPose: SupermanPose = 'superman';
-  private desktopHoverLocked = false;
+  private supermanPose: SupermanPose = 'hover';
+  private desktopCruiseLocked = false;
   private lastBoostActive = false;
   private hapticPulseAccum = 0;
 
@@ -306,8 +306,8 @@ export class CockpitInteractor {
   public resetDesktopMouseArms(): void {
     this.mouseArmsPitch = 0;
     this.mouseArmsRoll = 0;
-    this.desktopHoverLocked = false;
-    this.supermanPose = 'superman';
+    this.desktopCruiseLocked = false;
+    this.supermanPose = 'hover';
     this.lastBoostActive = false;
   }
 
@@ -403,6 +403,7 @@ export class CockpitInteractor {
           'ShiftLeft',
           'ShiftRight',
           'ControlLeft',
+          'ControlRight',
           'KeyW',
           'KeyA',
           'KeyS',
@@ -420,6 +421,27 @@ export class CockpitInteractor {
       if (tag === 'INPUT') {
         const inputType = (target as HTMLInputElement).type;
         if (inputType !== 'range' && inputType !== 'checkbox' && inputType !== 'button') return;
+      }
+      if (
+        e.ctrlKey &&
+        [
+          'KeyW',
+          'KeyA',
+          'KeyS',
+          'KeyD',
+          'KeyR',
+          'KeyF',
+          'KeyQ',
+          'KeyE',
+          'Space',
+          'ArrowUp',
+          'ArrowDown',
+          'ArrowLeft',
+          'ArrowRight'
+        ].includes(e.code)
+      ) {
+        // Prevent browser Find/Save/Select shortcuts from interrupting Ctrl+Shift Superman boost
+        e.preventDefault();
       }
       this.keysPressed.add(e.code);
       if (!e.repeat) {
@@ -1296,28 +1318,31 @@ export class CockpitInteractor {
       }
       this.lastBoostActive = boostActive;
     } else {
-      // Desktop / Mac Superman Controls
+      // Desktop / Mac Superman Controls:
+      //   Default = Floating (0 km/h)
+      //   Hold Shift (or tap B for cruise lock) = fly up to 1000 km/h
+      //   Hold Ctrl + Shift (or Shift + Space) = boost up to 2000 km/h
       if (this.consumeOneShotKey('KeyB')) {
-        this.desktopHoverLocked = !this.desktopHoverLocked;
+        this.desktopCruiseLocked = !this.desktopCruiseLocked;
       }
-      if (this.keysPressed.has('Space') || this.keysPressed.has('ShiftLeft')) {
-        this.desktopHoverLocked = false;
-      }
+      const shiftHeld = this.keysPressed.has('ShiftLeft') || this.keysPressed.has('ShiftRight');
+      const ctrlHeld = this.keysPressed.has('ControlLeft') || this.keysPressed.has('ControlRight');
+      const spaceHeld = this.keysPressed.has('Space');
+      const isFlying = shiftHeld || this.desktopCruiseLocked || (micEnabled && micBoost > 0.15);
 
-      const isHover = this.desktopHoverLocked || this.keysPressed.has('ControlLeft');
-      if (isHover) {
+      if (!isFlying) {
         pose = 'hover';
         targetSpeedMps = 0;
-        hoverClimbMps = (this.keysPressed.has('KeyR') ? 18 : 0) - (this.keysPressed.has('KeyF') ? 18 : 0);
+        hoverClimbMps = (this.keysPressed.has('KeyR') ? 22 : 0) - (this.keysPressed.has('KeyF') ? 22 : 0);
         // A/D and Left/Right turn around smoothly while hovering; Q/E strafe sideways
         hoverTurnRate =
           (this.keysPressed.has('KeyD') || this.keysPressed.has('ArrowRight') ? 1 : 0) -
           (this.keysPressed.has('KeyA') || this.keysPressed.has('ArrowLeft') ? 1 : 0);
         hoverDriftForwardMps =
-          (this.keysPressed.has('KeyW') || this.keysPressed.has('ArrowUp') ? 18 : 0) -
-          (this.keysPressed.has('KeyS') || this.keysPressed.has('ArrowDown') ? 18 : 0);
+          (this.keysPressed.has('KeyW') || this.keysPressed.has('ArrowUp') ? 22 : 0) -
+          (this.keysPressed.has('KeyS') || this.keysPressed.has('ArrowDown') ? 22 : 0);
         hoverDriftRightMps =
-          (this.keysPressed.has('KeyE') ? 18 : 0) - (this.keysPressed.has('KeyQ') ? 18 : 0);
+          (this.keysPressed.has('KeyE') ? 22 : 0) - (this.keysPressed.has('KeyQ') ? 22 : 0);
       } else {
         pose = 'superman';
         const kbPitch =
@@ -1337,8 +1362,9 @@ export class CockpitInteractor {
         yaw = kbYaw;
         this._aimDir.set(steerX * 0.78, steerY * 0.88, -1).normalize();
 
-        boostNorm =
-          this.keysPressed.has('Space') || this.keysPressed.has('ShiftLeft') ? 1 : micBoost;
+        const boostHeld =
+          (shiftHeld && (ctrlHeld || spaceHeld)) || (this.desktopCruiseLocked && (ctrlHeld || spaceHeld));
+        boostNorm = boostHeld ? 1 : micBoost;
         targetSpeedMps = THREE.MathUtils.lerp(SUPERMAN_CRUISE_MPS, SUPERMAN_BOOST_MPS, boostNorm);
       }
       this.lastBoostActive = pose === 'superman' && boostNorm > 0.65;

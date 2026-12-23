@@ -1725,9 +1725,9 @@ class FszoomApp {
     this.hudModeBadge.textContent = modeLabel;
     this.armsHudPanel.classList.toggle('hidden', this.settings.flightMode !== 'arms_out');
     if (superman) {
-      this.armsHudTitle.textContent = 'SUPERMAN · 1000 km/h';
+      this.armsHudTitle.textContent = 'HOVERING · 0 km/h';
       this.armsHudPanel.dataset.tip =
-        'VR: Hands touching together in front = 1000 km/h · Trigger = 2000 km/h · Hands apart / by sides = Float in place · Arms wide = Eagle glide (up to 500 km/h) · Right A = Pure Map · Right B = Exit VR · Left X = Toggle plane · Left Y/Stick = Recenter. Desktop: WASD/Mouse steer · Space/Shift = 2000 km/h · B = Hover · Ctrl = Air-Brake · R/F = Float Up/Down · X = Toggle plane.';
+        'VR: Hands touching together in front = 1000 km/h · Trigger = 2000 km/h · Apart / sides = Float · Arms wide = Eagle glide (up to 500 km/h) · Right A = Pure Map · Right B = Exit VR · Left X = Toggle plane. Desktop: Float default (A/D turn, Q/E strafe, W/S drift, R/F up/down) · Hold Shift = 1000 km/h · Ctrl+Shift (or Shift+Space) = 2000 km/h · B = Cruise lock.';
     } else {
       this.armsHudTitle.textContent = 'ARMS-OUT';
       this.armsHudPanel.dataset.tip =
@@ -1738,7 +1738,7 @@ class FszoomApp {
     if (helpBtn) {
       if (superman) {
         helpBtn.dataset.tip =
-          'Controls Guide (Key H) · Superman: WASD/Mouse Steer (1000 km/h) · Space 2000 km/h · B/Ctrl Hover · R/F Float Up/Down · X Toggle Plane';
+          'Controls Guide (Key H) · Superman: Float default · Shift = 1000 km/h · Ctrl+Shift (or Shift+Space) = 2000 km/h · B = Cruise lock · A/D Turn · R/F Up/Down · X Plane';
       } else if (this.settings.flightMode === 'arms_out') {
         helpBtn.dataset.tip =
           'Controls Guide (Key H) · Arms-Out: Tilt mouse/WASD like wings · Space boost · Enable Mic for engine noise · +/- Seat';
@@ -2196,7 +2196,8 @@ class FszoomApp {
     }
     this.interactor.requestSeatRecenter();
 
-    const startHovering = launchVr && this.isSupermanActive();
+    const startHovering = this.isSupermanActive();
+    void launchVr;
     this.physics.reset({
       startPos,
       headingDeg,
