@@ -474,8 +474,10 @@ export class CockpitInteractor {
       this.mouseArmsPitch = THREE.MathUtils.clamp(applyDeadzone(this.pointerNdc.y) * 1.0, -1, 1);
 
       if (this.isFreeLooking) {
-        this.targetLookYaw = THREE.MathUtils.clamp(this.targetLookYaw - e.movementX * 0.0042, -1.65, 1.65);
-        this.targetLookPitch = THREE.MathUtils.clamp(this.targetLookPitch - e.movementY * 0.0042, -1.05, 0.95);
+        const yawLimit = this.currentMode === 'arms_out' ? Math.PI : 1.65;
+        const minPitch = this.currentMode === 'arms_out' ? -1.45 : -1.05;
+        this.targetLookYaw = THREE.MathUtils.clamp(this.targetLookYaw - e.movementX * 0.0042, -yawLimit, yawLimit);
+        this.targetLookPitch = THREE.MathUtils.clamp(this.targetLookPitch - e.movementY * 0.0042, minPitch, 0.95);
         this.lookYaw = this.targetLookYaw;
         this.lookPitch = this.targetLookPitch;
         return;
@@ -653,6 +655,23 @@ export class CockpitInteractor {
       return true;
     }
     return false;
+  }
+
+  public updateDesktopLookOnly(dt: number): void {
+    if (this.renderer.xr.isPresenting) return;
+    const camLerp = 1 - Math.exp(-dt * 9);
+    this.lookYaw = THREE.MathUtils.lerp(this.lookYaw, this.targetLookYaw, camLerp);
+    this.lookPitch = THREE.MathUtils.lerp(this.lookPitch, this.targetLookPitch, camLerp);
+    this.currentRigOffset.lerp(this.targetRigOffset, camLerp);
+
+    this.xrRig.position.set(
+      this.seatEyeOffset.x + this.currentRigOffset.x,
+      this.seatEyeOffset.y + this.seatHeightOffsetM + this.currentRigOffset.y,
+      this.seatEyeOffset.z + this.currentRigOffset.z
+    );
+    this.camera.rotation.order = 'YXZ';
+    this.camera.rotation.y = this.lookYaw;
+    this.camera.rotation.x = this.lookPitch;
   }
 
   public update(
@@ -1290,13 +1309,15 @@ export class CockpitInteractor {
         pose = 'hover';
         targetSpeedMps = 0;
         hoverClimbMps = (this.keysPressed.has('KeyR') ? 18 : 0) - (this.keysPressed.has('KeyF') ? 18 : 0);
-        hoverTurnRate = (this.keysPressed.has('KeyE') ? 1 : 0) - (this.keysPressed.has('KeyQ') ? 1 : 0);
+        // A/D and Left/Right turn around smoothly while hovering; Q/E strafe sideways
+        hoverTurnRate =
+          (this.keysPressed.has('KeyD') || this.keysPressed.has('ArrowRight') ? 1 : 0) -
+          (this.keysPressed.has('KeyA') || this.keysPressed.has('ArrowLeft') ? 1 : 0);
         hoverDriftForwardMps =
           (this.keysPressed.has('KeyW') || this.keysPressed.has('ArrowUp') ? 18 : 0) -
           (this.keysPressed.has('KeyS') || this.keysPressed.has('ArrowDown') ? 18 : 0);
         hoverDriftRightMps =
-          (this.keysPressed.has('KeyD') || this.keysPressed.has('ArrowRight') ? 18 : 0) -
-          (this.keysPressed.has('KeyA') || this.keysPressed.has('ArrowLeft') ? 18 : 0);
+          (this.keysPressed.has('KeyE') ? 18 : 0) - (this.keysPressed.has('KeyQ') ? 18 : 0);
       } else {
         pose = 'superman';
         const kbPitch =

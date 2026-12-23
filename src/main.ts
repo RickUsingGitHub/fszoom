@@ -433,7 +433,6 @@ class FszoomApp {
   private hudThr = document.getElementById('hud-thr')!;
   private hudG = document.getElementById('hud-g')!;
   private hudWarnings = document.getElementById('hud-warnings')!;
-  private vrSupportPill = document.getElementById('vr-support-pill')!;
   private menuStatus = document.getElementById('menu-status')!;
 
   constructor() {
@@ -718,12 +717,6 @@ class FszoomApp {
       } catch {
         this.xrSupported = false;
       }
-    }
-    if (this.xrSupported) {
-      this.vrSupportPill.textContent = `WebXR Ready · v${APP_VERSION} (${forcedLegacyXrLayer ? 'XRWebGLLayer' : 'Standard'})`;
-      this.vrSupportPill.classList.add('supported');
-    } else {
-      this.vrSupportPill.textContent = `Desktop Preview · v${APP_VERSION}`;
     }
   }
 
@@ -1143,12 +1136,7 @@ class FszoomApp {
     });
     document.querySelectorAll('#mode-selector .select-card').forEach((el) => {
       const card = el as HTMLElement;
-      const isSupermanCard = card.dataset.superman === 'true';
-      const matches = isSupermanCard
-        ? this.settings.flightMode === 'arms_out' && this.settings.hideAircraft
-        : card.dataset.mode === this.settings.flightMode &&
-          !(card.dataset.mode === 'arms_out' && this.settings.hideAircraft);
-      card.classList.toggle('active', matches);
+      card.classList.toggle('active', card.dataset.mode === this.settings.flightMode);
     });
 
     this.syncScenarioUi();
@@ -2004,11 +1992,10 @@ class FszoomApp {
 
     this.lastTravelFrame = null;
     this.travelSolarAccum = 1;
+    this.camera.near = 2.0;
+    this.camera.far = 600000;
     if (!inVr) {
-      this.camera.far = 160000;
       this.camera.updateProjectionMatrix();
-    } else {
-      this.camera.far = 160000;
     }
 
     this.audio.init();
@@ -2083,6 +2070,7 @@ class FszoomApp {
     s.verticalSpeedFpm = 0;
     s.mach = arrivalSpeedMps / 340.3;
 
+    this.camera.near = 0.08;
     this.camera.far = 25000;
     if (!inVr) {
       this.camera.updateProjectionMatrix();
@@ -2133,6 +2121,7 @@ class FszoomApp {
     if (this.superTravel.active) {
       this.superTravel.abort();
       this.lastTravelFrame = null;
+      this.camera.near = 0.08;
       this.camera.far = 25000;
       if (!this.renderer.xr.isPresenting) this.camera.updateProjectionMatrix();
     }
@@ -2250,9 +2239,17 @@ class FszoomApp {
         this.helpModal.classList.contains('hidden')
       ) {
         if (this.superTravel.active) {
+          this.interactor.updateDesktopLookOnly(dt);
           const tf = this.superTravel.update(dt);
           this.lastTravelFrame = tf;
           this.world.recenterGoogleOrigin(tf.lat, tf.lon, tf.baseElevationM);
+          if (!this.renderer.xr.isPresenting) {
+            const wantNear = tf.altitudeM >= 600 ? 2.0 : 0.08;
+            if (Math.abs(this.camera.near - wantNear) > 0.01) {
+              this.camera.near = wantNear;
+              this.camera.updateProjectionMatrix();
+            }
+          }
 
           const s = this.physics.state;
           const prevAlt = s.position.y;
@@ -2527,7 +2524,8 @@ class FszoomApp {
         dt,
         this.physics.state.position,
         this.physics.state.velocity,
-        Boolean(this.lastTravelFrame?.highAltCruise)
+        Boolean(this.lastTravelFrame?.highAltCruise),
+        this.lastTravelFrame ? this.lastTravelFrame.speedMps : 0
       );
       if (!inVr) {
         this.hudAccum += dt;

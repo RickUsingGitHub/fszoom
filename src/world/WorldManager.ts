@@ -104,6 +104,7 @@ export class WorldManager {
   private hemiLight: THREE.HemisphereLight | null = null;
   private sunLight: THREE.DirectionalLight | null = null;
   private sceneFog: THREE.FogExp2 | null = null;
+  private baseFogDensity = 0.000048;
   private cloudsMesh: THREE.InstancedMesh | null = null;
   private cloudUniforms: {
     uCloudTex: { value: THREE.Texture };
@@ -566,6 +567,7 @@ export class WorldManager {
 
     if (this.sceneFog) {
       this.sceneFog.color.copy(horizon);
+      this.baseFogDensity = weather.fogDensity;
       this.sceneFog.density = weather.fogDensity;
     }
 
@@ -1416,9 +1418,24 @@ export class WorldManager {
     dt: number,
     aircraftPos: THREE.Vector3,
     aircraftVel?: THREE.Vector3,
-    superCruiseHighAlt = false
+    superCruiseHighAlt = false,
+    superSpeedMps = 0
   ): void {
     this.elapsedTime += dt;
+
+    // Thin atmospheric fog with altitude so Earth stays crisp at 10,000 m instead of fogging out!
+    const altFogScale =
+      aircraftPos.y > 700 ? THREE.MathUtils.clamp(700 / aircraftPos.y, 0.025, 1.0) : 1.0;
+    const effFogDensity = this.baseFogDensity * altFogScale;
+    if (this.sceneFog) {
+      this.sceneFog.density = effFogDensity;
+    }
+    if (this.cloudUniforms) {
+      this.cloudUniforms.uFogDensity.value = effFogDensity;
+    }
+    if (this.oceanUniforms) {
+      this.oceanUniforms.uFogDensity.value = effFogDensity;
+    }
 
     if (this.skyMesh) {
       this.skyMesh.position.copy(aircraftPos);
@@ -1528,9 +1545,19 @@ export class WorldManager {
         this.camera.updateWorldMatrix(true, false);
         this.camera.matrixWorldInverse.copy(this.camera.matrixWorld).invert();
 
-        this.tilesRenderer.errorTarget = superCruiseHighAlt
-          ? 22
-          : this.getErrorTarget(this.currentQuality, inVr);
+        if (superSpeedMps > 20000) {
+          this.tilesRenderer.maxDepth = 8;
+          this.tilesRenderer.errorTarget = 85;
+        } else if (superSpeedMps > 4000) {
+          this.tilesRenderer.maxDepth = 12;
+          this.tilesRenderer.errorTarget = 45;
+        } else if (superCruiseHighAlt) {
+          this.tilesRenderer.maxDepth = 16;
+          this.tilesRenderer.errorTarget = 20;
+        } else {
+          this.tilesRenderer.maxDepth = Infinity;
+          this.tilesRenderer.errorTarget = this.getErrorTarget(this.currentQuality, inVr);
+        }
 
         if (inVr) {
           if (
