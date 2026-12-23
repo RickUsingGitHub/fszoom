@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
-    <title>Fszoom v1.3.2 — Flight Simulator Zoom (VR &amp; Desktop)</title>
+    <title>Fszoom v1.3.3 — Flight Simulator Zoom (VR &amp; Desktop)</title>
     <link
       rel="icon"
       type="image/svg+xml"
@@ -21,7 +21,7 @@
     <div id="hud-overlay" class="hidden">
       <div class="hud-card hud-telemetry">
         <div class="hud-title-row">
-          <span id="hud-version-badge" class="badge badge-muted">v1.3.2</span>
+          <span id="hud-version-badge" class="badge badge-muted">v1.3.3</span>
           <span id="hud-aircraft-name" class="badge">CESSNA 172</span>
           <span id="hud-mode-badge" class="badge badge-accent">COCKPIT · FORGIVING</span>
           <span id="hud-scenery-badge" class="badge badge-muted">PROCEDURAL BAY</span>
@@ -92,6 +92,13 @@
             <span>Hide Aircraft (No Plane)</span>
             <input type="checkbox" id="chk-hide-aircraft" />
           </label>
+          <label
+            class="cog-toggle-row"
+            data-tip="Pure 3D map-only view — hides plane, HUD, VR panel, hands, speed lines, rings, carrier &amp; air traffic. Quest 2 VR: Right A button."
+          >
+            <span>Pure Map-Only View</span>
+            <input type="checkbox" id="chk-pure-map" />
+          </label>
 
           <div class="cog-divider"></div>
 
@@ -149,7 +156,7 @@
       <div class="modal-shell">
         <header class="modal-header">
           <div>
-            <h1>Fszoom <span id="app-version-label" class="ver-tag">v1.3.2</span></h1>
+            <h1>Fszoom <span id="app-version-label" class="ver-tag">v1.3.3</span></h1>
             <p class="subtitle">Flight Simulator Zoom · WebXR &amp; Desktop · Google 3D Maps</p>
           </div>
           <div class="header-right-actions">
@@ -221,7 +228,7 @@
                 class="select-card mode-card-compact"
                 data-mode="arms_out"
                 data-superman="true"
-                data-tip="No-plane Superman flight! VR: Hands together in front (or 1 fist forward) = 1000 km/h in hand direction, Trigger = 2000 km/h sonic dash, Hands by sides = Float in place, Arms wide = Eagle glide (up to 500 km/h). Desktop: WASD/Mouse steer, Space = 2000 km/h, B/Ctrl = Hover."
+                data-tip="No-plane Superman flight! VR: Touch BOTH hands together in front = 1000 km/h, Trigger = 2000 km/h, Hands apart/sides = Float in place, Arms wide = Eagle glide (up to 500 km/h). Right A = Pure Map, Right B = Exit VR, Left X = Toggle plane."
               >
                 <div class="card-name">🦸 Superman</div>
               </button>
@@ -533,14 +540,15 @@
             <dl class="key-list">
               <div><dt>Trigger / Grip (Reach or Ray)</dt><dd>Grab Yoke/Stick, drag Throttle/Mixture/Trim, flip switches</dd></div>
               <div><dt>Left / Right Thumbsticks</dt><dd>Backup Rudder &amp; Throttle (L) · Backup Pitch &amp; Roll (R)</dd></div>
-              <div><dt>Thumbstick Click or <kbd>B</kbd> / <kbd>Y</kbd></dt><dd>Recenter seated pilot position</dd></div>
+              <div><dt>Right <kbd>A</kbd> · Right <kbd>B</kbd></dt><dd>Toggle Pure Map-Only View · Exit VR back to Screen</dd></div>
+              <div><dt>Left <kbd>X</kbd> · Left <kbd>Y</kbd> / Stick Click</dt><dd>Toggle Plane / Superman · Recenter seated view</dd></div>
               <div><dt>Floating VR Panel Top Bar</dt><dd>Grab dark bar to move · Grey/Green = Seat −/+ · Blue = Shrink</dd></div>
             </dl>
 
             <h2 style="margin-top: 14px;">🙌 Arms-Out &amp; 🦸 Superman Mode</h2>
             <ul class="help-bullets">
               <li><strong>VR (Controllers or Bare Hands):</strong> Hold arms out like wings — tilt left/right to bank, raise/lower to climb/dive, twist to yaw (up to <strong>500 km/h</strong> on props, faster in F/A-18). Pull <strong>Trigger</strong> for boost!</li>
-              <li><strong>🦸 Superman VR (No Plane):</strong> Hands together in front (or 1 fist punched forward) = <strong>1000 km/h</strong> in hand direction · <strong>Trigger</strong> = <strong>2000 km/h</strong> sonic dash · Hands by sides = <strong>Float in place</strong> (Thumbsticks float up/down/turn) · Arms wide = <strong>Eagle Glide</strong> (up to <strong>500 km/h</strong>) · <kbd>A</kbd>/<kbd>X</kbd> = toggle plane.</li>
+              <li><strong>🦸 Superman VR (No Plane):</strong> Touch <strong>both hands together</strong> in front = <strong>1000 km/h</strong> in hand direction · <strong>Trigger</strong> = <strong>2000 km/h</strong> sonic dash · Hands apart / by sides = <strong>Float in place</strong> (Thumbsticks float up/down/turn) · Arms wide = <strong>Eagle Glide</strong> (up to <strong>500 km/h</strong>) · Right <kbd>A</kbd> = Pure Map · Right <kbd>B</kbd> = Exit VR · Left <kbd>X</kbd> = Toggle plane.</li>
               <li><strong>🦸 Superman Desktop / Mac:</strong> <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or Mouse steer (<strong>1000 km/h</strong>) · Hold <kbd>Space</kbd>/<kbd>Shift</kbd> = <strong>2000 km/h</strong> · <kbd>B</kbd> = toggle Hover · Hold <kbd>Ctrl</kbd> = air-brake Hover · <kbd>R</kbd>/<kbd>F</kbd> = float up/down while hovering · <kbd>X</kbd> = toggle plane.</li>
               <li><strong>Engine-Noise Mic (Optional):</strong> Enable mic and hum or roar <em>"vrrrroooom!"</em> for live voice-controlled throttle or Superman boost!</li>
             </ul>

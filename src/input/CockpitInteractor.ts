@@ -51,9 +51,12 @@ export class CockpitInteractor {
   private vrSeatCalibrated = false;
   private vrCalibHeadPos = new THREE.Vector3();
   private readonly vrLiveHeadLocal = new THREE.Vector3(0, 1.35, 0);
+  private vrLiveHeadRelYaw = 0;
   private vrCalibYaw = 0;
   private recenterBtnWasDown = false;
   private supermanToggleBtnWasDown = false;
+  private pureMapBtnWasDown = false;
+  private exitVrBtnWasDown = false;
   private lastHoveredId: string | null = null;
   private readonly _yAxis = new THREE.Vector3(0, 1, 0);
   private readonly _rawPos = new THREE.Vector3();
@@ -78,6 +81,8 @@ export class CockpitInteractor {
   private onCameraPresetChanged?: (preset: DesktopCameraPreset) => void;
   private onSeatHeightDelta?: (deltaM: number) => void;
   private onToggleHideAircraft?: () => void;
+  private onTogglePureMapView?: () => void;
+  private onExitVrSession?: () => void;
 
   // Superman mode state
   private supermanPose: SupermanPose = 'superman';
@@ -161,6 +166,31 @@ export class CockpitInteractor {
     this.onToggleHideAircraft = fn;
   }
 
+  public setVrActionHooks(hooks: {
+    onToggleHideAircraft?: () => void;
+    onTogglePureMapView?: () => void;
+    onExitVrSession?: () => void;
+  }): void {
+    if (hooks.onToggleHideAircraft) this.onToggleHideAircraft = hooks.onToggleHideAircraft;
+    if (hooks.onTogglePureMapView) this.onTogglePureMapView = hooks.onTogglePureMapView;
+    if (hooks.onExitVrSession) this.onExitVrSession = hooks.onExitVrSession;
+  }
+
+  public setInitialSupermanPose(pose: SupermanPose): void {
+    this.supermanPose = pose;
+  }
+
+  public onExitVr(): void {
+    this.xrRig.rotation.set(0, 0, 0);
+    this.lookYaw = 0;
+    this.targetLookYaw = 0;
+    this.lookPitch = this.currentMode === 'arms_out' ? -0.02 : -0.22;
+    this.targetLookPitch = this.lookPitch;
+    this.vrSeatCalibrated = false;
+    this.vrLiveHeadRelYaw = 0;
+    this.clearTransientInputs();
+  }
+
   public setDesktopCameraPreset(preset: DesktopCameraPreset, aircraftId: string): void {
     this.onCameraPresetChanged?.(preset);
     if (preset === 'pilot') {
@@ -242,6 +272,9 @@ export class CockpitInteractor {
     const clampedX = THREE.MathUtils.clamp(this._rotPos.x, -0.28, 0.28);
     const clampedY = THREE.MathUtils.clamp(this._rotPos.y, -0.20, 0.20);
     const clampedZ = THREE.MathUtils.clamp(this._rotPos.z, -0.28, 0.28);
+
+    this._rawEuler.setFromQuaternion(this._rawQuat, 'YXZ');
+    this.vrLiveHeadRelYaw = this._rawEuler.y - this.vrCalibYaw;
 
     this._rotPos.copy(this._rawPos).applyAxisAngle(this._yAxis, -this.vrCalibYaw);
     this.vrLiveHeadLocal.copy(this._rotPos);
@@ -630,7 +663,8 @@ export class CockpitInteractor {
     state: FlightState,
     micThrottle: number,
     micEnabled: boolean,
-    supermanMode = false
+    supermanMode = false,
+    pureMapView = false
   ): { armsInput?: ArmsOutInput } {
     this.currentMode = mode;
     const inVr = this.renderer.xr.isPresenting;
@@ -682,55 +716,90 @@ export class CockpitInteractor {
       }
     }
 
-    // Toggle VR visual helpers based on mode
-    const inSupermanVr = inVr && mode === 'arms_out' && supermanMode;
+    // Toggle VR visual helpers based on mode (ALL hidden in Pure Map-Only View!)
+    const inSupermanVr = inVr && mode === 'arms_out' && supermanMode && !pureMapView;
     for (let i = 0; i < 2; i++) {
-      this.controllerRays[i].visible = inVr && mode !== 'arms_out';
-      if (!inSupermanVr) {
-        this.wingGuides[i].visible = inVr && mode === 'arms_out';
+      if (pureMapView) {
+        this.handMeshes[i].visible = false;
         this.handAuras[i].visible = false;
-        const orbMat = this.handMeshes[i].material as THREE.MeshStandardMaterial;
-        orbMat.color.setHex(i === 0 ? 0x38bdf8 : 0x10b981);
-        orbMat.emissive.setHex(i === 0 ? 0x0c4a6e : 0x064e3b);
+        this.wingGuides[i].visible = false;
+        this.controllerRays[i].visible = false;
+      } else {
+        this.controllerRays[i].visible = inVr && mode !== 'arms_out';
+        this.handMeshes[i].visible = true;
+        if (!inSupermanVr) {
+          this.wingGuides[i].visible = inVr && mode === 'arms_out';
+          this.handAuras[i].visible = false;
+          const orbMat = this.handMeshes[i].material as THREE.MeshStandardMaterial;
+          orbMat.color.setHex(i === 0 ? 0x38bdf8 : 0x10b981);
+          orbMat.emissive.setHex(i === 0 ? 0x0c4a6e : 0x064e3b);
+        }
       }
     }
 
-    // Check Quest 2 Seat Recenter button (Thumbstick Click or B/Y) and Arms-Out A/X toggle!
+    // Quest 2 L/R Controller Face Buttons:
+    //   Right A (buttons[4]): Pure Map-Only View toggle
+    //   Right B (buttons[5]): Exit VR back to Screen Version
+    //   Left  X (buttons[4]): Toggle Plane / Superman (No Plane)
+    //   Left  Y (buttons[5]) or Either Thumbstick Click (buttons[3]): Recenter Seated View
     const xrSessionRec = this.renderer.xr.getSession();
     let recenterPressed = false;
     let supermanTogglePressed = false;
+    let pureMapPressed = false;
+    let exitVrPressed = false;
     if (inVr && xrSessionRec) {
       for (const source of xrSessionRec.inputSources) {
         const gp = source.gamepad;
-        if (gp && (gp.buttons[3]?.pressed || gp.buttons[5]?.pressed)) {
+        if (!gp) continue;
+        if (gp.buttons[3]?.pressed) {
           recenterPressed = true;
         }
-        if (mode === 'arms_out' && gp && gp.buttons[4]?.pressed) {
-          supermanTogglePressed = true;
+        if (source.handedness === 'right') {
+          if (gp.buttons[4]?.pressed) pureMapPressed = true;
+          if (gp.buttons[5]?.pressed) exitVrPressed = true;
+        } else if (source.handedness === 'left') {
+          if (gp.buttons[4]?.pressed) supermanTogglePressed = true;
+          if (gp.buttons[5]?.pressed) recenterPressed = true;
+        } else {
+          if (gp.buttons[4]?.pressed) pureMapPressed = true;
+          if (gp.buttons[5]?.pressed) exitVrPressed = true;
         }
       }
     }
     if (recenterPressed && !this.recenterBtnWasDown) {
       this.requestSeatRecenter();
-      this.pulseHaptics(-1, 0.5, 40);
+      this.pulseHaptics(-1, 0.45, 35);
     }
     this.recenterBtnWasDown = recenterPressed;
 
     if (supermanTogglePressed && !this.supermanToggleBtnWasDown) {
       this.onToggleHideAircraft?.();
-      this.pulseHaptics(-1, 0.35, 25);
+      this.pulseHaptics(0, 0.32, 22);
     }
     this.supermanToggleBtnWasDown = supermanTogglePressed;
 
+    if (pureMapPressed && !this.pureMapBtnWasDown) {
+      this.onTogglePureMapView?.();
+      this.pulseHaptics(1, 0.32, 22);
+    }
+    this.pureMapBtnWasDown = pureMapPressed;
+
+    if (exitVrPressed && !this.exitVrBtnWasDown) {
+      this.onExitVrSession?.();
+      this.pulseHaptics(1, 0.45, 35);
+    }
+    this.exitVrBtnWasDown = exitVrPressed;
+
     // ==================== MODE 1: ARMS-OUT / SUPERMAN FLIGHT ====================
     if (mode === 'arms_out') {
-      if (inVr) {
+      if (inVr && !pureMapView) {
         this.updateHoverHighlight(inVr, controls, state, true);
       } else {
+        this.hoveredControl = null;
         this.activeStatusHint = '';
       }
       const arms = supermanMode
-        ? this.computeSupermanInput(dt, inVr, micThrottle, micEnabled)
+        ? this.computeSupermanInput(dt, inVr, micThrottle, micEnabled, pureMapView)
         : this.computeArmsOutInput(inVr, micThrottle, micEnabled);
       if (inSupermanVr && arms.superman) {
         const boostActive = arms.superman.boostNorm > 0.65;
@@ -1067,7 +1136,8 @@ export class CockpitInteractor {
     dt: number,
     inVr: boolean,
     micThrottle: number,
-    micEnabled: boolean
+    micEnabled: boolean,
+    pureMapView = false
   ): ArmsOutInput {
     const SUPERMAN_CRUISE_MPS = 1000 / 3.6;
     const SUPERMAN_BOOST_MPS = 2000 / 3.6;
@@ -1089,7 +1159,7 @@ export class CockpitInteractor {
     const micBoost = micEnabled ? THREE.MathUtils.clamp((micThrottle - 0.35) / 0.65, 0, 1) : 0;
 
     if (inVr) {
-      const panelInteracting = this.activeGrabs.size > 0 || this.hoveredControl !== null;
+      const panelInteracting = !pureMapView && (this.activeGrabs.size > 0 || this.hoveredControl !== null);
       let triggerVal = 0;
       let leftStickX = 0;
       let leftStickY = 0;
@@ -1126,9 +1196,10 @@ export class CockpitInteractor {
       const chestZ = this.vrSeatCalibrated ? this.vrLiveHeadLocal.z : 0;
 
       const prevPose = this.supermanPose;
-      if (!has0 && !has1) {
+      // Require BOTH hands tracked (one-fist / single-hand flight removed to prevent accidental turns while looking around)
+      if (!has0 || !has1) {
         pose = 'hover';
-      } else if (has0 && has1) {
+      } else {
         this._v1.applyAxisAngle(this._yAxis, -this.vrCalibYaw);
         this._v2.applyAxisAngle(this._yAxis, -this.vrCalibYaw);
 
@@ -1136,40 +1207,33 @@ export class CockpitInteractor {
         const r1 = this._v4.set(this._v2.x - chestX, this._v2.y - chestY, this._v2.z - chestZ);
 
         const handDist = r0.distanceTo(r1);
-        const spanX = Math.abs(r1.x - r0.x);
+        const horizSpan = Math.hypot(r1.x - r0.x, r1.z - r0.z);
         const midX = (r0.x + r1.x) * 0.5;
         const midY = (r0.y + r1.y) * 0.5;
         const midZ = (r0.z + r1.z) * 0.5;
-        const midReach = -midZ;
         const midDist = Math.hypot(midX, midY, midZ);
 
-        const reach0 = -r0.z;
-        const reach1 = -r1.z;
-        const lead = reach0 >= reach1 ? r0 : r1;
-        const trail = reach0 >= reach1 ? r1 : r0;
-        const leadReach = -lead.z;
-        const trailReach = -trail.z;
+        const headFwdX = -Math.sin(this.vrLiveHeadRelYaw);
+        const headFwdZ = -Math.cos(this.vrLiveHeadRelYaw);
+        const reachAlongRig = -midZ;
+        const reachAlongHead = midX * headFwdX + midZ * headFwdZ;
+        const effectiveReach = Math.max(reachAlongRig, reachAlongHead);
 
-        const twoHandEnter = handDist < 0.36 && (midReach > 0.22 || (midDist > 0.34 && midY > 0.20));
-        const twoHandStay = handDist < 0.44 && (midReach > 0.16 || (midDist > 0.28 && midY > 0.14));
+        // Strict hands physically TOUCHING in front of body (not merely nearby!)
+        const twoHandEnter =
+          handDist < 0.165 && ((effectiveReach > 0.28 && midY > -0.20) || (midDist > 0.38 && midY > 0.24));
+        const twoHandStay =
+          handDist < 0.215 && ((effectiveReach > 0.22 && midY > -0.25) || (midDist > 0.32 && midY > 0.18));
         const twoHandMatch = prevPose === 'superman' ? twoHandStay : twoHandEnter;
 
-        const oneFistEnter = leadReach > 0.35 && trailReach < 0.16 && trail.y < 0.08;
-        const oneFistStay = leadReach > 0.28 && trailReach < 0.22 && trail.y < 0.14;
-        const oneFistMatch = prevPose === 'superman' ? oneFistStay : oneFistEnter;
-
-        const glideEnter = spanX > 0.68 && Math.max(r0.y, r1.y) > -0.22;
-        const glideStay = spanX > 0.58 && Math.max(r0.y, r1.y) > -0.26;
+        // Wide Eagle Glide (rotation-invariant horizontal arm span)
+        const glideEnter = horizSpan > 0.84 && Math.min(r0.y, r1.y) > -0.16;
+        const glideStay = horizSpan > 0.74 && Math.min(r0.y, r1.y) > -0.22;
         const glideMatch = prevPose === 'glide' ? glideStay : glideEnter;
 
         if (twoHandMatch) {
           pose = 'superman';
           this._aimDir.set(midX, midY, midZ);
-          if (this._aimDir.lengthSq() > 0.0001) this._aimDir.normalize();
-          else this._aimDir.set(0, 0, -1);
-        } else if (oneFistMatch) {
-          pose = 'superman';
-          this._aimDir.copy(lead);
           if (this._aimDir.lengthSq() > 0.0001) this._aimDir.normalize();
           else this._aimDir.set(0, 0, -1);
         } else if (glideMatch) {
@@ -1181,24 +1245,6 @@ export class CockpitInteractor {
           const avgY = (l.y + r.y) * 0.5;
           pitch = THREE.MathUtils.clamp((avgY - chestY) * 2.6, -1, 1);
           yaw = THREE.MathUtils.clamp(-(r.z - l.z) * 1.3, -1, 1);
-        } else {
-          pose = 'hover';
-        }
-      } else {
-        const tracked = has0 ? this._v1 : this._v2;
-        tracked.applyAxisAngle(this._yAxis, -this.vrCalibYaw);
-        const rel = this._v3.set(tracked.x - chestX, tracked.y - chestY, tracked.z - chestZ);
-        const reach = -rel.z;
-        const dist = rel.length();
-        const singleMatch =
-          prevPose === 'superman'
-            ? reach > 0.22 || dist > 0.30
-            : reach > 0.30 || (dist > 0.36 && rel.y > 0.20);
-        if (singleMatch) {
-          pose = 'superman';
-          this._aimDir.copy(rel);
-          if (this._aimDir.lengthSq() > 0.0001) this._aimDir.normalize();
-          else this._aimDir.set(0, 0, -1);
         } else {
           pose = 'hover';
         }

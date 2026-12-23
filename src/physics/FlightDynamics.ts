@@ -111,6 +111,7 @@ export class FlightDynamics {
     coldAndDark: boolean;
     startOnGround?: boolean;
     supermanMode?: boolean;
+    startHovering?: boolean;
     controls: ControlInputs;
   }): void {
     const {
@@ -119,6 +120,7 @@ export class FlightDynamics {
       coldAndDark,
       startOnGround = false,
       supermanMode = false,
+      startHovering = false,
       controls
     } = options;
     this.starterTimer = 0;
@@ -178,7 +180,9 @@ export class FlightDynamics {
       const isSupermanLaunch = this.mode === 'arms_out' && supermanMode;
       const cruiseLaunchKts = Math.min(this.config.cruiseSpeedKts * 0.96, 340);
       const initSpeedMps = isSupermanLaunch
-        ? 1000 / 3.6
+        ? startHovering
+          ? 0
+          : 1000 / 3.6
         : this.mode === 'arms_out'
         ? this.config.armsCruiseSpeedMps
         : cruiseLaunchKts / MPS_TO_KTS;
@@ -354,9 +358,9 @@ export class FlightDynamics {
       const aim = sm.aimDirLocal;
       const rawAimYaw = Math.atan2(aim.x, Math.max(0.18, -aim.z));
       const aimYaw =
-        Math.abs(rawAimYaw) < 0.06
+        Math.abs(rawAimYaw) < 0.10
           ? 0
-          : THREE.MathUtils.clamp(rawAimYaw - Math.sign(rawAimYaw) * 0.06, -1.35, 1.35);
+          : THREE.MathUtils.clamp(rawAimYaw - Math.sign(rawAimYaw) * 0.10, -1.35, 1.35);
       newYaw = this._euler.y - aimYaw * 1.65 * dt;
 
       const aimPitch = THREE.MathUtils.clamp(

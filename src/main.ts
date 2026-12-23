@@ -281,7 +281,7 @@ class VrStatusPlaque {
       ctx.fillRect(18, 84, 476 * THREE.MathUtils.clamp(kmh / 2000, 0, 1), 26);
       ctx.fillStyle = '#94a3b8';
       ctx.font = '13px monospace';
-      ctx.fillText('Fists Fwd:1000 · Trig:2000 · Wide:500 · Sides:Hover', 18, 136);
+      ctx.fillText('Touch Fists:1000 · Trig:2000 · A:Pure Map · B:Exit VR', 18, 136);
     } else if (mode === 'arms_out') {
       ctx.fillStyle = '#e2e8f0';
       ctx.font = '17px monospace';
@@ -303,7 +303,7 @@ class VrStatusPlaque {
       ctx.fillText(hint ? hint.slice(0, 44) : 'Grab Controls · Top Bar: Move / Seat / Shrink', 18, 82);
       ctx.fillStyle = '#94a3b8';
       ctx.font = '15px monospace';
-      ctx.fillText(`${envLabel} · Stick Click / B / Y = Recenter`, 18, 130);
+      ctx.fillText(`A:Pure Map · B:Exit VR · X:Plane · Y/Stick:Recenter`, 18, 130);
     }
 
     this.tex.needsUpdate = true;
@@ -336,6 +336,8 @@ class FszoomApp {
   private simRunning = false;
   private xrSupported = false;
   private xrFrameCount = 0;
+  private pureMapView = false;
+  private exitingVr = false;
   private prevTime = performance.now();
   private hudAccum = 0;
   private liveSunAccum = 0;
@@ -363,6 +365,7 @@ class FszoomApp {
   private cogPopover = document.getElementById('cog-popover')!;
   private chkHide2dHud = document.getElementById('chk-hide-2d-hud') as HTMLInputElement;
   private chkHideAircraft = document.getElementById('chk-hide-aircraft') as HTMLInputElement;
+  private chkPureMap = document.getElementById('chk-pure-map') as HTMLInputElement;
   private cogPinned = false;
   private cogCloseTimer: number | null = null;
   private cameraViewsBar = document.getElementById('camera-views-bar')!;
@@ -519,7 +522,13 @@ class FszoomApp {
     this.vrPlaque = new VrStatusPlaque();
     this.speedLines = new SpeedLinesEffect();
     this.interactor.xrRig.add(this.speedLines.root);
-    this.interactor.setToggleHideAircraftHook(() => this.setHideAircraft(!this.settings.hideAircraft));
+    this.interactor.setVrActionHooks({
+      onToggleHideAircraft: () => this.setHideAircraft(!this.settings.hideAircraft),
+      onTogglePureMapView: () => this.setPureMapView(!this.pureMapView),
+      onExitVrSession: () => {
+        void this.exitVrToScreen();
+      }
+    });
     this.interactor.setSeatHeightOffset(this.settings.seatHeightOffsetM);
     this.interactor.setVrPanelHooks(
       this.vrPlaque.root,
@@ -754,7 +763,7 @@ class FszoomApp {
     const chkAirTraffic = document.getElementById('chk-air-traffic') as HTMLInputElement;
     chkAirTraffic.addEventListener('change', () => {
       this.settings.enableAirTraffic = chkAirTraffic.checked;
-      this.airTraffic.setEnabled(this.settings.enableAirTraffic);
+      this.airTraffic.setEnabled(!this.pureMapView && this.settings.enableAirTraffic);
       this.saveSettings();
     });
 
@@ -961,6 +970,10 @@ class FszoomApp {
     this.chkHideAircraft.addEventListener('change', () => {
       if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
       this.setHideAircraft(this.chkHideAircraft.checked);
+    });
+    this.chkPureMap.addEventListener('change', () => {
+      if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+      this.setPureMapView(this.chkPureMap.checked);
     });
 
     // Help & Controls Modal (accessible from both Hangar & live in-flight HUD + H key!)
@@ -1236,7 +1249,7 @@ class FszoomApp {
     this.rebuildAircraft();
     this.loadSelectedWorld();
     this.refreshEnvironment(true);
-    this.resetFlight();
+    this.resetFlight(launchVr);
     this.simRunning = true;
     this.closeMenu();
 
@@ -1301,7 +1314,17 @@ class FszoomApp {
       btn.textContent = 'Exit VR';
       session.addEventListener('end', () => {
         Scheduler.setXRSession(null as unknown as XRSession);
-        this.interactor.requestSeatRecenter();
+        this.exitingVr = false;
+        this.interactor.onExitVr();
+        this.camera.aspect = window.innerWidth / window.innerHeight;
+        this.camera.fov = 72;
+        this.camera.updateProjectionMatrix();
+        this.renderer.setSize(window.innerWidth, window.innerHeight);
+        if (this.pureMapView) {
+          this.setPureMapView(false);
+        } else {
+          this.applyHudVisibility();
+        }
         sendVrLog('xr_session_end', { frames: this.xrFrameCount });
         btn.textContent = 'Enter Quest 2 VR';
       });
@@ -1498,10 +1521,37 @@ class FszoomApp {
     return this.settings.flightMode === 'arms_out' && this.settings.hideAircraft;
   }
 
+  private async exitVrToScreen(): Promise<void> {
+    if (this.exitingVr) return;
+    const session = this.renderer.xr.getSession();
+    if (!session) return;
+    this.exitingVr = true;
+    try {
+      await session.end();
+    } finally {
+      this.exitingVr = false;
+    }
+  }
+
+  private setPureMapView(enabled: boolean): void {
+    this.pureMapView = enabled;
+    this.chkPureMap.checked = enabled;
+    this.aircraftRig?.setAircraftVisible(!enabled && !this.settings.hideAircraft);
+    this.airTraffic.setEnabled(!enabled && this.settings.enableAirTraffic);
+    if (enabled) {
+      this.skyCourse.setEnabled(false);
+      this.specialOps.setVisibility(false, false);
+      this.world.setProceduralRunwayVisible(false);
+    } else {
+      this.syncScenarioWorldObjects();
+    }
+    this.applyHudVisibility();
+  }
+
   private setHideAircraft(hide: boolean): void {
     this.settings.hideAircraft = hide;
     this.chkHideAircraft.checked = hide;
-    this.aircraftRig?.setAircraftVisible(!hide);
+    this.aircraftRig?.setAircraftVisible(!this.pureMapView && !hide);
     this.syncUiFromSettings();
     this.updateModeHudLabels();
     this.saveSettings();
@@ -1510,7 +1560,7 @@ class FszoomApp {
   private applyHudVisibility(): void {
     const inFlightUi = this.simRunning && this.menuModal.classList.contains('hidden');
     if (!inFlightUi) return;
-    const hide = this.settings.hide2dHud;
+    const hide = this.settings.hide2dHud || this.pureMapView;
     this.hudOverlay.classList.toggle('hidden', hide);
     this.cameraViewsBar.classList.toggle('hidden', hide || this.settings.flightMode === 'arms_out');
     this.topbarActions.classList.toggle('clean-mode', hide);
@@ -1597,7 +1647,7 @@ class FszoomApp {
     if (superman) {
       this.armsHudTitle.textContent = 'SUPERMAN · 1000 km/h';
       this.armsHudPanel.dataset.tip =
-        'VR: Hands together in front (or 1 fist forward) = 1000 km/h in hand direction · Trigger = 2000 km/h · Hands by sides = Float in place · Arms wide = Eagle glide (up to 500 km/h) · A/X = Toggle plane. Desktop: WASD/Mouse steer · Space/Shift = 2000 km/h · B = Hover · Ctrl = Air-Brake · R/F = Float Up/Down · X = Toggle plane.';
+        'VR: Hands touching together in front = 1000 km/h · Trigger = 2000 km/h · Hands apart / by sides = Float in place · Arms wide = Eagle glide (up to 500 km/h) · Right A = Pure Map · Right B = Exit VR · Left X = Toggle plane · Left Y/Stick = Recenter. Desktop: WASD/Mouse steer · Space/Shift = 2000 km/h · B = Hover · Ctrl = Air-Brake · R/F = Float Up/Down · X = Toggle plane.';
     } else {
       this.armsHudTitle.textContent = 'ARMS-OUT';
       this.armsHudPanel.dataset.tip =
@@ -1782,6 +1832,12 @@ class FszoomApp {
   }
 
   private syncScenarioWorldObjects(): void {
+    if (this.pureMapView) {
+      this.skyCourse.setEnabled(false);
+      this.specialOps.setVisibility(false, false);
+      this.world.setProceduralRunwayVisible(false);
+      return;
+    }
     const scenario = this.settings.launchScenario;
     const isColdStrict =
       this.settings.coldAndDark && this.settings.flightMode === 'cockpit_strict';
@@ -1798,7 +1854,7 @@ class FszoomApp {
     this.world.setProceduralRunwayVisible(showRunway);
   }
 
-  private resetFlight(): void {
+  private resetFlight(launchVr = false): void {
     this.syncScenarioWorldObjects();
     const cfg = AIRCRAFT_CONFIGS[this.settings.aircraftId];
     const coords = this.getSelectedCoords();
@@ -1868,18 +1924,21 @@ class FszoomApp {
     }
     this.interactor.requestSeatRecenter();
 
+    const startHovering = launchVr && this.isSupermanActive();
     this.physics.reset({
       startPos,
       headingDeg,
       coldAndDark: startCold,
       startOnGround,
       supermanMode: this.isSupermanActive(),
+      startHovering,
       controls: this.controls
     });
-    this.lastSupermanPose = 'superman';
+    this.interactor.setInitialSupermanPose(startHovering ? 'hover' : 'superman');
+    this.lastSupermanPose = startHovering ? 'hover' : 'superman';
     this.lastSupermanBoost = false;
     this.lastSupermanBoostNorm = 0;
-    this.lastSupermanSpeedKmh = this.isSupermanActive() ? 1000 : 0;
+    this.lastSupermanSpeedKmh = this.isSupermanActive() && !startHovering ? 1000 : 0;
 
     if (this.aircraftRig) {
       this.aircraftRig.root.position.copy(this.physics.state.position);
@@ -1918,7 +1977,8 @@ class FszoomApp {
           this.physics.state,
           micLevel,
           this.voiceMic.enabled,
-          supermanActive
+          supermanActive,
+          this.pureMapView
         );
 
         const opsSurfaceY = this.specialOps.sampleSurfaceHeight(
@@ -1959,7 +2019,7 @@ class FszoomApp {
           this.lastSupermanBoostNorm = 0;
         }
 
-        this.speedLines.update(dt, this.physics.state.airspeedMps, supermanActive, smBoostNorm);
+        this.speedLines.update(dt, this.physics.state.airspeedMps, supermanActive && !this.pureMapView, smBoostNorm);
 
         if (catapultKey && this.lastOpsStatus?.onCatapult) {
           this.fireCarrierCatapult();
@@ -2038,8 +2098,8 @@ class FszoomApp {
           this.world.getNightFactor()
         );
 
-        this.vrPlaque.root.visible = inVr;
-        if (inVr) {
+        this.vrPlaque.root.visible = inVr && !this.pureMapView;
+        if (inVr && !this.pureMapView) {
           const tInfo = this.world.getTilesLoadProgress();
           const courseHint =
             this.lastCourseTel?.active && !this.lastCourseTel.finished
@@ -2076,7 +2136,7 @@ class FszoomApp {
       }
 
       // In-VR High-G blackout / redout feedback
-      if (inVr) {
+      if (inVr && !this.pureMapView) {
         const s = this.physics.state;
         if (s.blackoutAlpha > 0.02) {
           this.vrVignetteMesh.visible = true;
