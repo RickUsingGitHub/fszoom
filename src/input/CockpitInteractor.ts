@@ -1192,7 +1192,7 @@ export class CockpitInteractor {
 
       // Chest origin in seated forward coordinate frame (+X right, +Y up, -Z forward)
       const chestX = this.vrSeatCalibrated ? this.vrLiveHeadLocal.x : 0;
-      const chestY = (this.vrSeatCalibrated ? this.vrLiveHeadLocal.y : this.camera.position.y) - 0.28;
+      const chestY = (this.vrSeatCalibrated ? this.vrLiveHeadLocal.y : this.camera.position.y) - 0.24;
       const chestZ = this.vrSeatCalibrated ? this.vrLiveHeadLocal.z : 0;
 
       const prevPose = this.supermanPose;

@@ -50,6 +50,7 @@ export class FlightDynamics {
   private readonly _vForce = new THREE.Vector3();
   private readonly _vTargetVel = new THREE.Vector3();
   private readonly _vWorldAim = new THREE.Vector3();
+  private readonly _vCurDir = new THREE.Vector3();
   private readonly _yAxis = new THREE.Vector3(0, 1, 0);
   private readonly _yawQuat = new THREE.Quaternion();
   private readonly _invQuat = new THREE.Quaternion();
@@ -356,45 +357,70 @@ export class FlightDynamics {
       gApprox = 1.0;
     } else if (sm.pose === 'superman') {
       const aim = sm.aimDirLocal;
-      const rawAimYaw = Math.atan2(aim.x, Math.max(0.18, -aim.z));
-      const aimYaw =
-        Math.abs(rawAimYaw) < 0.10
-          ? 0
-          : THREE.MathUtils.clamp(rawAimYaw - Math.sign(rawAimYaw) * 0.10, -1.35, 1.35);
-      newYaw = this._euler.y - aimYaw * 1.65 * dt;
-
-      const aimPitch = THREE.MathUtils.clamp(
-        Math.asin(THREE.MathUtils.clamp(aim.y, -0.95, 0.95)),
-        -1.36,
-        1.36
-      );
-
       const orientLerp = 1 - Math.exp(-dt * 5.6);
+
       if (sm.inVr) {
-        // Gentle VR comfort tilt while true 3D velocity vector follows exact hand aim!
-        const comfortPitch = THREE.MathUtils.clamp(aimPitch * 0.28, -0.26, 0.26);
-        const comfortRoll = THREE.MathUtils.clamp(-aimYaw * 0.38, -0.36, 0.36);
-        newPitch = THREE.MathUtils.lerp(this._euler.x, comfortPitch, orientLerp);
+        // 1. Exact, undistorted 3D world-space hand aim vector (zero X-attenuation, zero Z-clamp!)
+        this._vWorldAim.copy(aim).applyQuaternion(s.quaternion);
+        if (this._vWorldAim.lengthSq() > 0.0001) {
+          this._vWorldAim.normalize();
+        } else {
+          this._vWorldAim.set(0, 0, -1).applyQuaternion(s.quaternion);
+        }
+
+        // 2. Separate crisp direction tracking from smooth speed acceleration (eliminates ~19° turn lag!)
+        const curSpeed = s.velocity.length();
+        const nextSpeed = THREE.MathUtils.lerp(curSpeed, sm.targetSpeedMps, 1 - Math.exp(-dt * 3.2));
+        if (curSpeed < 2.0) {
+          this._vCurDir.copy(this._vWorldAim);
+        } else {
+          this._vCurDir.copy(s.velocity).multiplyScalar(1 / curSpeed);
+          this._vCurDir.lerp(this._vWorldAim, 1 - Math.exp(-dt * 12.0));
+          if (this._vCurDir.lengthSq() > 0.0001) this._vCurDir.normalize();
+          else this._vCurDir.copy(this._vWorldAim);
+        }
+        s.velocity.copy(this._vCurDir).multiplyScalar(nextSpeed);
+
+        // 3. VR comfort rig orientation: stay rock-steady within ±20°, gently yaw only for wide turns
+        const rawAimYaw = Math.atan2(aim.x, Math.max(0.12, -aim.z));
+        const turnYaw =
+          Math.abs(rawAimYaw) < 0.35
+            ? 0
+            : THREE.MathUtils.clamp(rawAimYaw - Math.sign(rawAimYaw) * 0.35, -1.2, 1.2);
+        newYaw = this._euler.y - turnYaw * 0.95 * dt;
+        newPitch = THREE.MathUtils.lerp(this._euler.x, 0, orientLerp);
+        const comfortRoll = THREE.MathUtils.clamp(-turnYaw * 0.22, -0.18, 0.18);
         newRoll = THREE.MathUtils.lerp(this._euler.z, comfortRoll, orientLerp);
+        gApprox = 1.0 / Math.max(0.7, Math.cos(newRoll));
       } else {
-        const targetPitch = THREE.MathUtils.clamp(aimPitch, -1.15, 1.15);
+        // Responsive Desktop / Mac steering
+        const rawAimYaw = Math.atan2(aim.x, Math.max(0.18, -aim.z));
+        const aimYaw =
+          Math.abs(rawAimYaw) < 0.06
+            ? 0
+            : THREE.MathUtils.clamp(rawAimYaw - Math.sign(rawAimYaw) * 0.06, -1.35, 1.35);
+        newYaw = this._euler.y - aimYaw * 1.65 * dt;
+
+        const aimPitch = THREE.MathUtils.clamp(
+          Math.asin(THREE.MathUtils.clamp(aim.y, -0.95, 0.95)),
+          -1.15,
+          1.15
+        );
         const targetRoll = THREE.MathUtils.clamp(-aimYaw * 0.45, -0.45, 0.45);
-        newPitch = THREE.MathUtils.lerp(this._euler.x, targetPitch, orientLerp);
+        newPitch = THREE.MathUtils.lerp(this._euler.x, aimPitch, orientLerp);
         newRoll = THREE.MathUtils.lerp(this._euler.z, targetRoll, orientLerp);
-      }
 
-      this._yawQuat.setFromAxisAngle(this._yAxis, newYaw);
-      this._vWorldAim.set(aim.x * 0.55, aim.y, Math.min(-0.08, aim.z));
-      if (this._vWorldAim.lengthSq() > 0.0001) {
-        this._vWorldAim.normalize();
-      } else {
-        this._vWorldAim.set(0, 0, -1);
+        this._tmpEuler.set(newPitch, newYaw, newRoll, 'YXZ');
+        this._vWorldAim.copy(aim).applyEuler(this._tmpEuler);
+        if (this._vWorldAim.lengthSq() > 0.0001) {
+          this._vWorldAim.normalize();
+        } else {
+          this._vWorldAim.set(0, 0, -1).applyEuler(this._tmpEuler);
+        }
+        this._vTargetVel.copy(this._vWorldAim).multiplyScalar(sm.targetSpeedMps);
+        s.velocity.lerp(this._vTargetVel, 1 - Math.exp(-dt * 3.0));
+        gApprox = 1.0 / Math.max(0.55, Math.cos(newRoll));
       }
-      this._vWorldAim.applyQuaternion(this._yawQuat);
-      this._vTargetVel.copy(this._vWorldAim).multiplyScalar(sm.targetSpeedMps);
-
-      s.velocity.lerp(this._vTargetVel, 1 - Math.exp(-dt * 3.0));
-      gApprox = 1.0 / Math.max(0.55, Math.cos(newRoll));
     } else {
       // Eagle Glide (arms spread wide in Superman mode)
       const maxRoll = sm.inVr ? 0.75 : 1.05;

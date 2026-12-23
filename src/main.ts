@@ -337,7 +337,11 @@ class FszoomApp {
   private xrSupported = false;
   private xrFrameCount = 0;
   private pureMapView = false;
+  private enteringVr = false;
   private exitingVr = false;
+  private readonly _vSpeedDir = new THREE.Vector3();
+  private readonly _invRigQuat = new THREE.Quaternion();
+  private readonly _zNeg = new THREE.Vector3(0, 0, -1);
   private prevTime = performance.now();
   private hudAccum = 0;
   private liveSunAccum = 0;
@@ -1250,11 +1254,18 @@ class FszoomApp {
     this.loadSelectedWorld();
     this.refreshEnvironment(true);
     this.resetFlight(launchVr);
+    if (launchVr) {
+      this.enteringVr = true;
+    }
     this.simRunning = true;
     this.closeMenu();
 
     if (launchVr) {
-      await this.enterVrSession();
+      try {
+        await this.enterVrSession();
+      } finally {
+        this.enteringVr = false;
+      }
       // Do NOT pop up a 2D mic permission dialog while inside an active VR session
       return;
     }
@@ -1964,6 +1975,7 @@ class FszoomApp {
 
       if (
         this.simRunning &&
+        !this.enteringVr &&
         this.menuModal.classList.contains('hidden') &&
         this.helpModal.classList.contains('hidden')
       ) {
@@ -2019,6 +2031,21 @@ class FszoomApp {
           this.lastSupermanBoostNorm = 0;
         }
 
+        if (supermanActive && !this.pureMapView && this.physics.state.airspeedMps >= 50) {
+          this._vSpeedDir.copy(this.physics.state.velocity).normalize();
+          if (this.aircraftRig) {
+            this._invRigQuat.copy(this.aircraftRig.root.quaternion).invert();
+            this._vSpeedDir.applyQuaternion(this._invRigQuat);
+          }
+          this._invRigQuat.copy(this.interactor.xrRig.quaternion).invert();
+          this._vSpeedDir.applyQuaternion(this._invRigQuat).normalize();
+          if (this._vSpeedDir.dot(this._zNeg) < -0.999) {
+            this.speedLines.root.quaternion.setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI);
+          } else {
+            this.speedLines.root.quaternion.setFromUnitVectors(this._zNeg, this._vSpeedDir);
+          }
+          this.speedLines.root.position.copy(this.camera.position);
+        }
         this.speedLines.update(dt, this.physics.state.airspeedMps, supermanActive && !this.pureMapView, smBoostNorm);
 
         if (catapultKey && this.lastOpsStatus?.onCatapult) {
