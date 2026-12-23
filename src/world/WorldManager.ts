@@ -76,8 +76,13 @@ export class WorldManager {
   private renderer: THREE.WebGLRenderer;
 
   private tilesRenderer: TilesRenderer | null = null;
+  private reorientationPlugin: ReorientationPlugin | null = null;
   private dracoLoader: DRACOLoader | null = null;
   private currentQuality: TilesQuality = 'high';
+  private currentApiKey = '';
+  private currentOriginLat = -33.8445;
+  private currentOriginLon = 151.2215;
+  private currentBaseElevM = 0;
   private lastLoadSignature = '';
   private debugLog?: (event: string, data: Record<string, unknown>) => void;
   private proceduralGroup: THREE.Group | null = null;
@@ -198,6 +203,7 @@ export class WorldManager {
     const skyMat = new THREE.ShaderMaterial({
       side: THREE.BackSide,
       depthWrite: false,
+      depthTest: false,
       uniforms: this.skyUniforms,
       vertexShader: `
         varying vec3 vWorldDir;
@@ -256,6 +262,7 @@ export class WorldManager {
       `
     });
     this.skyMesh = new THREE.Mesh(skyGeo, skyMat);
+    this.skyMesh.renderOrder = -100;
     this.scene.add(this.skyMesh);
 
     // Nighttime Starfield Dome (900 stars, 1 draw call, visible only at twilight/night!)
@@ -283,9 +290,11 @@ export class WorldManager {
       transparent: true,
       opacity: 0,
       depthWrite: false,
+      depthTest: false,
       fog: false
     });
     this.starMesh = new THREE.Points(starGeo, this.starMat);
+    this.starMesh.renderOrder = -99;
     this.starMesh.visible = false;
     this.scene.add(this.starMesh);
 
@@ -667,6 +676,10 @@ export class WorldManager {
   public loadWorld(options: WorldLoadOptions): void {
     this.debugLog = options.onDebugLog;
     const apiKey = options.googleMapsApiKey.trim();
+    this.currentApiKey = apiKey;
+    this.currentOriginLat = options.lat;
+    this.currentOriginLon = options.lon;
+    this.currentBaseElevM = options.baseElevationM;
     const sig = `${apiKey}|${options.lat.toFixed(5)}|${options.lon.toFixed(5)}|${options.baseElevationM}|${options.tilesQuality}`;
 
     if (sig === this.lastLoadSignature && (this.tilesRenderer || !apiKey)) {
@@ -806,15 +819,15 @@ export class WorldManager {
           dracoLoader: draco
         })
       );
-      tiles.registerPlugin(
-        new ReorientationPlugin({
-          lat: THREE.MathUtils.degToRad(options.lat),
-          lon: THREE.MathUtils.degToRad(options.lon),
-          height: options.baseElevationM,
-          azimuth: Math.PI,
-          recenter: true
-        })
-      );
+      const reorient = new ReorientationPlugin({
+        lat: THREE.MathUtils.degToRad(options.lat),
+        lon: THREE.MathUtils.degToRad(options.lon),
+        height: options.baseElevationM,
+        azimuth: Math.PI,
+        recenter: true
+      });
+      this.reorientationPlugin = reorient;
+      tiles.registerPlugin(reorient);
 
       tiles.errorTarget = this.getErrorTarget(options.tilesQuality, false);
       tiles.setCamera(this.camera);
@@ -972,6 +985,7 @@ export class WorldManager {
 
   private disposeGoogleTiles(): void {
     this.tileBasicMaterials.clear();
+    this.reorientationPlugin = null;
     if (this.tilesRenderer) {
       this.group.remove(this.tilesRenderer.group);
       this.tilesRenderer.dispose();
@@ -1366,7 +1380,44 @@ export class WorldManager {
     return this.lastGroundSample;
   }
 
-  public update(dt: number, aircraftPos: THREE.Vector3, aircraftVel?: THREE.Vector3): void {
+  public getOriginCoords(): { lat: number; lon: number; baseElevationM: number } {
+    return {
+      lat: this.currentOriginLat,
+      lon: this.currentOriginLon,
+      baseElevationM: this.currentBaseElevM
+    };
+  }
+
+  /**
+   * Re-orients the live Google Maps 3D Tiles globe to any (lat, lon, height) on Earth
+   * with ZERO extra root.json API calls!
+   */
+  public recenterGoogleOrigin(lat: number, lon: number, baseElevationM = 0): void {
+    this.currentOriginLat = lat;
+    this.currentOriginLon = lon;
+    this.currentBaseElevM = baseElevationM;
+    this.lastLoadSignature = `${this.currentApiKey}|${lat.toFixed(5)}|${lon.toFixed(5)}|${baseElevationM}|${this.currentQuality}`;
+    if (this.reorientationPlugin && this.tilesRenderer && this.tilesRenderer.root) {
+      const latRad = THREE.MathUtils.degToRad(lat);
+      const lonRad = THREE.MathUtils.degToRad(lon);
+      const pInternal = this.reorientationPlugin as unknown as {
+        lat: number;
+        lon: number;
+        height: number;
+      };
+      pInternal.lat = latRad;
+      pInternal.lon = lonRad;
+      pInternal.height = baseElevationM;
+      this.reorientationPlugin.transformLatLonHeightToOrigin(latRad, lonRad, baseElevationM, Math.PI);
+    }
+  }
+
+  public update(
+    dt: number,
+    aircraftPos: THREE.Vector3,
+    aircraftVel?: THREE.Vector3,
+    superCruiseHighAlt = false
+  ): void {
     this.elapsedTime += dt;
 
     if (this.skyMesh) {
@@ -1477,7 +1528,9 @@ export class WorldManager {
         this.camera.updateWorldMatrix(true, false);
         this.camera.matrixWorldInverse.copy(this.camera.matrixWorld).invert();
 
-        this.tilesRenderer.errorTarget = this.getErrorTarget(this.currentQuality, inVr);
+        this.tilesRenderer.errorTarget = superCruiseHighAlt
+          ? 22
+          : this.getErrorTarget(this.currentQuality, inVr);
 
         if (inVr) {
           if (

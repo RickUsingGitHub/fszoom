@@ -5,6 +5,7 @@ import { AircraftRig, buildAircraftRig } from './aircraft/AircraftBuilder';
 import { FlightAudio } from './audio/FlightAudio';
 import { CockpitInteractor, DesktopCameraPreset } from './input/CockpitInteractor';
 import { VoiceEngineMic } from './input/VoiceEngineMic';
+import { VoiceNavCommand } from './input/VoiceNavCommand';
 import { FlightDynamics, SupermanPose } from './physics/FlightDynamics';
 import {
   AircraftId,
@@ -31,6 +32,12 @@ import {
 import { CourseTelemetry, SkyCourseManager } from './world/SkyCourseManager';
 import { OpsEventStatus, SpecialOpsManager } from './world/SpecialOpsManager';
 import { SpeedLinesEffect } from './world/SpeedLinesEffect';
+import {
+  ResolvedDestination,
+  resolveDestination,
+  SuperTravelController,
+  SuperTravelFrame
+} from './world/SuperTravelController';
 import { WorldManager } from './world/WorldManager';
 
 // Workaround for Three.js r173-r174 + Meta Quest 2 WebXR black-screen bug:
@@ -323,6 +330,8 @@ class FszoomApp {
   private interactor: CockpitInteractor;
   private audio: FlightAudio;
   private voiceMic: VoiceEngineMic;
+  private voiceNav: VoiceNavCommand;
+  private superTravel: SuperTravelController;
 
   private aircraftRig: AircraftRig | null = null;
   private vrPlaque: VrStatusPlaque;
@@ -357,6 +366,11 @@ class FszoomApp {
   private lastSupermanBoost = false;
   private lastSupermanBoostNorm = 0;
   private lastSupermanSpeedKmh = 0;
+  private lastTravelFrame: SuperTravelFrame | null = null;
+  private travelSolarAccum = 0;
+  private travelSeq = 0;
+  private readonly _travelEuler = new THREE.Euler(0, 0, 0, 'YXZ');
+  private readonly _travelFwd = new THREE.Vector3();
 
   // DOM Elements
   private canvas = document.getElementById('sim-canvas') as HTMLCanvasElement;
@@ -384,6 +398,10 @@ class FszoomApp {
   private armsHudTitle = document.getElementById('arms-hud-title')!;
   private micBarFill = document.getElementById('mic-bar-fill')!;
   private btnMicToggle = document.getElementById('btn-mic-toggle') as HTMLButtonElement;
+  private btnVoiceNavHud = document.getElementById('btn-voice-nav-hud') as HTMLButtonElement;
+  private btnVoiceNav = document.getElementById('btn-voice-nav') as HTMLButtonElement;
+  private inputGotoPlace = document.getElementById('input-goto-place') as HTMLInputElement;
+  private btnGotoGo = document.getElementById('btn-goto-go') as HTMLButtonElement;
   private cockpitTooltip = document.getElementById('cockpit-tooltip')!;
   private gforceOverlay = document.getElementById('gforce-overlay')!;
 
@@ -470,6 +488,20 @@ class FszoomApp {
       Boolean(LOCATION_PRESETS[this.settings.locationId]?.isUk)
     );
     this.voiceMic = new VoiceEngineMic();
+    this.superTravel = new SuperTravelController();
+    this.voiceNav = new VoiceNavCommand({
+      onGoTo: (place) => {
+        void this.startSuperTravelTo(place);
+      },
+      onCancel: () => {
+        this.abortSuperTravel();
+      },
+      onStatusChange: (enabled, statusText) => {
+        this.syncVoiceNavUi(enabled, statusText);
+      },
+      onDebugLog: (ev, data) => sendVrLog(ev, data)
+    });
+    this.syncVoiceNavUi(false, this.voiceNav.statusText);
     this.world = new WorldManager(this.scene, this.camera, this.renderer);
     this.world.setOnLightning(() => this.audio.playThunder());
     this.skyCourse = new SkyCourseManager(this.scene, (gateIdx, _total, finished) => {
@@ -1005,10 +1037,42 @@ class FszoomApp {
         this.voiceMic.disable();
         this.btnMicToggle.textContent = 'Enable Mic';
       } else {
+        if (this.voiceNav.enabled) this.voiceNav.stop();
         const ok = await this.voiceMic.enable();
         this.btnMicToggle.textContent = ok
           ? 'Mic Active'
           : `Mic Blocked (${this.voiceMic.errorMessage || 'HTTPS'})`;
+      }
+    });
+
+    // Voice Navigation ("Go to London") & Typed Go-To Place input
+    const toggleVoiceNav = () => {
+      if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+      if (!this.voiceNav.enabled && this.voiceMic.enabled) {
+        this.voiceMic.disable();
+        this.btnMicToggle.textContent = 'Enable Mic';
+      }
+      this.voiceNav.toggle();
+    };
+    this.btnVoiceNav.addEventListener('click', toggleVoiceNav);
+    this.btnVoiceNavHud.addEventListener('click', toggleVoiceNav);
+
+    const submitGoto = () => {
+      const q = this.inputGotoPlace.value.trim();
+      if (!q) return;
+      this.inputGotoPlace.blur();
+      this.closeCogMenu();
+      void this.startSuperTravelTo(q);
+    };
+    this.btnGotoGo.addEventListener('click', submitGoto);
+    this.inputGotoPlace.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        submitGoto();
+      } else if (e.key === 'Escape') {
+        e.preventDefault();
+        this.inputGotoPlace.blur();
+        this.closeCogMenu();
       }
     });
 
@@ -1017,7 +1081,9 @@ class FszoomApp {
       if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;
 
       if (e.code === 'Escape') {
-        if (!this.scenarioMenu.classList.contains('hidden')) {
+        if (this.superTravel.active) {
+          this.abortSuperTravel();
+        } else if (!this.scenarioMenu.classList.contains('hidden')) {
           this.scenarioMenu.classList.add('hidden');
           this.scenarioTrigger.setAttribute('aria-expanded', 'false');
           this.hideTooltip();
@@ -1029,6 +1095,21 @@ class FszoomApp {
           this.openMenu();
         } else if (this.simRunning) {
           this.closeMenu();
+        }
+      } else if (e.key === '/' && !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey) {
+        if (
+          this.simRunning &&
+          this.menuModal.classList.contains('hidden') &&
+          this.helpModal.classList.contains('hidden')
+        ) {
+          e.preventDefault();
+          this.cogPinned = true;
+          this.cogPopover.classList.remove('hidden');
+          this.cogMenuWrap.classList.add('open');
+          this.topbarActions.classList.add('cog-open');
+          this.btnCogMenu.setAttribute('aria-expanded', 'true');
+          this.inputGotoPlace.focus();
+          this.inputGotoPlace.select();
         }
       } else if (e.code === 'KeyH' && !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey) {
         if (this.helpModal.classList.contains('hidden')) {
@@ -1865,7 +1946,196 @@ class FszoomApp {
     this.world.setProceduralRunwayVisible(showRunway);
   }
 
+  private syncVoiceNavUi(enabled: boolean, statusText: string): void {
+    this.btnVoiceNav.classList.toggle('active', enabled);
+    this.btnVoiceNavHud.classList.toggle('active', enabled);
+    this.btnVoiceNav.textContent = enabled ? `🎙️ ${statusText}` : `🎙️ Voice: ${statusText}`;
+    this.btnVoiceNavHud.textContent = enabled ? '🎙️ Listening' : '🎙️ Go To';
+    if (!this.voiceNav.supported) {
+      this.btnVoiceNav.disabled = true;
+      this.btnVoiceNavHud.disabled = true;
+      this.btnVoiceNav.dataset.tip = 'Web Speech voice commands are not supported in this browser.';
+      this.btnVoiceNavHud.dataset.tip = 'Voice commands not supported — press / or open ⚙ to type a place!';
+    }
+  }
+
+  private getCurrentWorldLatLon(): { lat: number; lon: number; baseElevationM: number } {
+    const origin = this.world.getOriginCoords();
+    const pos = this.physics.state.position;
+    const dLat = -pos.z / 111320;
+    const cosLat = Math.max(0.1, Math.cos(THREE.MathUtils.degToRad(origin.lat)));
+    const dLon = pos.x / (111320 * cosLat);
+    return {
+      lat: origin.lat + dLat,
+      lon: origin.lon + dLon,
+      baseElevationM: origin.baseElevationM
+    };
+  }
+
+  private async startSuperTravelTo(query: string): Promise<void> {
+    const q = query.trim();
+    if (!q) return;
+    const seq = ++this.travelSeq;
+    this.fallbackBannerText = `🌍 Searching for "${q}"...`;
+    this.fallbackBannerTimer = 4.0;
+    sendVrLog('super_travel_lookup', { query: q });
+
+    const dest = await resolveDestination(q);
+    if (seq !== this.travelSeq) return;
+    if (!dest) {
+      this.fallbackBannerText = `Could not find "${q}" — try a city, landmark, or full address`;
+      this.fallbackBannerTimer = 5.0;
+      this.audio.speakAtc(`Unable to locate ${q}.`);
+      return;
+    }
+
+    const curGeo = this.getCurrentWorldLatLon();
+    const inVr = this.renderer.xr.isPresenting;
+    const startInfo = this.superTravel.start({
+      fromLat: curGeo.lat,
+      fromLon: curGeo.lon,
+      fromAltM: Math.max(40, this.physics.state.position.y),
+      fromSpeedMps: this.physics.state.airspeedMps,
+      fromHeadingDeg: this.physics.state.headingDeg,
+      fromBaseElevM: curGeo.baseElevationM,
+      dest,
+      inVr
+    });
+
+    this.lastTravelFrame = null;
+    this.travelSolarAccum = 1;
+    if (!inVr) {
+      this.camera.far = 160000;
+      this.camera.updateProjectionMatrix();
+    } else {
+      this.camera.far = 160000;
+    }
+
+    this.audio.init();
+    this.audio.playSonicBoom();
+    this.audio.speakAtc(
+      `Course locked for ${dest.name}, ${Math.round(startInfo.totalKm)} kilometres. Hold on!`
+    );
+    this.fallbackBannerText = `🚀 Super-Superman → ${dest.name} (${Math.round(startInfo.totalKm)} km)`;
+    this.fallbackBannerTimer = 2.5;
+    sendVrLog('super_travel_start', { dest: dest.name, totalKm: Math.round(startInfo.totalKm) });
+  }
+
+  private abortSuperTravel(): void {
+    if (!this.superTravel.active) return;
+    const dest = this.superTravel.dest;
+    const aborted = this.superTravel.abort();
+    this.finishSuperTravel(
+      aborted.lat,
+      aborted.lon,
+      {
+        name: dest ? `En route to ${dest.name}` : 'Current Position',
+        lat: aborted.lat,
+        lon: aborted.lon,
+        baseElevationM: aborted.baseElevationM
+      },
+      aborted.altM,
+      aborted.speedMps,
+      aborted.headingDeg,
+      true
+    );
+  }
+
+  private finishSuperTravel(
+    lat: number,
+    lon: number,
+    dest: ResolvedDestination,
+    arrivalAltM: number,
+    arrivalSpeedMps: number,
+    headingDeg: number,
+    aborted = false
+  ): void {
+    this.lastTravelFrame = null;
+    const inVr = this.renderer.xr.isPresenting;
+
+    // Sync selected location settings & Hangar dropdowns
+    if (!aborted && dest.presetId && LOCATION_PRESETS[dest.presetId]) {
+      this.settings.locationId = dest.presetId;
+    } else {
+      this.settings.locationId = 'custom';
+      this.settings.customLat = Math.round(lat * 10000) / 10000;
+      this.settings.customLon = Math.round(lon * 10000) / 10000;
+      this.settings.customAltM = Math.round(arrivalAltM);
+    }
+    this.syncUiFromSettings();
+    this.saveSettings();
+
+    // Zero-quota globe recenter at destination!
+    this.world.recenterGoogleOrigin(lat, lon, dest.baseElevationM);
+    this.world.resetGroundSample();
+
+    const s = this.physics.state;
+    s.position.set(0, arrivalAltM, 0);
+    this._travelEuler.set(0, THREE.MathUtils.degToRad(-headingDeg), 0, 'YXZ');
+    s.quaternion.setFromEuler(this._travelEuler);
+    this._travelFwd.set(0, 0, -1).applyQuaternion(s.quaternion);
+    s.velocity.copy(this._travelFwd).multiplyScalar(arrivalSpeedMps);
+    s.airspeedMps = arrivalSpeedMps;
+    s.airspeedKts = arrivalSpeedMps * 1.943844;
+    s.altitudeM = arrivalAltM;
+    s.altitudeFt = arrivalAltM * 3.28084;
+    s.headingDeg = (headingDeg + 360) % 360;
+    s.verticalSpeedFpm = 0;
+    s.mach = arrivalSpeedMps / 340.3;
+
+    this.camera.far = 25000;
+    if (!inVr) {
+      this.camera.updateProjectionMatrix();
+    }
+
+    const preset = this.settings.locationId !== 'custom' ? LOCATION_PRESETS[this.settings.locationId] : undefined;
+    const isAustralia = Boolean(preset?.isAustralia);
+    const isUk = Boolean(preset?.isUk);
+    this.audio.setLocationContext(this.settings.locationId, isAustralia, isUk);
+
+    const locConfig = {
+      locationId: this.settings.locationId,
+      locationName: preset?.name || dest.name,
+      startAltM: arrivalAltM,
+      isAustralia,
+      isUk,
+      isGoogleTiles: this.world.isUsingGoogleTiles,
+      originLat: lat,
+      originLon: lon,
+      baseElevationM: dest.baseElevationM
+    };
+    this.skyCourse.buildForLocation(locConfig);
+    this.specialOps.configureForLocation(locConfig);
+    this.airTraffic.configureForLocation(locConfig);
+    this.airTraffic.setEnabled(!this.pureMapView && this.settings.enableAirTraffic);
+    this.syncScenarioWorldObjects();
+    this.refreshEnvironment(true);
+
+    if (!aborted) {
+      this.audio.playGateChime(4, true);
+      this.audio.speakAtc(`Arrived at ${dest.name}.`);
+      this.fallbackBannerText = `✅ Arrived at ${dest.name}!`;
+      this.fallbackBannerTimer = 4.0;
+    } else {
+      this.fallbackBannerText = 'Travel stopped — resuming free flight';
+      this.fallbackBannerTimer = 3.0;
+    }
+    this.syncVoiceNavUi(this.voiceNav.enabled, this.voiceNav.enabled ? 'Listening...' : this.voiceNav.statusText);
+    sendVrLog(aborted ? 'super_travel_abort' : 'super_travel_arrived', {
+      dest: dest.name,
+      lat: Number(lat.toFixed(4)),
+      lon: Number(lon.toFixed(4)),
+      altM: Math.round(arrivalAltM)
+    });
+  }
+
   private resetFlight(launchVr = false): void {
+    if (this.superTravel.active) {
+      this.superTravel.abort();
+      this.lastTravelFrame = null;
+      this.camera.far = 25000;
+      if (!this.renderer.xr.isPresenting) this.camera.updateProjectionMatrix();
+    }
     this.syncScenarioWorldObjects();
     const cfg = AIRCRAFT_CONFIGS[this.settings.aircraftId];
     const coords = this.getSelectedCoords();
@@ -1979,6 +2249,69 @@ class FszoomApp {
         this.menuModal.classList.contains('hidden') &&
         this.helpModal.classList.contains('hidden')
       ) {
+        if (this.superTravel.active) {
+          const tf = this.superTravel.update(dt);
+          this.lastTravelFrame = tf;
+          this.world.recenterGoogleOrigin(tf.lat, tf.lon, tf.baseElevationM);
+
+          const s = this.physics.state;
+          const prevAlt = s.position.y;
+          s.position.set(0, tf.altitudeM, 0);
+          this._travelEuler.set(tf.pitchRad, THREE.MathUtils.degToRad(-tf.bearingDeg), 0, 'YXZ');
+          s.quaternion.setFromEuler(this._travelEuler);
+          this._travelFwd.set(0, 0, -1).applyQuaternion(s.quaternion);
+          s.velocity.copy(this._travelFwd).multiplyScalar(tf.speedMps);
+          s.airspeedMps = tf.speedMps;
+          s.airspeedKts = tf.speedMps * 1.943844;
+          s.altitudeM = tf.altitudeM;
+          s.altitudeFt = tf.altitudeM * 3.28084;
+          s.aglM = Math.max(0, tf.altitudeM - tf.baseElevationM);
+          s.headingDeg = tf.bearingDeg;
+          s.verticalSpeedFpm = ((tf.altitudeM - prevAlt) / Math.max(0.001, dt)) * 196.8504;
+          s.mach = tf.speedMps / 340.3;
+          s.warnings.length = 0;
+          s.cautions.length = 0;
+
+          // Watch time zones shift live solar lighting across continents!
+          this.travelSolarAccum += dt;
+          if (this.travelSolarAccum >= 0.45 && this.settings.lightingMode === 'live') {
+            this.travelSolarAccum = 0;
+            this.currentSolar = computeSolarState(tf.lat, tf.lon, 'live', this.settings.customTimeHour);
+            this.world.applyEnvironment(this.currentSolar, this.currentWeather);
+          }
+
+          if (!this.pureMapView) {
+            this._vSpeedDir.set(0, 0, -1);
+            this.speedLines.root.quaternion.identity();
+            this.speedLines.root.position.copy(this.camera.position);
+          }
+          this.speedLines.update(
+            dt,
+            Math.max(tf.speedMps, 420),
+            !this.pureMapView,
+            tf.phase === 'cruising' ? 1 : 0.7
+          );
+          this.audio.update(
+            s,
+            false,
+            false,
+            this.currentWeather.rainIntensity,
+            true,
+            tf.phase === 'cruising'
+          );
+
+          if (tf.arrived && this.superTravel.dest) {
+            this.finishSuperTravel(
+              tf.lat,
+              tf.lon,
+              this.superTravel.dest,
+              tf.altitudeM,
+              this.superTravel.fromSpeedMps,
+              tf.bearingDeg,
+              false
+            );
+          }
+        } else {
         const catapultKey = this.interactor.consumeOneShotKey('KeyC');
         const supermanActive = this.isSupermanActive();
         const { armsInput } = this.interactor.update(
@@ -2095,6 +2428,7 @@ class FszoomApp {
           callsigns: this.lastTrafficSummary.callsigns,
           onCarrier: this.lastOpsStatus.onCarrierDeck
         });
+        }
       }
 
       if (this.fallbackBannerTimer > 0) {
@@ -2138,7 +2472,16 @@ class FszoomApp {
             ? `3D Tiles: ${tInfo.visibleCount} vis (${Math.round(tInfo.progress * 100)}%)`
             : 'Procedural Bay Scenery';
           const envShort = `${this.currentWeather.label} · ${this.currentSolar.timeLabel}`;
+          const tf = this.lastTravelFrame;
+          const travelHint = tf
+            ? `TO ${tf.destName.toUpperCase()} · ${Math.round(tf.remainingKm)}km · ${
+                tf.speedKmPerMin >= 50
+                  ? `${Math.round(tf.speedKmPerMin).toLocaleString()} km/min`
+                  : `${Math.round(tf.speedMps * 3.6)} km/h`
+              }`
+            : '';
           const bannerHint =
+            travelHint ||
             this.fallbackBannerText ||
             this.lastOpsStatus?.bannerText ||
             this.lastCourseTel?.lastEventText ||
@@ -2180,7 +2523,12 @@ class FszoomApp {
         this.vrVignetteMesh.visible = false;
       }
 
-      this.world.update(dt, this.physics.state.position, this.physics.state.velocity);
+      this.world.update(
+        dt,
+        this.physics.state.position,
+        this.physics.state.velocity,
+        Boolean(this.lastTravelFrame?.highAltCruise)
+      );
       if (!inVr) {
         this.hudAccum += dt;
         if (this.hudAccum >= 0.065) {
@@ -2245,7 +2593,14 @@ class FszoomApp {
     }
 
     const superman = this.isSupermanActive();
-    if (superman) {
+    const tf = this.lastTravelFrame;
+    if (tf) {
+      const kmMin = tf.speedKmPerMin;
+      const kmh = tf.speedMps * 3.6;
+      this.hudIas.textContent =
+        kmh >= 3000 ? `${Math.round(kmMin).toLocaleString()} km/min` : `${Math.round(kmh)} km/h`;
+      this.hudThr.textContent = tf.phase.toUpperCase();
+    } else if (superman) {
       const kmh = Math.round(s.airspeedMps * 3.6);
       this.hudIas.textContent = `${kmh} km/h`;
       this.hudThr.textContent =
@@ -2339,8 +2694,15 @@ class FszoomApp {
       this.hudOpsStatus.classList.toggle('hidden', !opsMsg);
     }
 
-    // Center-top celebration / fallback banner (Quota Fallback / Gate Cleared / 3-Wire Catch / Catapult / STOL Rollout!)
-    const banner = this.fallbackBannerText || ops?.bannerText || course?.lastEventText || '';
+    // Center-top celebration / Super-Superman travel / fallback banner
+    const tfBanner = this.lastTravelFrame
+      ? `🚀 ${this.lastTravelFrame.destName} · ${Math.round(this.lastTravelFrame.remainingKm).toLocaleString()} km left · ${
+          this.lastTravelFrame.speedMps * 3.6 >= 3000
+            ? `${Math.round(this.lastTravelFrame.speedKmPerMin).toLocaleString()} km/min`
+            : `${Math.round(this.lastTravelFrame.speedMps * 3.6)} km/h`
+        } · Alt ${Math.round(this.lastTravelFrame.altitudeM).toLocaleString()} m`
+      : '';
+    const banner = tfBanner || this.fallbackBannerText || ops?.bannerText || course?.lastEventText || '';
     if (banner) {
       this.eventBanner.textContent = banner;
       this.eventBanner.classList.remove('hidden');

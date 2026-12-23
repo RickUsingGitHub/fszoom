@@ -1,0 +1,190 @@
+interface SpeechRecognitionAlternativeLike {
+  transcript: string;
+}
+
+interface SpeechRecognitionResultLike {
+  isFinal: boolean;
+  length: number;
+  [index: number]: SpeechRecognitionAlternativeLike;
+}
+
+interface SpeechRecognitionEventLike {
+  resultIndex: number;
+  results: ArrayLike<SpeechRecognitionResultLike>;
+}
+
+interface SpeechRecognitionErrorEventLike {
+  error: string;
+}
+
+interface SpeechRecognitionLike {
+  continuous: boolean;
+  interimResults: boolean;
+  lang: string;
+  onresult: ((ev: SpeechRecognitionEventLike) => void) | null;
+  onerror: ((ev: SpeechRecognitionErrorEventLike) => void) | null;
+  onend: (() => void) | null;
+  start: () => void;
+  stop: () => void;
+  abort: () => void;
+}
+
+type SpeechRecognitionCtor = new () => SpeechRecognitionLike;
+
+export interface VoiceNavCallbacks {
+  onGoTo: (place: string) => void;
+  onCancel?: () => void;
+  onStatusChange?: (enabled: boolean, statusText: string) => void;
+  onDebugLog?: (event: string, data: Record<string, unknown>) => void;
+}
+
+const GOTO_REGEX =
+  /\b(?:go\s*to|goto|fly\s*to|take\s*me\s*to|superman\s*to|zoom\s*to|warp\s*to|head\s*to|travel\s*to)\s+(.+)/i;
+const CANCEL_REGEX = /\b(?:stop|cancel|abort)\b/i;
+
+export class VoiceNavCommand {
+  public readonly supported: boolean;
+  public enabled = false;
+  public statusText = 'Off';
+  public lastHeard = '';
+
+  private readonly ctor: SpeechRecognitionCtor | null;
+  private readonly cb: VoiceNavCallbacks;
+  private recognition: SpeechRecognitionLike | null = null;
+  private restartTimer: number | null = null;
+  private networkErrors = 0;
+  private lastCommandAt = 0;
+
+  constructor(callbacks: VoiceNavCallbacks) {
+    this.cb = callbacks;
+    const win = window as unknown as {
+      SpeechRecognition?: SpeechRecognitionCtor;
+      webkitSpeechRecognition?: SpeechRecognitionCtor;
+    };
+    this.ctor = win.SpeechRecognition || win.webkitSpeechRecognition || null;
+    this.supported = Boolean(this.ctor);
+    if (!this.supported) {
+      this.statusText = 'Not supported';
+    }
+  }
+
+  public toggle(): boolean {
+    if (this.enabled) {
+      this.stop();
+      return false;
+    }
+    return this.start();
+  }
+
+  public start(): boolean {
+    if (!this.supported || !this.ctor) {
+      this.statusText = 'Not supported';
+      this.cb.onStatusChange?.(false, this.statusText);
+      return false;
+    }
+    if (this.enabled) return true;
+
+    this.networkErrors = 0;
+    this.enabled = true;
+    this.statusText = 'Listening...';
+    this.cb.onStatusChange?.(true, this.statusText);
+    this.spawnSession();
+    return true;
+  }
+
+  public stop(reason = 'Off'): void {
+    this.enabled = false;
+    if (this.restartTimer !== null) {
+      window.clearTimeout(this.restartTimer);
+      this.restartTimer = null;
+    }
+    if (this.recognition) {
+      try {
+        this.recognition.onend = null;
+        this.recognition.onresult = null;
+        this.recognition.onerror = null;
+        this.recognition.abort();
+      } catch {
+        // ignore
+      }
+      this.recognition = null;
+    }
+    this.statusText = reason;
+    this.cb.onStatusChange?.(false, this.statusText);
+  }
+
+  private spawnSession(): void {
+    if (!this.enabled || !this.ctor) return;
+    if (this.restartTimer !== null) {
+      window.clearTimeout(this.restartTimer);
+      this.restartTimer = null;
+    }
+
+    try {
+      const rec = new this.ctor();
+      rec.continuous = true;
+      rec.interimResults = false;
+      rec.lang = 'en-US';
+
+      rec.onresult = (ev) => {
+        this.networkErrors = 0;
+        for (let i = ev.resultIndex; i < ev.results.length; i++) {
+          const res = ev.results[i];
+          if (!res.isFinal || res.length === 0) continue;
+          const phrase = (res[0].transcript || '').trim();
+          if (!phrase) continue;
+          this.lastHeard = phrase;
+          this.cb.onDebugLog?.('voice_nav_heard', { phrase });
+
+          const now = performance.now();
+          if (now - this.lastCommandAt < 1200) continue;
+
+          const gotoMatch = phrase.match(GOTO_REGEX);
+          if (gotoMatch && gotoMatch[1]) {
+            const place = gotoMatch[1].replace(/[.!?,;]+$/g, '').trim();
+            if (place.length >= 2) {
+              this.lastCommandAt = now;
+              this.statusText = `Going to ${place}...`;
+              this.cb.onStatusChange?.(true, this.statusText);
+              this.cb.onGoTo(place);
+            }
+          } else if (CANCEL_REGEX.test(phrase)) {
+            this.lastCommandAt = now;
+            this.cb.onCancel?.();
+          }
+        }
+      };
+
+      rec.onerror = (ev) => {
+        const err = ev.error || 'unknown';
+        this.cb.onDebugLog?.('voice_nav_error', { error: err });
+        if (err === 'not-allowed' || err === 'service-not-allowed') {
+          this.stop('Mic blocked');
+          return;
+        }
+        if (err === 'network') {
+          this.networkErrors++;
+          if (this.networkErrors >= 3) {
+            this.stop('Voice offline');
+          }
+        }
+      };
+
+      rec.onend = () => {
+        this.recognition = null;
+        if (!this.enabled) return;
+        this.restartTimer = window.setTimeout(() => {
+          this.restartTimer = null;
+          if (this.enabled) this.spawnSession();
+        }, 500);
+      };
+
+      this.recognition = rec;
+      rec.start();
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      this.cb.onDebugLog?.('voice_nav_start_fail', { error: msg });
+      this.stop('Unavailable');
+    }
+  }
+}

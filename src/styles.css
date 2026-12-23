@@ -360,6 +360,59 @@ html, body {
   gap: 7px;
 }
 
+.arms-header-btns {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.arms-header-btns .active,
+.cog-voice-btn.active {
+  background: rgba(16, 185, 129, 0.25);
+  border-color: rgba(52, 211, 153, 0.72);
+  color: #a7f3d0;
+}
+
+.cog-goto-group {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.cog-goto-row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.cog-goto-input {
+  flex: 1;
+  min-width: 0;
+  padding: 6px 8px;
+  font-size: 12px;
+  border-radius: 7px;
+  border: 1px solid rgba(56, 189, 248, 0.35);
+  background: rgba(7, 15, 28, 0.85);
+  color: #f1f5f9;
+  outline: none;
+}
+
+.cog-goto-input:focus {
+  border-color: #38bdf8;
+}
+
+.cog-goto-go {
+  width: auto;
+  padding: 0 11px;
+  height: 29px;
+  font-size: 12px;
+}
+
+.cog-voice-btn {
+  padding: 5px 8px;
+  font-size: 11.5px;
+}
+
 button {
   font-family: inherit;
   cursor: pointer;

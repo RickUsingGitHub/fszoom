@@ -857,13 +857,17 @@ export class FlightAudio {
           ? THREE.MathUtils.lerp(180, 440, kmh / 500)
           : kmh < 1000
           ? THREE.MathUtils.lerp(440, 780, (kmh - 500) / 500)
-          : THREE.MathUtils.lerp(780, 1450, Math.min(1, (kmh - 1000) / 1000));
+          : kmh <= 2000
+          ? THREE.MathUtils.lerp(780, 1450, (kmh - 1000) / 1000)
+          : THREE.MathUtils.lerp(1450, 1650, Math.min(1, (kmh - 2000) / 120000));
       const windLevel =
         kmh < 500
           ? THREE.MathUtils.lerp(0.012, 0.16, kmh / 500)
           : kmh < 1000
           ? THREE.MathUtils.lerp(0.16, 0.30, (kmh - 500) / 500)
-          : THREE.MathUtils.lerp(0.30, 0.52, Math.min(1, (kmh - 1000) / 1000));
+          : kmh <= 2000
+          ? THREE.MathUtils.lerp(0.30, 0.52, (kmh - 1000) / 1000)
+          : THREE.MathUtils.lerp(0.52, 0.56, Math.min(1, (kmh - 2000) / 120000));
       this.windFilter.frequency.setTargetAtTime(freq + (supermanBoost ? 140 : 0), now, 0.08);
       this.windGain.gain.setTargetAtTime(
         Math.min(0.62, windLevel * (0.25 + this.engineVolume * 0.75) * (0.85 + speedNorm * 0.15)) *
