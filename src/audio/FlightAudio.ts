@@ -61,6 +61,9 @@ export class FlightAudio {
   private atcCooldown = 7;
   private engineVolume = 0.45;
   private isAtcSpeaking = false;
+  private isTourGuideSpeaking = false;
+  private tourGuideSource: AudioBufferSourceNode | null = null;
+  private tourGuideToken = 0;
   private lastSonicBoomAt = 0;
   private lastHoverBrakeAt = 0;
 
@@ -703,8 +706,129 @@ export class FlightAudio {
     });
   }
 
+  public stopTourGuide(): void {
+    this.tourGuideToken++;
+    this.isTourGuideSpeaking = false;
+    if (this.tourGuideSource) {
+      try {
+        this.tourGuideSource.stop();
+      } catch {
+        // already stopped
+      }
+      this.tourGuideSource = null;
+    }
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      window.speechSynthesis.cancel();
+    }
+  }
+
+  public async speakTourGuide(
+    text: string,
+    onStart?: () => void,
+    onEnd?: () => void
+  ): Promise<void> {
+    this.init();
+    this.stopTourGuide();
+    this.stopActiveAtc(false);
+
+    const token = ++this.tourGuideToken;
+    this.isTourGuideSpeaking = true;
+    onStart?.();
+
+    const voice = this.currentIsAustralia
+      ? 'en-AU-NatashaNeural'
+      : this.currentIsUk
+      ? 'en-GB-SoniaNeural'
+      : 'en-US-AriaNeural';
+    const langPref = this.currentIsAustralia ? 'en-AU' : this.currentIsUk ? 'en-GB' : 'en-US';
+
+    try {
+      let playedNeural = false;
+      if (this.neuralApiAvailable && this.ctx && this.masterGain) {
+        try {
+          if (this.ctx.state === 'suspended') {
+            await this.ctx.resume().catch(() => {});
+          }
+          const cacheKey = `guide|${voice}|${text}`;
+          let audioBuf = this.decodedTtsCache.get(cacheKey);
+          if (!audioBuf) {
+            const res = await fetch('/api/atc-tts', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ text, voice, rate: '+0%' })
+            });
+            if (!res.ok) {
+              if (res.status === 404 || res.status === 405) {
+                this.neuralApiAvailable = false;
+              }
+            } else {
+              const arrayBuf = await res.arrayBuffer();
+              if (arrayBuf.byteLength >= 200) {
+                audioBuf = await this.ctx.decodeAudioData(arrayBuf);
+                if (this.decodedTtsCache.size >= 80) {
+                  const oldest = this.decodedTtsCache.keys().next().value;
+                  if (oldest) this.decodedTtsCache.delete(oldest);
+                }
+                this.decodedTtsCache.set(cacheKey, audioBuf);
+              }
+            }
+          }
+
+          if (audioBuf && this.tourGuideToken === token && this.ctx && this.masterGain) {
+            playedNeural = true;
+            await new Promise<void>((resolve) => {
+              if (this.tourGuideToken !== token || !this.ctx || !this.masterGain) {
+                resolve();
+                return;
+              }
+              const src = this.ctx.createBufferSource();
+              src.buffer = audioBuf!;
+              // Connect straight to masterGain (crystal clear narrator — NO VHF bandpass or static!)
+              src.connect(this.masterGain);
+              this.tourGuideSource = src;
+              src.onended = () => {
+                if (this.tourGuideSource === src) this.tourGuideSource = null;
+                resolve();
+              };
+              src.start(this.ctx.currentTime + 0.02);
+            });
+          }
+        } catch {
+          playedNeural = false;
+        }
+      }
+
+      if (!playedNeural && this.tourGuideToken === token) {
+        await new Promise<void>((resolve) => {
+          if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
+            resolve();
+            return;
+          }
+          try {
+            const utter = new SpeechSynthesisUtterance(text);
+            const bestVoice = this.pickBestBrowserVoice(langPref, 'approach');
+            if (bestVoice) utter.voice = bestVoice;
+            utter.rate = 1.0;
+            utter.pitch = 1.0;
+            utter.volume = 0.96;
+            utter.onend = () => resolve();
+            utter.onerror = () => resolve();
+            window.speechSynthesis.speak(utter);
+          } catch {
+            resolve();
+          }
+        });
+      }
+    } finally {
+      if (this.tourGuideToken === token) {
+        this.isTourGuideSpeaking = false;
+        onEnd?.();
+      }
+    }
+  }
+
   public tickAmbientAtc(dt: number, ctx: AmbientAtcContext): void {
-    if (this.paused || !this.atcEnabled || !this.initialized || this.atcBusy) return;
+    if (this.paused || !this.atcEnabled || !this.initialized || this.atcBusy || this.isTourGuideSpeaking) return;
     this.atcCooldown -= dt;
     if (this.atcCooldown > 0) return;
     this.atcCooldown = 22 + Math.random() * 16;
@@ -844,7 +968,7 @@ export class FlightAudio {
     const now = this.ctx.currentTime;
     const rpm = THREE.MathUtils.clamp(state.engineRpmNorm, 0, 1.3);
     const micDuck = suppressEngineForMic ? 0.32 : 1.0;
-    const atcDuck = this.isAtcSpeaking ? 0.42 : 1.0;
+    const atcDuck = this.isAtcSpeaking || this.isTourGuideSpeaking ? 0.38 : 1.0;
     const engScale = this.engineVolume * micDuck * atcDuck;
 
     if (supermanMode) {

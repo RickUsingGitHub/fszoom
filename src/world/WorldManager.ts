@@ -1382,6 +1382,29 @@ export class WorldManager {
     return this.lastGroundSample;
   }
 
+  public sampleSurfaceAt(x: number, z: number): number | null {
+    if (!this.isUsingGoogleTiles || !this.tilesRenderer) {
+      return Math.max(0, this.proceduralTerrainHeight(x, z));
+    }
+
+    this.candidateScenes.length = 0;
+    for (const tile of this.tilesRenderer.visibleTiles) {
+      const scene = (tile as unknown as { engineData?: { scene?: THREE.Object3D } }).engineData?.scene;
+      if (!scene) continue;
+      this.tmpBox.setFromObject(scene);
+      if (x >= this.tmpBox.min.x && x <= this.tmpBox.max.x && z >= this.tmpBox.min.z && z <= this.tmpBox.max.z) {
+        this.candidateScenes.push(scene);
+      }
+    }
+    if (this.candidateScenes.length === 0) return null;
+
+    this.rayOrigin.set(x, 3000, z);
+    this.raycaster.set(this.rayOrigin, this.downVec);
+    this.raycaster.far = 3600;
+    const hits = this.raycaster.intersectObjects(this.candidateScenes, true);
+    return hits.length > 0 ? hits[0].point.y : null;
+  }
+
   public getOriginCoords(): { lat: number; lon: number; baseElevationM: number } {
     return {
       lat: this.currentOriginLat,

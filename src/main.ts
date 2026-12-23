@@ -29,6 +29,8 @@ import {
   getPresetWeather,
   SolarState
 } from './world/LiveEnvironment';
+import { LandmarkPinsManager } from './world/LandmarkPinsManager';
+import { formatDistance, NearbyLandmark, PlaceGuideService } from './world/PlaceGuideService';
 import { CourseTelemetry, SkyCourseManager } from './world/SkyCourseManager';
 import { OpsEventStatus, SpecialOpsManager } from './world/SpecialOpsManager';
 import { SpeedLinesEffect } from './world/SpeedLinesEffect';
@@ -332,6 +334,14 @@ class FszoomApp {
   private voiceMic: VoiceEngineMic;
   private voiceNav: VoiceNavCommand;
   private superTravel: SuperTravelController;
+  private placeGuide = new PlaceGuideService();
+  private landmarkPins = new LandmarkPinsManager();
+  private activeGuideLandmarks: NearbyLandmark[] = [];
+  private activeGuideIndex = 0;
+  private activeGuideSpokenText = '';
+  private guideSpeaking = false;
+  private guideRequestSeq = 0;
+  private guideBannerHint = '';
 
   private aircraftRig: AircraftRig | null = null;
   private vrPlaque: VrStatusPlaque;
@@ -403,6 +413,20 @@ class FszoomApp {
   private btnVoiceNav = document.getElementById('btn-voice-nav') as HTMLButtonElement;
   private inputGotoPlace = document.getElementById('input-goto-place') as HTMLInputElement;
   private btnGotoGo = document.getElementById('btn-goto-go') as HTMLButtonElement;
+  private btnWhereAmI = document.getElementById('btn-where-am-i') as HTMLButtonElement;
+  private btnPlaceFacts = document.getElementById('btn-place-facts') as HTMLButtonElement;
+  private guideCard = document.getElementById('guide-card')!;
+  private guideBadge = document.getElementById('guide-badge')!;
+  private guideTitle = document.getElementById('guide-title')!;
+  private guideMeta = document.getElementById('guide-meta')!;
+  private guideText = document.getElementById('guide-text')!;
+  private guideThumb = document.getElementById('guide-thumb') as HTMLImageElement;
+  private btnGuideClose = document.getElementById('btn-guide-close') as HTMLButtonElement;
+  private btnGuideNext = document.getElementById('btn-guide-next') as HTMLButtonElement;
+  private btnGuideFly = document.getElementById('btn-guide-fly') as HTMLButtonElement;
+  private btnGuideSpeak = document.getElementById('btn-guide-speak') as HTMLButtonElement;
+  private linkGuideWiki = document.getElementById('link-guide-wiki') as HTMLAnchorElement;
+  private btnGuideClearPins = document.getElementById('btn-guide-clear-pins') as HTMLButtonElement;
   private cockpitTooltip = document.getElementById('cockpit-tooltip')!;
   private gforceOverlay = document.getElementById('gforce-overlay')!;
 
@@ -493,6 +517,24 @@ class FszoomApp {
       onGoTo: (place) => {
         void this.startSuperTravelTo(place);
       },
+      onWhereAmI: () => {
+        void this.handleWhereAmI();
+      },
+      onFacts: () => {
+        void this.handleInterestingFacts();
+      },
+      onNextFact: () => {
+        this.advanceFactOrFetch();
+      },
+      onClearPins: () => {
+        this.clearGuideAndPins();
+      },
+      onStopSpeaking: () => {
+        this.audio.stopTourGuide();
+        this.guideSpeaking = false;
+        this.btnGuideSpeak.textContent = '🔊 Read';
+        this.voiceNav.setSuppressed(false);
+      },
       onCancel: () => {
         this.abortSuperTravel();
       },
@@ -503,6 +545,7 @@ class FszoomApp {
     });
     this.syncVoiceNavUi(false, this.voiceNav.statusText);
     this.world = new WorldManager(this.scene, this.camera, this.renderer);
+    this.scene.add(this.landmarkPins.root);
     this.world.setOnLightning(() => this.audio.playThunder());
     this.skyCourse = new SkyCourseManager(this.scene, (gateIdx, _total, finished) => {
       this.audio.playGateChime(gateIdx, finished);
@@ -1074,6 +1117,48 @@ class FszoomApp {
       void this.startSuperTravelTo(q);
     };
     this.btnGotoGo.addEventListener('click', submitGoto);
+    this.btnWhereAmI.addEventListener('click', () => {
+      if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+      this.closeCogMenu();
+      void this.handleWhereAmI();
+    });
+    this.btnPlaceFacts.addEventListener('click', () => {
+      if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+      this.closeCogMenu();
+      void this.handleInterestingFacts();
+    });
+    this.btnGuideClose.addEventListener('click', () => {
+      this.guideCard.classList.add('hidden');
+      this.audio.stopTourGuide();
+      this.guideSpeaking = false;
+      this.btnGuideSpeak.textContent = '🔊 Read';
+      this.voiceNav.setSuppressed(false);
+    });
+    this.btnGuideNext.addEventListener('click', () => {
+      if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+      this.advanceFactOrFetch();
+    });
+    this.btnGuideFly.addEventListener('click', () => {
+      if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+      const lm = this.activeGuideLandmarks[this.activeGuideIndex];
+      if (!lm) return;
+      void this.startSuperTravelTo(lm.title);
+    });
+    this.btnGuideSpeak.addEventListener('click', () => {
+      if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+      if (this.guideSpeaking) {
+        this.audio.stopTourGuide();
+        this.guideSpeaking = false;
+        this.btnGuideSpeak.textContent = '🔊 Read';
+        this.voiceNav.setSuppressed(false);
+      } else if (this.activeGuideSpokenText) {
+        this.speakGuideText(this.activeGuideSpokenText);
+      }
+    });
+    this.btnGuideClearPins.addEventListener('click', () => {
+      if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+      this.clearGuideAndPins();
+    });
     this.inputGotoPlace.addEventListener('keydown', (e) => {
       if (e.key === 'Enter') {
         e.preventDefault();
@@ -1637,7 +1722,9 @@ class FszoomApp {
     this.chkPureMap.checked = enabled;
     this.aircraftRig?.setAircraftVisible(!enabled && !this.settings.hideAircraft);
     this.airTraffic.setEnabled(!enabled && this.settings.enableAirTraffic);
+    this.landmarkPins.setVisible(!enabled);
     if (enabled) {
+      this.guideCard.classList.add('hidden');
       this.skyCourse.setEnabled(false);
       this.specialOps.setVisibility(false, false);
       this.world.setProceduralRunwayVisible(false);
@@ -1989,9 +2076,191 @@ class FszoomApp {
     };
   }
 
+  private speakGuideText(text: string): void {
+    this.activeGuideSpokenText = text;
+    this.guideSpeaking = true;
+    this.btnGuideSpeak.textContent = '⏹ Stop';
+    this.voiceNav.setSuppressed(true);
+    void this.audio.speakTourGuide(
+      text,
+      () => {
+        this.guideSpeaking = true;
+        this.btnGuideSpeak.textContent = '⏹ Stop';
+        this.voiceNav.setSuppressed(true);
+      },
+      () => {
+        this.guideSpeaking = false;
+        this.btnGuideSpeak.textContent = '🔊 Read';
+        this.voiceNav.setSuppressed(false);
+        if (this.voiceNav.enabled) {
+          this.syncVoiceNavUi(true, 'Listening...');
+        }
+      }
+    );
+  }
+
+  private clearGuideAndPins(): void {
+    this.guideRequestSeq++;
+    this.audio.stopTourGuide();
+    this.guideSpeaking = false;
+    this.btnGuideSpeak.textContent = '🔊 Read';
+    this.voiceNav.setSuppressed(false);
+    this.activeGuideLandmarks = [];
+    this.activeGuideIndex = 0;
+    this.activeGuideSpokenText = '';
+    this.guideBannerHint = '';
+    this.landmarkPins.clear();
+    this.guideCard.classList.add('hidden');
+  }
+
+  private async handleWhereAmI(): Promise<void> {
+    const seq = ++this.guideRequestSeq;
+    const geo = this.getCurrentWorldLatLon();
+    const altM = Math.max(0, this.physics.state.position.y - geo.baseElevationM);
+    const headingDeg = this.physics.state.headingDeg;
+
+    if (!this.pureMapView && !this.renderer.xr.isPresenting) {
+      this.guideBadge.textContent = '📍 WHERE AM I';
+      this.guideTitle.textContent = 'Locating…';
+      this.guideMeta.textContent = '';
+      this.guideText.textContent = 'Checking your coordinates and nearby landmarks…';
+      this.guideThumb.classList.add('hidden');
+      this.btnGuideNext.classList.add('hidden');
+      this.btnGuideFly.classList.add('hidden');
+      this.linkGuideWiki.classList.add('hidden');
+      this.btnGuideClearPins.classList.add('hidden');
+      this.guideCard.classList.remove('hidden');
+    }
+
+    const result = await this.placeGuide.whereAmI(geo.lat, geo.lon, altM, headingDeg);
+    if (seq !== this.guideRequestSeq) return;
+
+    this.activeGuideLandmarks = result.landmarks;
+    this.activeGuideIndex = 0;
+    if (result.landmarks.length > 0) {
+      this.landmarkPins.setVisible(!this.pureMapView);
+      this.landmarkPins.setLandmarks(result.landmarks, 0);
+    } else {
+      this.landmarkPins.clear();
+    }
+
+    const locLine = [result.cityOrRegion, result.country].filter(Boolean).join(', ');
+    this.guideBannerHint = `${result.shortPlace}${locLine ? ` · ${locLine}` : ''}`;
+
+    if (!this.pureMapView && !this.renderer.xr.isPresenting) {
+      this.guideBadge.textContent = '📍 WHERE AM I';
+      this.guideTitle.textContent = result.shortPlace;
+      this.guideMeta.textContent = locLine ? `· ${locLine}` : '';
+      this.guideText.textContent = result.spokenSummary;
+      this.guideThumb.classList.add('hidden');
+      this.btnGuideNext.classList.toggle('hidden', result.landmarks.length === 0);
+      this.btnGuideNext.textContent = '💡 Facts Here';
+      this.btnGuideFly.classList.add('hidden');
+      this.linkGuideWiki.classList.add('hidden');
+      this.btnGuideClearPins.classList.toggle('hidden', result.landmarks.length === 0);
+      this.guideCard.classList.remove('hidden');
+    }
+
+    this.speakGuideText(result.spokenSummary);
+  }
+
+  private async handleInterestingFacts(): Promise<void> {
+    const seq = ++this.guideRequestSeq;
+    const geo = this.getCurrentWorldLatLon();
+
+    if (!this.pureMapView && !this.renderer.xr.isPresenting) {
+      this.guideBadge.textContent = '💡 FACTS';
+      this.guideTitle.textContent = 'Exploring Nearby…';
+      this.guideMeta.textContent = '';
+      this.guideText.textContent = 'Gathering Wikipedia facts and placing 3D landmark pins…';
+      this.guideThumb.classList.add('hidden');
+      this.btnGuideNext.classList.add('hidden');
+      this.btnGuideFly.classList.add('hidden');
+      this.linkGuideWiki.classList.add('hidden');
+      this.btnGuideClearPins.classList.add('hidden');
+      this.guideCard.classList.remove('hidden');
+    }
+
+    const result = await this.placeGuide.getInterestingFacts(geo.lat, geo.lon);
+    if (seq !== this.guideRequestSeq) return;
+
+    if (!result.landmarks.length) {
+      const msg = `I couldn't find Wikipedia landmarks near ${result.areaName} right now. Try flying closer to a town or city!`;
+      this.guideBannerHint = 'No nearby facts found';
+      if (!this.pureMapView && !this.renderer.xr.isPresenting) {
+        this.guideBadge.textContent = '💡 FACTS';
+        this.guideTitle.textContent = result.areaName;
+        this.guideMeta.textContent = '';
+        this.guideText.textContent = msg;
+        this.guideCard.classList.remove('hidden');
+      }
+      this.speakGuideText(msg);
+      return;
+    }
+
+    this.activeGuideLandmarks = result.landmarks;
+    this.activeGuideIndex = 0;
+    this.landmarkPins.setVisible(!this.pureMapView);
+    this.landmarkPins.setLandmarks(result.landmarks, 0);
+    this.showAndSpeakFact(0);
+  }
+
+  private advanceFactOrFetch(): void {
+    const hasSummaries = this.activeGuideLandmarks.some((lm) => Boolean(lm.summary));
+    if (!hasSummaries) {
+      void this.handleInterestingFacts();
+      return;
+    }
+    const nextIdx = (this.activeGuideIndex + 1) % this.activeGuideLandmarks.length;
+    this.showAndSpeakFact(nextIdx);
+  }
+
+  private showAndSpeakFact(index: number): void {
+    const total = this.activeGuideLandmarks.length;
+    if (!total) return;
+    const idx = ((index % total) + total) % total;
+    this.activeGuideIndex = idx;
+    const lm = this.activeGuideLandmarks[idx];
+    this.landmarkPins.setActiveIndex(idx);
+
+    const distPart = lm.distM >= 20 ? `${formatDistance(lm.distM)} ${lm.cardinal}` : 'right below';
+    this.guideBannerHint = `★ ${lm.title} (${distPart})`;
+
+    if (!this.pureMapView && !this.renderer.xr.isPresenting) {
+      this.guideBadge.textContent = `💡 FACT ${idx + 1} / ${total}`;
+      this.guideTitle.textContent = lm.title;
+      this.guideMeta.textContent = `· ${distPart}`;
+      this.guideText.textContent = lm.summary || lm.description || 'Pinned on the 3D map below.';
+
+      if (lm.thumbnailUrl) {
+        this.guideThumb.src = lm.thumbnailUrl;
+        this.guideThumb.alt = lm.title;
+        this.guideThumb.classList.remove('hidden');
+      } else {
+        this.guideThumb.classList.add('hidden');
+      }
+
+      this.btnGuideNext.classList.toggle('hidden', total <= 1);
+      this.btnGuideNext.textContent = 'Next Fact ▶';
+      this.btnGuideFly.classList.toggle('hidden', lm.distM < 120);
+      if (lm.url) {
+        this.linkGuideWiki.href = lm.url;
+        this.linkGuideWiki.classList.remove('hidden');
+      } else {
+        this.linkGuideWiki.classList.add('hidden');
+      }
+      this.btnGuideClearPins.classList.remove('hidden');
+      this.guideCard.classList.remove('hidden');
+    }
+
+    const spokenLoc = lm.distM >= 40 ? `, ${formatDistance(lm.distM)} to the ${lm.cardinal}` : ', right below you';
+    this.speakGuideText(`${lm.title}${spokenLoc}. ${lm.summary || ''}`);
+  }
+
   private async startSuperTravelTo(query: string): Promise<void> {
     const q = query.trim();
     if (!q) return;
+    this.clearGuideAndPins();
     const seq = ++this.travelSeq;
     this.fallbackBannerText = `🌍 Searching for "${q}"...`;
     this.fallbackBannerTimer = 4.0;
@@ -2150,6 +2419,7 @@ class FszoomApp {
   }
 
   private resetFlight(launchVr = false): void {
+    this.clearGuideAndPins();
     if (this.superTravel.active) {
       this.superTravel.abort();
       this.lastTravelFrame = null;
@@ -2514,6 +2784,7 @@ class FszoomApp {
           const bannerHint =
             travelHint ||
             this.fallbackBannerText ||
+            this.guideBannerHint ||
             this.lastOpsStatus?.bannerText ||
             this.lastCourseTel?.lastEventText ||
             '';
@@ -2554,6 +2825,12 @@ class FszoomApp {
         this.vrVignetteMesh.visible = false;
       }
 
+      this.landmarkPins.update(
+        dt,
+        this.physics.state.position,
+        this.world.getOriginCoords(),
+        (x, z) => this.world.sampleSurfaceAt(x, z)
+      );
       this.world.update(
         dt,
         this.physics.state.position,

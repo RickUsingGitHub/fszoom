@@ -33,6 +33,11 @@ type SpeechRecognitionCtor = new () => SpeechRecognitionLike;
 
 export interface VoiceNavCallbacks {
   onGoTo: (place: string) => void;
+  onWhereAmI?: () => void;
+  onFacts?: () => void;
+  onNextFact?: () => void;
+  onClearPins?: () => void;
+  onStopSpeaking?: () => void;
   onCancel?: () => void;
   onStatusChange?: (enabled: boolean, statusText: string) => void;
   onDebugLog?: (event: string, data: Record<string, unknown>) => void;
@@ -40,6 +45,14 @@ export interface VoiceNavCallbacks {
 
 const GOTO_REGEX =
   /\b(?:go\s*to|goto|fly\s*to|take\s*me\s*to|superman\s*to|zoom\s*to|warp\s*to|head\s*to|travel\s*to)\s+(.+)/i;
+const WHERE_AM_I_REGEX =
+  /\b(?:where\s+am\s+i|where\s+are\s+we|what(?:'s|\s+is)\s+below\s+me|what\s+place\s+is\s+this|my\s+location)\b/i;
+const NEXT_FACT_REGEX =
+  /\b(?:another\s+fact|next\s+fact|more\s+facts|tell\s+me\s+more|next\s+landmark)\b/i;
+const FACTS_REGEX =
+  /\b(?:interesting\s+facts?|fun\s+facts?|tell\s+me\s+(?:a|some)\s+facts?|tell\s+me\s+about\s+(?:this\s+place|here)|what(?:'s|\s+is)\s+interesting\s+(?:here|about\s+here))\b/i;
+const CLEAR_PINS_REGEX = /\b(?:clear|hide|remove)\s+(?:the\s+)?pins?\b/i;
+const STOP_SPEAKING_REGEX = /\b(?:stop\s+talking|be\s+quiet|mute\s+guide|stop\s+guide)\b/i;
 const CANCEL_REGEX = /\b(?:stop|cancel|abort)\b/i;
 
 export class VoiceNavCommand {
@@ -54,6 +67,15 @@ export class VoiceNavCommand {
   private restartTimer: number | null = null;
   private networkErrors = 0;
   private lastCommandAt = 0;
+  private suppressed = false;
+  private suppressedUntil = 0;
+
+  public setSuppressed(suppressed: boolean): void {
+    this.suppressed = suppressed;
+    if (!suppressed) {
+      this.suppressedUntil = performance.now() + 550;
+    }
+  }
 
   constructor(callbacks: VoiceNavCallbacks) {
     this.cb = callbacks;
@@ -137,6 +159,7 @@ export class VoiceNavCommand {
           this.cb.onDebugLog?.('voice_nav_heard', { phrase });
 
           const now = performance.now();
+          if (this.suppressed || now < this.suppressedUntil) continue;
           if (now - this.lastCommandAt < 1200) continue;
 
           const gotoMatch = phrase.match(GOTO_REGEX);
@@ -148,6 +171,25 @@ export class VoiceNavCommand {
               this.cb.onStatusChange?.(true, this.statusText);
               this.cb.onGoTo(place);
             }
+          } else if (STOP_SPEAKING_REGEX.test(phrase)) {
+            this.lastCommandAt = now;
+            this.cb.onStopSpeaking?.();
+          } else if (CLEAR_PINS_REGEX.test(phrase)) {
+            this.lastCommandAt = now;
+            this.cb.onClearPins?.();
+          } else if (WHERE_AM_I_REGEX.test(phrase)) {
+            this.lastCommandAt = now;
+            this.statusText = 'Locating you...';
+            this.cb.onStatusChange?.(true, this.statusText);
+            this.cb.onWhereAmI?.();
+          } else if (NEXT_FACT_REGEX.test(phrase)) {
+            this.lastCommandAt = now;
+            this.cb.onNextFact?.();
+          } else if (FACTS_REGEX.test(phrase)) {
+            this.lastCommandAt = now;
+            this.statusText = 'Finding facts...';
+            this.cb.onStatusChange?.(true, this.statusText);
+            this.cb.onFacts?.();
           } else if (CANCEL_REGEX.test(phrase)) {
             this.lastCommandAt = now;
             this.cb.onCancel?.();

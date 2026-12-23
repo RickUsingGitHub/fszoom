@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
-    <title>Fszoom v1.4.5 — Flight Simulator Zoom (VR &amp; Desktop)</title>
+    <title>Fszoom v1.4.6 — Flight Simulator Zoom (VR &amp; Desktop)</title>
     <link
       rel="icon"
       type="image/svg+xml"
@@ -21,7 +21,7 @@
     <div id="hud-overlay" class="hidden">
       <div class="hud-card hud-telemetry">
         <div class="hud-title-row">
-          <span id="hud-version-badge" class="badge badge-muted">v1.4.5</span>
+          <span id="hud-version-badge" class="badge badge-muted">v1.4.6</span>
           <span id="hud-aircraft-name" class="badge">CESSNA 172</span>
           <span id="hud-mode-badge" class="badge badge-accent">COCKPIT · FORGIVING</span>
           <span id="hud-scenery-badge" class="badge badge-muted">PROCEDURAL BAY</span>
@@ -120,6 +120,10 @@
               <button id="btn-goto-go" class="seat-step-btn cog-goto-go" type="button" data-tip="Launch Super-Superman travel">Go</button>
             </div>
             <button id="btn-voice-nav" class="btn-ghost cog-btn cog-voice-btn" type="button">🎙️ Voice: Off</button>
+            <div class="cog-btn-pair">
+              <button id="btn-where-am-i" class="btn-ghost cog-btn" type="button" data-tip="Announce your exact location &amp; nearby landmarks (Voice: &quot;Where am I?&quot;)">📍 Where Am I</button>
+              <button id="btn-place-facts" class="btn-ghost cog-btn" type="button" data-tip="Hear interesting facts &amp; drop 3D pins on nearby landmarks (Voice: &quot;Tell me some interesting facts&quot;)">💡 Facts</button>
+            </div>
           </div>
 
           <div class="cog-divider"></div>
@@ -163,6 +167,29 @@
       </div>
     </div>
 
+    <!-- Dismissible Tour Guide Card ("Where am I?" & "Interesting Facts") -->
+    <div id="guide-card" class="guide-card hidden" role="status" aria-live="polite">
+      <div class="guide-header">
+        <div class="guide-title-wrap">
+          <span id="guide-badge" class="guide-badge">📍 WHERE AM I</span>
+          <span id="guide-title" class="guide-title">Locating…</span>
+          <span id="guide-meta" class="guide-meta"></span>
+        </div>
+        <button id="btn-guide-close" class="guide-close-btn" type="button" aria-label="Close guide card">✕</button>
+      </div>
+      <div class="guide-body">
+        <p id="guide-text" class="guide-text">Looking up landmarks around you…</p>
+        <img id="guide-thumb" class="guide-thumb hidden" alt="" />
+      </div>
+      <div class="guide-actions">
+        <button id="btn-guide-next" class="guide-btn guide-btn-accent hidden" type="button">Next Fact ▶</button>
+        <button id="btn-guide-fly" class="guide-btn hidden" type="button">🚀 Fly To</button>
+        <button id="btn-guide-speak" class="guide-btn" type="button">🔊 Read</button>
+        <a id="link-guide-wiki" class="guide-btn hidden" href="#" target="_blank" rel="noopener noreferrer">Wiki ↗</a>
+        <button id="btn-guide-clear-pins" class="guide-btn guide-btn-muted hidden" type="button">Clear Pins</button>
+      </div>
+    </div>
+
     <!-- Responsive Bottom Dock (compact camera views only — press H or click ? Help for controls) -->
     <div id="bottom-dock">
       <div id="camera-views-bar" class="hidden">
@@ -178,7 +205,7 @@
       <div class="modal-shell">
         <header class="modal-header">
           <div>
-            <h1>Fszoom <span id="app-version-label" class="ver-tag">v1.4.5</span></h1>
+            <h1>Fszoom <span id="app-version-label" class="ver-tag">v1.4.6</span></h1>
             <p class="subtitle">Flight Simulator Zoom · WebXR &amp; Desktop · Google 3D Maps</p>
           </div>
           <div class="header-right-actions">
@@ -574,6 +601,7 @@
               <li><strong>🦸 Superman VR (No Plane):</strong> Touch <strong>both hands together</strong> in front = <strong>1000 km/h</strong> in hand direction · <strong>Trigger</strong> = <strong>2000 km/h</strong> sonic dash · Hands apart / by sides = <strong>Float in place</strong> (Thumbsticks float up/down/turn) · Arms wide = <strong>Eagle Glide</strong> (up to <strong>500 km/h</strong>) · Right <kbd>A</kbd> = Pure Map · Right <kbd>B</kbd> = Exit VR · Left <kbd>X</kbd> = Toggle plane.</li>
               <li><strong>🦸 Superman Desktop / Mac:</strong> <strong>Left-Drag</strong> = unlimited 360° look &amp; aim (where you look = where you go) · Hold <strong>Right-Click</strong> = fly straight where you look at <strong>1000 km/h</strong> (move mouse to carve/steer) · Hold <strong>Left+Right Click</strong> (or <strong>Middle-Click</strong>) = <strong>2000 km/h</strong> sonic boost · <strong>Scroll Wheel</strong> = Super-Sight zoom (<strong>10°–105°</strong>, up to ~8×; press <kbd>0</kbd> to reset) · Keyboard backup: floats by default, <kbd>W</kbd>/<kbd>S</kbd> drift along look, <kbd>A</kbd>/<kbd>D</kbd> turn, <kbd>Q</kbd>/<kbd>E</kbd> strafe, <kbd>R</kbd>/<kbd>F</kbd> up/down, <kbd>Shift</kbd> = <strong>1000 km/h</strong>, <kbd>Shift</kbd>+<kbd>Space</kbd> / <kbd>Ctrl</kbd>+<kbd>Shift</kbd> = <strong>2000 km/h</strong>, <kbd>B</kbd> = cruise lock · <kbd>X</kbd> = toggle plane.</li>
               <li><strong>🌍 Super-Superman Voice Travel:</strong> Click the top-right <strong>🎙️</strong> button (or press <kbd>L</kbd>) and say <em>"Go to London"</em> — or press <kbd>/</kbd> (or open <strong>⚙</strong>) to type any city, landmark, or street address. Climbs gracefully up to <strong>6,500 m</strong> (lower on short hops!), glides across continents up to <strong>22,000 km/min</strong> (shifting live sun across time zones), and drifts gently down as 3D buildings sharpen on arrival. Say <em>"Stop"</em> or press <kbd>Esc</kbd> to drop out anywhere!</li>
+              <li><strong>📍 Where Am I &amp; 💡 Interesting Facts:</strong> Say <em>"Where am I?"</em> or <em>"Tell me some interesting facts"</em> (or click <strong>📍 Where Am I</strong> / <strong>💡 Facts</strong> in <strong>⚙</strong>) to hear a clean spoken tour guide and drop large glowing 3D location pins directly on the landmarks below (active landmark glows gold!). Say <em>"Another fact"</em>, <em>"Clear pins"</em>, or <em>"Stop talking"</em> anytime.</li>
               <li><strong>Engine-Noise Mic (Optional):</strong> Enable mic and hum or roar <em>"vrrrroooom!"</em> for live voice-controlled throttle or Superman boost!</li>
             </ul>
 
