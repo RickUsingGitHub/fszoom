@@ -41,7 +41,8 @@ export interface SuperTravelFrame {
 }
 
 const EARTH_RADIUS_KM = 6371.0;
-const MAX_SUPER_SPEED_MPS = (40000 * 1000) / 60; // 40,000 km/min = 666,666.67 m/s
+const MAX_SUPER_SPEED_MPS = (22000 * 1000) / 60; // 22,000 km/min = 366,666.67 m/s
+const LUT_SAMPLES = 256;
 
 const PRESET_ALIASES: Record<string, string> = {
   'big ben': 'london',
@@ -218,9 +219,10 @@ function smootherstep(t: number): number {
 }
 
 /**
- * Computes exact integral of a smooth C1 velocity ramp:
- *   speed(u) = fromSpeed + (peak - fromSpeed) * smootherstep(u) on [0, 1]
- * Integral of smootherstep(u) on [0, 1] is 0.5 exactly!
+ * Scenic geodesic travel controller with exponential (log-space) velocity easing,
+ * distance-scaled altitude arch (650 m local -> 6,500 m max intercontinental),
+ * and a 256-sample pre-integrated cumulative-distance LUT so departure & arrival
+ * glide smoothly while Google 3D Tiles sharpen to crisp buildings before touchdown.
  */
 export class SuperTravelController {
   public active = false;
@@ -237,14 +239,18 @@ export class SuperTravelController {
 
   private fromBaseElevM = 0;
   private fromHeadingDeg = 0;
-  private peakAltM = 10000;
+  private peakAltM = 6500;
   private peakSpeedMps = MAX_SUPER_SPEED_MPS;
-  private climbDur = 3.8;
+  private vFloorMps = 75;
+  private climbDur = 8.0;
   private cruiseDur = 0;
-  private descentDur = 4.6;
-  private totalDur = 8.4;
+  private descentDur = 10.5;
+  private totalDur = 18.5;
   private elapsed = 0;
   private inVr = false;
+
+  private readonly cumFrac = new Float64Array(LUT_SAMPLES + 1);
+  private totalIntegralM = 1;
 
   private curLat = 0;
   private curLon = 0;
@@ -281,34 +287,75 @@ export class SuperTravelController {
     this.totalKm = Math.max(0.1, haversineKm(fromLat, fromLon, dest.lat, dest.lon));
     const totalM = this.totalKm * 1000;
 
-    // Climb to 10,000 m for trips >= 120 km; proportionally lower arc for short local hops
-    this.peakAltM =
-      this.totalKm >= 120
-        ? 10000
-        : Math.max(this.fromAltM + 800, Math.min(10000, Math.max(2500, this.totalKm * 75)));
-
-    this.climbDur = this.totalKm >= 120 ? 3.8 : 2.4;
-    this.descentDur = this.totalKm >= 120 ? 4.6 : 2.8;
-
-    // Distance covered purely by ramp up + ramp down at peakSpeedMps:
-    // Integral_ramp = 0.5 * (vStart + vPeak) * climbDur + 0.5 * (vPeak + vEnd) * descentDur
-    const baseDist = this.fromSpeedMps * (this.climbDur + this.descentDur);
-    const rampHalfSum = 0.5 * (this.climbDur + this.descentDur);
-    const maxAllowedRampDist = 0.5 * (this.fromSpeedMps + MAX_SUPER_SPEED_MPS) * (this.climbDur + this.descentDur);
-
-    if (totalM >= maxAllowedRampDist) {
-      // Full 40,000 km/min stratospheric cruise!
-      this.peakSpeedMps = MAX_SUPER_SPEED_MPS;
-      const remainM = totalM - maxAllowedRampDist;
-      this.cruiseDur = Math.max(0, remainM / MAX_SUPER_SPEED_MPS);
+    // Distance-scaled scenic peak altitude (650 m local -> 6,500 m max intercontinental)
+    let arcPeak: number;
+    if (this.totalKm <= 15) {
+      arcPeak = THREE.MathUtils.lerp(450, 750, this.totalKm / 15);
+    } else if (this.totalKm <= 120) {
+      arcPeak = THREE.MathUtils.lerp(750, 1800, (this.totalKm - 15) / 105);
+    } else if (this.totalKm <= 1000) {
+      arcPeak = THREE.MathUtils.lerp(1800, 4200, (this.totalKm - 120) / 880);
+    } else if (this.totalKm <= 6000) {
+      arcPeak = THREE.MathUtils.lerp(4200, 5600, (this.totalKm - 1000) / 5000);
     } else {
-      // Scale peak speed cleanly so distance integral equals totalM with zero overshoot
-      const neededDelta = Math.max(50, (totalM - baseDist) / rampHalfSum);
-      this.peakSpeedMps = THREE.MathUtils.clamp(neededDelta + this.fromSpeedMps, Math.max(80, this.fromSpeedMps), MAX_SUPER_SPEED_MPS);
-      this.cruiseDur = 0;
+      arcPeak = THREE.MathUtils.lerp(
+        5600,
+        6500,
+        THREE.MathUtils.clamp((this.totalKm - 6000) / 11000, 0, 1)
+      );
+    }
+    this.peakAltM = Math.max(arcPeak, this.fromAltM + 250, this.targetAltM + 250);
+
+    // Long, unhurried climb & even longer descent so Google 3D Tiles sharpen on arrival
+    if (this.totalKm <= 15) {
+      this.climbDur = 4.5;
+      this.descentDur = 6.5;
+    } else if (this.totalKm <= 85) {
+      const t = (this.totalKm - 15) / 70;
+      this.climbDur = THREE.MathUtils.lerp(4.5, 6.5, t);
+      this.descentDur = THREE.MathUtils.lerp(6.5, 8.5, t);
+    } else if (this.totalKm <= 500) {
+      const t = (this.totalKm - 85) / 415;
+      this.climbDur = THREE.MathUtils.lerp(6.5, 8.5, t);
+      this.descentDur = THREE.MathUtils.lerp(8.5, 10.5, t);
+    } else {
+      const t = THREE.MathUtils.clamp((this.totalKm - 500) / 3500, 0, 1);
+      this.climbDur = THREE.MathUtils.lerp(8.5, 10.0, t);
+      this.descentDur = THREE.MathUtils.lerp(10.5, 12.5, t);
+    }
+
+    this.vFloorMps = Math.max(this.fromSpeedMps, 75);
+
+    // Add a gentle scenic cruise plateau on shorter/medium hops (< 600 km)
+    const minScenicCruise =
+      this.totalKm < 600 ? THREE.MathUtils.lerp(3.5, 6.0, THREE.MathUtils.clamp(this.totalKm / 600, 0, 1)) : 0;
+
+    const maxRampDist = this.integrateRampDist(MAX_SUPER_SPEED_MPS);
+    if (totalM >= maxRampDist) {
+      this.peakSpeedMps = MAX_SUPER_SPEED_MPS;
+      this.cruiseDur = Math.max(0, (totalM - maxRampDist) / MAX_SUPER_SPEED_MPS);
+    } else {
+      // Binary-search peakSpeedMps so ramp + scenic cruise integral equals totalM cleanly
+      this.cruiseDur = minScenicCruise;
+      let lo = this.vFloorMps;
+      let hi = MAX_SUPER_SPEED_MPS;
+      for (let i = 0; i < 18; i++) {
+        const mid = (lo + hi) * 0.5;
+        const distAtMid = this.integrateRampDist(mid) + mid * this.cruiseDur;
+        if (distAtMid < totalM) lo = mid;
+        else hi = mid;
+      }
+      this.peakSpeedMps = THREE.MathUtils.clamp((lo + hi) * 0.5, this.vFloorMps, MAX_SUPER_SPEED_MPS);
+      // If even at vFloor the scenic cruise overshoots a tiny hop, shrink cruiseDur gracefully
+      const actualAtMin = this.integrateRampDist(this.peakSpeedMps) + this.peakSpeedMps * this.cruiseDur;
+      if (actualAtMin > totalM) {
+        this.cruiseDur = Math.max(0, (totalM - this.integrateRampDist(this.peakSpeedMps)) / this.peakSpeedMps);
+      }
     }
 
     this.totalDur = this.climbDur + this.cruiseDur + this.descentDur;
+    this.buildCumulativeLut();
+
     this.elapsed = 0;
     this.curLat = fromLat;
     this.curLon = fromLon;
@@ -319,46 +366,107 @@ export class SuperTravelController {
     return { totalKm: this.totalKm, estSeconds: this.totalDur };
   }
 
-  private integrateDistance(t: number): { distM: number; speedMps: number; phase: 'climbing' | 'cruising' | 'descending' } {
-    const v0 = this.fromSpeedMps;
-    const vp = this.peakSpeedMps;
+  private evalSpeed(t: number, vp: number): { speedMps: number; phase: 'climbing' | 'cruising' | 'descending' } {
     const tc = this.climbDur;
     const tk = this.cruiseDur;
     const td = this.descentDur;
-
-    // Antiderivative of smootherstep(x) = 6x^5 - 15x^4 + 10x^3 is x^6 - 3x^5 + 2.5x^4
-    const intSmoother = (x: number) => {
-      const c = THREE.MathUtils.clamp(x, 0, 1);
-      const c2 = c * c;
-      const c4 = c2 * c2;
-      return c4 * (c2 - 3 * c + 2.5);
-    };
+    const v0 = this.fromSpeedMps;
+    const vf = this.vFloorMps;
+    const ratio = Math.max(1, vp / vf);
 
     if (t <= tc) {
-      const u = tc > 0 ? t / tc : 1;
-      const s = smootherstep(u);
-      const speedMps = v0 + (vp - v0) * s;
-      const distM = v0 * t + (vp - v0) * tc * intSmoother(u);
-      return { distM, speedMps, phase: 'climbing' };
+      const u = tc > 0 ? THREE.MathUtils.clamp(t / tc, 0, 1) : 1;
+      const expSpeed = vf * Math.pow(ratio, smootherstep(u));
+      const blendStart = t < 1.0 ? smootherstep(t / 1.0) : 1;
+      return { speedMps: THREE.MathUtils.lerp(v0, expSpeed, blendStart), phase: 'climbing' };
     }
 
-    const distAfterClimb = v0 * tc + (vp - v0) * tc * 0.5;
     if (t <= tc + tk) {
-      const dtCruise = t - tc;
-      return {
-        distM: distAfterClimb + vp * dtCruise,
-        speedMps: vp,
-        phase: 'cruising'
-      };
+      return { speedMps: vp, phase: 'cruising' };
     }
 
-    const distAfterCruise = distAfterClimb + vp * tk;
-    const tdElapsed = Math.min(td, t - tc - tk);
-    const u = td > 0 ? tdElapsed / td : 1;
-    const s = smootherstep(u);
-    const speedMps = vp + (v0 - vp) * s;
-    const distM = distAfterCruise + vp * tdElapsed + (v0 - vp) * td * intSmoother(u);
-    return { distM, speedMps, phase: 'descending' };
+    const tDesc = Math.min(td, t - tc - tk);
+    const u = td > 0 ? THREE.MathUtils.clamp(tDesc / td, 0, 1) : 1;
+    const expSpeed = vf * Math.pow(ratio, smootherstep(1 - u));
+    const remain = Math.max(0, td - tDesc);
+    const blendEnd = remain < 1.2 ? smootherstep(remain / 1.2) : 1;
+    return { speedMps: THREE.MathUtils.lerp(v0, expSpeed, blendEnd), phase: 'descending' };
+  }
+
+  private integrateRampDist(vp: number): number {
+    const steps = 64;
+    let dist = 0;
+
+    if (this.climbDur > 0) {
+      const dt = this.climbDur / steps;
+      let prev = this.evalSpeed(0, vp).speedMps;
+      for (let i = 1; i <= steps; i++) {
+        const cur = this.evalSpeed(i * dt, vp).speedMps;
+        dist += 0.5 * (prev + cur) * dt;
+        prev = cur;
+      }
+    }
+
+    if (this.descentDur > 0) {
+      const dt = this.descentDur / steps;
+      const tStart = this.climbDur + this.cruiseDur;
+      let prev = this.evalSpeed(tStart, vp).speedMps;
+      for (let i = 1; i <= steps; i++) {
+        const cur = this.evalSpeed(tStart + i * dt, vp).speedMps;
+        dist += 0.5 * (prev + cur) * dt;
+        prev = cur;
+      }
+    }
+
+    return dist;
+  }
+
+  private buildCumulativeLut(): void {
+    const dt = this.totalDur / LUT_SAMPLES;
+    let acc = 0;
+    this.cumFrac[0] = 0;
+    let prevSpeed = this.evalSpeed(0, this.peakSpeedMps).speedMps;
+    for (let i = 1; i <= LUT_SAMPLES; i++) {
+      const curSpeed = this.evalSpeed(i * dt, this.peakSpeedMps).speedMps;
+      acc += 0.5 * (prevSpeed + curSpeed) * dt;
+      this.cumFrac[i] = acc;
+      prevSpeed = curSpeed;
+    }
+    this.totalIntegralM = Math.max(1, acc);
+    for (let i = 1; i <= LUT_SAMPLES; i++) {
+      this.cumFrac[i] /= this.totalIntegralM;
+    }
+  }
+
+  private sampleProgress(t: number): number {
+    if (this.totalDur <= 0) return 1;
+    const fIdx = THREE.MathUtils.clamp((t / this.totalDur) * LUT_SAMPLES, 0, LUT_SAMPLES);
+    const i0 = Math.floor(fIdx);
+    const i1 = Math.min(LUT_SAMPLES, i0 + 1);
+    const alpha = fIdx - i0;
+    return THREE.MathUtils.lerp(this.cumFrac[i0], this.cumFrac[i1], alpha);
+  }
+
+  private evalAltitude(t: number): number {
+    const tc = this.climbDur;
+    const tk = this.cruiseDur;
+    const td = this.descentDur;
+    const archBase = Math.max(this.fromAltM, this.targetAltM, this.peakAltM * 0.92);
+
+    if (t <= tc) {
+      const u = tc > 0 ? THREE.MathUtils.clamp(t / tc, 0, 1) : 1;
+      return THREE.MathUtils.lerp(this.fromAltM, archBase, smootherstep(u));
+    }
+
+    if (t <= tc + tk) {
+      const u = tk > 0 ? THREE.MathUtils.clamp((t - tc) / tk, 0, 1) : 0.5;
+      return THREE.MathUtils.lerp(archBase, this.peakAltM, Math.sin(u * Math.PI));
+    }
+
+    const u = td > 0 ? THREE.MathUtils.clamp((t - tc - tk) / td, 0, 1) : 1;
+    // Slower tail ease so final seconds gently drift down over crisp destination skyline
+    const descFactor = Math.pow(smootherstep(1 - u), 1.15);
+    return THREE.MathUtils.lerp(this.targetAltM, archBase, descFactor);
   }
 
   public update(dt: number): SuperTravelFrame {
@@ -383,12 +491,13 @@ export class SuperTravelController {
       };
     }
 
-    this.elapsed = Math.min(this.totalDur, this.elapsed + Math.min(Math.max(dt, 0.001), 0.1));
+    const stepDt = Math.min(Math.max(dt, 0.001), 0.1);
+    const prevAlt = this.curAltM;
+    this.elapsed = Math.min(this.totalDur, this.elapsed + stepDt);
     const arrived = this.elapsed >= this.totalDur;
 
-    const totalIntegral = this.integrateDistance(this.totalDur).distM;
-    const cur = this.integrateDistance(this.elapsed);
-    const frac = totalIntegral > 0 ? THREE.MathUtils.clamp(cur.distM / totalIntegral, 0, 1) : 1;
+    const evalCur = this.evalSpeed(this.elapsed, this.peakSpeedMps);
+    const frac = arrived ? 1 : this.sampleProgress(this.elapsed);
 
     // Exact great-circle spherical slerp (no distortion across antimeridian or poles!)
     if (this.omega < 1e-6 || frac >= 1) {
@@ -412,35 +521,29 @@ export class SuperTravelController {
       this.curLon = ll.lon;
     }
 
-    // Altitude arc: climb smoothly to peakAltM, cruise level, drift back down to targetAltM
-    let pitchRad = 0;
-    if (cur.phase === 'climbing') {
-      const u = this.climbDur > 0 ? this.elapsed / this.climbDur : 1;
-      const su = smootherstep(u);
-      this.curAltM = THREE.MathUtils.lerp(this.fromAltM, this.peakAltM, su);
-      pitchRad = (this.inVr ? 0.22 : 0.40) * Math.sin(u * Math.PI);
-    } else if (cur.phase === 'cruising') {
-      this.curAltM = this.peakAltM;
-      pitchRad = 0;
-    } else {
-      const u = this.descentDur > 0 ? (this.elapsed - this.climbDur - this.cruiseDur) / this.descentDur : 1;
-      const su = smootherstep(u);
-      this.curAltM = THREE.MathUtils.lerp(this.peakAltM, this.targetAltM, su);
-      pitchRad = -(this.inVr ? 0.18 : 0.32) * Math.sin(u * Math.PI);
-    }
+    this.curAltM = this.evalAltitude(this.elapsed);
+    this.curSpeedMps = arrived ? this.fromSpeedMps : evalCur.speedMps;
 
-    // Instantaneous great-circle bearing (smoothly blends from initial heading during first 1.5s)
+    // Gentle pitch angle proportional to vertical climb/descent rate
+    const vertRate = (this.curAltM - prevAlt) / stepDt;
+    const maxPitch = this.inVr ? 0.16 : 0.26;
+    const pitchRad = THREE.MathUtils.clamp(
+      Math.atan2(vertRate, Math.max(80, this.curSpeedMps)),
+      -maxPitch,
+      maxPitch
+    );
+
+    // Unhurried great-circle bearing blend during first 2.5s of departure
     const gcBearing =
       frac < 0.995
         ? greatCircleBearingDeg(this.curLat, this.curLon, this.dest.lat, this.dest.lon)
         : this.dest.headingDeg ?? this.curHeadingDeg;
-    if (this.elapsed < 1.5) {
-      this.curHeadingDeg = lerpAngleDeg(this.fromHeadingDeg, gcBearing, smootherstep(this.elapsed / 1.5));
+    if (this.elapsed < 2.5) {
+      this.curHeadingDeg = lerpAngleDeg(this.fromHeadingDeg, gcBearing, smootherstep(this.elapsed / 2.5));
     } else {
       this.curHeadingDeg = gcBearing;
     }
 
-    this.curSpeedMps = arrived ? this.fromSpeedMps : cur.speedMps;
     const baseElevationM = THREE.MathUtils.lerp(this.fromBaseElevM, this.dest.baseElevationM, frac);
     const remainingKm = Math.max(0, this.totalKm * (1 - frac));
 
@@ -451,7 +554,7 @@ export class SuperTravelController {
     return {
       active: !arrived,
       arrived,
-      phase: cur.phase,
+      phase: evalCur.phase,
       destName: this.dest.name,
       lat: this.curLat,
       lon: this.curLon,
@@ -464,7 +567,7 @@ export class SuperTravelController {
       remainingKm,
       totalKm: this.totalKm,
       progress: frac,
-      highAltCruise: this.curAltM > 1800
+      highAltCruise: this.curAltM > 1400
     };
   }
 

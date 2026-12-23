@@ -1423,9 +1423,9 @@ export class WorldManager {
   ): void {
     this.elapsedTime += dt;
 
-    // Thin atmospheric fog with altitude so Earth stays crisp at 10,000 m instead of fogging out!
+    // Thin atmospheric fog with altitude so Earth stays crisp at 6,500 m instead of fogging out!
     const altFogScale =
-      aircraftPos.y > 700 ? THREE.MathUtils.clamp(700 / aircraftPos.y, 0.025, 1.0) : 1.0;
+      aircraftPos.y > 700 ? THREE.MathUtils.clamp(700 / aircraftPos.y, 0.035, 1.0) : 1.0;
     const effFogDensity = this.baseFogDensity * altFogScale;
     if (this.sceneFog) {
       this.sceneFog.density = effFogDensity;
@@ -1545,19 +1545,24 @@ export class WorldManager {
         this.camera.updateWorldMatrix(true, false);
         this.camera.matrixWorldInverse.copy(this.camera.matrixWorld).invert();
 
-        if (superSpeedMps > 20000) {
-          this.tilesRenderer.maxDepth = 8;
-          this.tilesRenderer.errorTarget = 85;
-        } else if (superSpeedMps > 4000) {
-          this.tilesRenderer.maxDepth = 12;
-          this.tilesRenderer.errorTarget = 45;
-        } else if (superCruiseHighAlt) {
-          this.tilesRenderer.maxDepth = 16;
-          this.tilesRenderer.errorTarget = 20;
-        } else {
+        const baseTarget = this.getErrorTarget(this.currentQuality, inVr);
+        if (superSpeedMps <= 800) {
           this.tilesRenderer.maxDepth = Infinity;
-          this.tilesRenderer.errorTarget = this.getErrorTarget(this.currentQuality, inVr);
+          this.tilesRenderer.errorTarget = baseTarget;
+        } else if (superSpeedMps <= 6000) {
+          const t = (superSpeedMps - 800) / 5200;
+          this.tilesRenderer.maxDepth = Math.round(THREE.MathUtils.lerp(20, 14, t));
+          this.tilesRenderer.errorTarget = THREE.MathUtils.lerp(baseTarget, 22, t);
+        } else if (superSpeedMps <= 50000) {
+          const t = (superSpeedMps - 6000) / 44000;
+          this.tilesRenderer.maxDepth = Math.round(THREE.MathUtils.lerp(14, 11, t));
+          this.tilesRenderer.errorTarget = THREE.MathUtils.lerp(22, 42, t);
+        } else {
+          const t = THREE.MathUtils.clamp((superSpeedMps - 50000) / 320000, 0, 1);
+          this.tilesRenderer.maxDepth = Math.round(THREE.MathUtils.lerp(11, 9, t));
+          this.tilesRenderer.errorTarget = THREE.MathUtils.lerp(42, 66, t);
         }
+        void superCruiseHighAlt;
 
         if (inVr) {
           if (

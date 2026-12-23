@@ -1992,14 +1992,16 @@ class FszoomApp {
 
     this.lastTravelFrame = null;
     this.travelSolarAccum = 1;
-    this.camera.near = 2.0;
-    this.camera.far = 600000;
+    this.camera.near = Math.max(0.08, this.physics.state.position.y >= 600 ? 1.5 : 0.08);
+    this.camera.far = 420000;
     if (!inVr) {
       this.camera.updateProjectionMatrix();
     }
 
     this.audio.init();
-    this.audio.playSonicBoom();
+    if (startInfo.totalKm >= 40) {
+      this.audio.playSonicBoom();
+    }
     this.audio.speakAtc(
       `Course locked for ${dest.name}, ${Math.round(startInfo.totalKm)} kilometres. Hold on!`
     );
@@ -2244,7 +2246,7 @@ class FszoomApp {
           this.lastTravelFrame = tf;
           this.world.recenterGoogleOrigin(tf.lat, tf.lon, tf.baseElevationM);
           if (!this.renderer.xr.isPresenting) {
-            const wantNear = tf.altitudeM >= 600 ? 2.0 : 0.08;
+            const wantNear = tf.altitudeM >= 600 ? 1.5 : 0.08;
             if (Math.abs(this.camera.near - wantNear) > 0.01) {
               this.camera.near = wantNear;
               this.camera.updateProjectionMatrix();
@@ -2282,12 +2284,12 @@ class FszoomApp {
             this.speedLines.root.quaternion.identity();
             this.speedLines.root.position.copy(this.camera.position);
           }
-          this.speedLines.update(
-            dt,
-            Math.max(tf.speedMps, 420),
-            !this.pureMapView,
-            tf.phase === 'cruising' ? 1 : 0.7
+          const travelBoost = THREE.MathUtils.clamp(
+            Math.log10(Math.max(150, tf.speedMps * 3.6) / 150) / 3.2,
+            0,
+            1
           );
+          this.speedLines.update(dt, tf.speedMps, !this.pureMapView, travelBoost);
           this.audio.update(
             s,
             false,
