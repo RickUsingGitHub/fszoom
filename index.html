@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
-    <title>Fszoom v1.3.4 — Flight Simulator Zoom (VR &amp; Desktop)</title>
+    <title>Fszoom v1.3.5 — Flight Simulator Zoom (VR &amp; Desktop)</title>
     <link
       rel="icon"
       type="image/svg+xml"
@@ -21,7 +21,7 @@
     <div id="hud-overlay" class="hidden">
       <div class="hud-card hud-telemetry">
         <div class="hud-title-row">
-          <span id="hud-version-badge" class="badge badge-muted">v1.3.4</span>
+          <span id="hud-version-badge" class="badge badge-muted">v1.3.5</span>
           <span id="hud-aircraft-name" class="badge">CESSNA 172</span>
           <span id="hud-mode-badge" class="badge badge-accent">COCKPIT · FORGIVING</span>
           <span id="hud-scenery-badge" class="badge badge-muted">PROCEDURAL BAY</span>
@@ -156,10 +156,18 @@
       <div class="modal-shell">
         <header class="modal-header">
           <div>
-            <h1>Fszoom <span id="app-version-label" class="ver-tag">v1.3.4</span></h1>
+            <h1>Fszoom <span id="app-version-label" class="ver-tag">v1.3.5</span></h1>
             <p class="subtitle">Flight Simulator Zoom · WebXR &amp; Desktop · Google 3D Maps</p>
           </div>
           <div class="header-right-actions">
+            <a
+              id="link-kofi-menu"
+              class="btn-ghost kofi-pill"
+              href="https://ko-fi.com/rickapps"
+              target="_blank"
+              rel="noopener noreferrer"
+              data-tip="Fszoom is free. If you enjoy flying with it, you can buy me a coffee on Ko-fi!"
+            >☕ Ko-fi</a>
             <button id="btn-help-menu" class="btn-ghost btn-help-pill" type="button" data-tip="Full keyboard, mouse &amp; Quest 2 VR controls guide (Key H)">? Help</button>
             <div class="vr-status-pill" id="vr-support-pill" data-tip="Open this HTTPS URL in Meta Quest Browser to launch immersive WebXR VR (Touch controllers &amp; Hand Tracking supported).">Checking WebXR...</div>
           </div>
@@ -564,7 +572,7 @@
         </div>
 
         <footer class="modal-footer">
-          <div class="footer-status">Tip: Press <strong>H</strong> or tap <strong>?</strong> anytime · Press <strong>O</strong> or open <strong>⚙</strong> to hide all 2D overlays.</div>
+          <div class="footer-status">Fszoom is free — <a class="kofi-inline-link" href="https://ko-fi.com/rickapps" target="_blank" rel="noopener noreferrer">buy me a coffee on Ko-fi</a> · Press <strong>H</strong> or <strong>O</strong> anytime.</div>
           <div class="footer-buttons">
             <button id="btn-help-close" class="btn-primary" type="button">Got It — Back to Cockpit</button>
           </div>

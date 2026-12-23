@@ -43,3 +43,7 @@ Vite runs an **HTTPS** dev server on port `5173` (required by Quest 2 Browser fo
 2. **On Meta Quest 2**: Open `https://<YOUR-PC-LAN-IP>:5173` in the **Meta Quest Browser**, accept the local certificate warning, and tap **Launch in Quest 2 VR**.
 
 > **API Key Note:** Enable **Map Tiles API** in Google Cloud Console and paste your key in the Hangar menu (or set `VITE_GOOGLE_MAPS_API_KEY` in `.env` locally / GitHub Actions secret for GitHub Pages). If your daily quota runs out (`HTTP 429`), **Fszoom** automatically fails over to the built-in 3D Procedural Coastal Bay.
+
+## Support
+
+Fszoom is free. If you enjoy flying with it, you can [buy me a coffee](https://ko-fi.com/rickapps).

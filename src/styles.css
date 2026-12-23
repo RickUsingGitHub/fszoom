@@ -950,6 +950,34 @@ input[type="range"] {
   color: #bae6fd;
 }
 
+.kofi-pill {
+  border-radius: 999px;
+  padding: 6px 13px;
+  font-size: 12px;
+  font-weight: 600;
+  border-color: rgba(251, 191, 36, 0.42);
+  color: #fde68a;
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.kofi-pill:hover {
+  background: rgba(245, 158, 11, 0.16);
+  border-color: rgba(251, 191, 36, 0.72);
+  color: #fef3c7;
+}
+
+.kofi-inline-link {
+  color: #7dd3fc;
+  text-decoration: none;
+}
+
+.kofi-inline-link:hover {
+  text-decoration: underline;
+}
+
 #help-modal {
   z-index: 40;
 }
