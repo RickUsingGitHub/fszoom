@@ -398,6 +398,7 @@ class FszoomApp {
   private armsHudTitle = document.getElementById('arms-hud-title')!;
   private micBarFill = document.getElementById('mic-bar-fill')!;
   private btnMicToggle = document.getElementById('btn-mic-toggle') as HTMLButtonElement;
+  private btnVoiceNavFab = document.getElementById('btn-voice-nav-fab') as HTMLButtonElement;
   private btnVoiceNavHud = document.getElementById('btn-voice-nav-hud') as HTMLButtonElement;
   private btnVoiceNav = document.getElementById('btn-voice-nav') as HTMLButtonElement;
   private inputGotoPlace = document.getElementById('input-goto-place') as HTMLInputElement;
@@ -1040,8 +1041,21 @@ class FszoomApp {
     });
 
     // Voice Navigation ("Go to London") & Typed Go-To Place input
+    const openGotoInput = () => {
+      this.cogPinned = true;
+      this.cogPopover.classList.remove('hidden');
+      this.cogMenuWrap.classList.add('open');
+      this.topbarActions.classList.add('cog-open');
+      this.btnCogMenu.setAttribute('aria-expanded', 'true');
+      this.inputGotoPlace.focus();
+      this.inputGotoPlace.select();
+    };
     const toggleVoiceNav = () => {
       if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+      if (!this.voiceNav.supported) {
+        openGotoInput();
+        return;
+      }
       if (!this.voiceNav.enabled && this.voiceMic.enabled) {
         this.voiceMic.disable();
         this.btnMicToggle.textContent = 'Enable Mic';
@@ -1050,6 +1064,7 @@ class FszoomApp {
     };
     this.btnVoiceNav.addEventListener('click', toggleVoiceNav);
     this.btnVoiceNavHud.addEventListener('click', toggleVoiceNav);
+    this.btnVoiceNavFab.addEventListener('click', toggleVoiceNav);
 
     const submitGoto = () => {
       const q = this.inputGotoPlace.value.trim();
@@ -1097,13 +1112,15 @@ class FszoomApp {
           this.helpModal.classList.contains('hidden')
         ) {
           e.preventDefault();
-          this.cogPinned = true;
-          this.cogPopover.classList.remove('hidden');
-          this.cogMenuWrap.classList.add('open');
-          this.topbarActions.classList.add('cog-open');
-          this.btnCogMenu.setAttribute('aria-expanded', 'true');
-          this.inputGotoPlace.focus();
-          this.inputGotoPlace.select();
+          openGotoInput();
+        }
+      } else if (e.code === 'KeyL' && !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey) {
+        if (
+          this.simRunning &&
+          this.menuModal.classList.contains('hidden') &&
+          this.helpModal.classList.contains('hidden')
+        ) {
+          toggleVoiceNav();
         }
       } else if (e.code === 'KeyH' && !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey) {
         if (this.helpModal.classList.contains('hidden')) {
@@ -1940,6 +1957,9 @@ class FszoomApp {
   private syncVoiceNavUi(enabled: boolean, statusText: string): void {
     this.btnVoiceNav.classList.toggle('active', enabled);
     this.btnVoiceNavHud.classList.toggle('active', enabled);
+    this.btnVoiceNavFab.classList.toggle('active', enabled);
+    this.btnVoiceNavFab.setAttribute('aria-pressed', String(enabled));
+    this.topbarActions.classList.toggle('voice-active', enabled);
     this.btnVoiceNav.textContent = enabled ? `🎙️ ${statusText}` : `🎙️ Voice: ${statusText}`;
     this.btnVoiceNavHud.textContent = enabled ? '🎙️ Listening' : '🎙️ Go To';
     if (!this.voiceNav.supported) {
@@ -1947,6 +1967,12 @@ class FszoomApp {
       this.btnVoiceNavHud.disabled = true;
       this.btnVoiceNav.dataset.tip = 'Web Speech voice commands are not supported in this browser.';
       this.btnVoiceNavHud.dataset.tip = 'Voice commands not supported — press / or open ⚙ to type a place!';
+      this.btnVoiceNavFab.dataset.tip =
+        'Voice unsupported in this browser — click (or press /) to type any place!';
+    } else if (enabled) {
+      this.btnVoiceNavFab.dataset.tip = `🎙️ ${statusText} — say "Go to London" or "Stop" (click or press L to mute)`;
+    } else {
+      this.btnVoiceNavFab.dataset.tip = `Voice Listen (${statusText}) — click or press L, then say "Go to London" or any address!`;
     }
   }
 

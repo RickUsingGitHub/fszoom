@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
-    <title>Fszoom v1.4.3 — Flight Simulator Zoom (VR &amp; Desktop)</title>
+    <title>Fszoom v1.4.5 — Flight Simulator Zoom (VR &amp; Desktop)</title>
     <link
       rel="icon"
       type="image/svg+xml"
@@ -21,7 +21,7 @@
     <div id="hud-overlay" class="hidden">
       <div class="hud-card hud-telemetry">
         <div class="hud-title-row">
-          <span id="hud-version-badge" class="badge badge-muted">v1.4.3</span>
+          <span id="hud-version-badge" class="badge badge-muted">v1.4.5</span>
           <span id="hud-aircraft-name" class="badge">CESSNA 172</span>
           <span id="hud-mode-badge" class="badge badge-accent">COCKPIT · FORGIVING</span>
           <span id="hud-scenery-badge" class="badge badge-muted">PROCEDURAL BAY</span>
@@ -77,6 +77,14 @@
     <!-- Top-right Floating ? & Cog Menu (all controls tucked behind the Cog icon!) -->
     <div id="topbar-actions" class="hidden">
       <button id="btn-catapult" class="btn-catapult hidden" type="button" data-tip="Fire USS Fszoom Steam Catapult #1 (Key C)">🔥 Catapult</button>
+      <button
+        id="btn-voice-nav-fab"
+        class="fab-icon-btn fab-voice-btn"
+        type="button"
+        aria-label="Voice Listen for Super-Superman Travel"
+        aria-pressed="false"
+        data-tip="Voice Listen (Off) — click or press L, then say &quot;Go to London&quot; or any address!"
+      >🎙️</button>
       <button id="btn-help-hud" class="fab-icon-btn" type="button" aria-label="Controls and Help" data-tip="Controls &amp; Flight Guide (Key H)">?</button>
       <div id="cog-menu-wrap" class="cog-menu-wrap">
         <button id="btn-cog-menu" class="fab-icon-btn" type="button" aria-label="Quick Controls &amp; Settings" aria-expanded="false">⚙</button>
@@ -170,7 +178,7 @@
       <div class="modal-shell">
         <header class="modal-header">
           <div>
-            <h1>Fszoom <span id="app-version-label" class="ver-tag">v1.4.4</span></h1>
+            <h1>Fszoom <span id="app-version-label" class="ver-tag">v1.4.5</span></h1>
             <p class="subtitle">Flight Simulator Zoom · WebXR &amp; Desktop · Google 3D Maps</p>
           </div>
           <div class="header-right-actions">
@@ -535,6 +543,7 @@
               <div><dt><kbd>+</kbd> / <kbd>−</kbd> or <kbd>PgUp</kbd> / <kbd>PgDn</kbd></dt><dd>Raise / lower Pilot Seat Height (see over nose)</dd></div>
               <div><dt>Click / Drag 3D Controls</dt><dd>Grab Yoke/Stick, Throttle, Mixture, Trim &amp; flip any switch</dd></div>
               <div><dt><kbd>O</kbd> · <kbd>X</kbd></dt><dd>Hide/Show 2D HUD · Hide/Show Aircraft (also in <strong>⚙</strong>)</dd></div>
+              <div><dt><kbd>L</kbd> · <kbd>/</kbd></dt><dd>Toggle Voice Listen (top-right <strong>🎙️</strong>) · Type Go To Place</dd></div>
               <div><dt><kbd>H</kbd> · <kbd>Esc</kbd></dt><dd>Toggle Help (floating <strong>?</strong>) · Open Hangar (or via <strong>⚙</strong>)</dd></div>
             </dl>
 
@@ -564,7 +573,7 @@
               <li><strong>VR (Controllers or Bare Hands):</strong> Hold arms out like wings — tilt left/right to bank, raise/lower to climb/dive, twist to yaw (up to <strong>500 km/h</strong> on props, faster in F/A-18). Pull <strong>Trigger</strong> for boost!</li>
               <li><strong>🦸 Superman VR (No Plane):</strong> Touch <strong>both hands together</strong> in front = <strong>1000 km/h</strong> in hand direction · <strong>Trigger</strong> = <strong>2000 km/h</strong> sonic dash · Hands apart / by sides = <strong>Float in place</strong> (Thumbsticks float up/down/turn) · Arms wide = <strong>Eagle Glide</strong> (up to <strong>500 km/h</strong>) · Right <kbd>A</kbd> = Pure Map · Right <kbd>B</kbd> = Exit VR · Left <kbd>X</kbd> = Toggle plane.</li>
               <li><strong>🦸 Superman Desktop / Mac:</strong> <strong>Left-Drag</strong> = unlimited 360° look &amp; aim (where you look = where you go) · Hold <strong>Right-Click</strong> = fly straight where you look at <strong>1000 km/h</strong> (move mouse to carve/steer) · Hold <strong>Left+Right Click</strong> (or <strong>Middle-Click</strong>) = <strong>2000 km/h</strong> sonic boost · <strong>Scroll Wheel</strong> = Super-Sight zoom (<strong>10°–105°</strong>, up to ~8×; press <kbd>0</kbd> to reset) · Keyboard backup: floats by default, <kbd>W</kbd>/<kbd>S</kbd> drift along look, <kbd>A</kbd>/<kbd>D</kbd> turn, <kbd>Q</kbd>/<kbd>E</kbd> strafe, <kbd>R</kbd>/<kbd>F</kbd> up/down, <kbd>Shift</kbd> = <strong>1000 km/h</strong>, <kbd>Shift</kbd>+<kbd>Space</kbd> / <kbd>Ctrl</kbd>+<kbd>Shift</kbd> = <strong>2000 km/h</strong>, <kbd>B</kbd> = cruise lock · <kbd>X</kbd> = toggle plane.</li>
-              <li><strong>🌍 Super-Superman Voice Travel:</strong> Click <strong>🎙️ Go To</strong> (or open <strong>⚙</strong>) and say <em>"Go to London"</em> — or press <kbd>/</kbd> to type any city, landmark, or street address. Climbs gracefully up to <strong>6,500 m</strong> (lower on short hops!), glides across continents up to <strong>22,000 km/min</strong> (shifting live sun across time zones), and drifts gently down as 3D buildings sharpen on arrival. Say <em>"Stop"</em> or press <kbd>Esc</kbd> to drop out anywhere!</li>
+              <li><strong>🌍 Super-Superman Voice Travel:</strong> Click the top-right <strong>🎙️</strong> button (or press <kbd>L</kbd>) and say <em>"Go to London"</em> — or press <kbd>/</kbd> (or open <strong>⚙</strong>) to type any city, landmark, or street address. Climbs gracefully up to <strong>6,500 m</strong> (lower on short hops!), glides across continents up to <strong>22,000 km/min</strong> (shifting live sun across time zones), and drifts gently down as 3D buildings sharpen on arrival. Say <em>"Stop"</em> or press <kbd>Esc</kbd> to drop out anywhere!</li>
               <li><strong>Engine-Noise Mic (Optional):</strong> Enable mic and hum or roar <em>"vrrrroooom!"</em> for live voice-controlled throttle or Superman boost!</li>
             </ul>
 
