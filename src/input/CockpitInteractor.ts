@@ -1069,10 +1069,10 @@ export class CockpitInteractor {
     micThrottle: number,
     micEnabled: boolean
   ): ArmsOutInput {
-    const SUPERMAN_CRUISE_MPS = 200 / 3.6;
-    const SUPERMAN_BOOST_MPS = 500 / 3.6;
-    const GLIDE_CRUISE_MPS = 120 / 3.6;
-    const GLIDE_BOOST_MPS = 280 / 3.6;
+    const SUPERMAN_CRUISE_MPS = 1000 / 3.6;
+    const SUPERMAN_BOOST_MPS = 2000 / 3.6;
+    const GLIDE_CRUISE_MPS = 220 / 3.6;
+    const GLIDE_BOOST_MPS = 500 / 3.6;
 
     let pose: SupermanPose = this.supermanPose;
     let pitch = 0;
@@ -1217,7 +1217,7 @@ export class CockpitInteractor {
         hoverTurnRate = rightStickX !== 0 ? rightStickX : leftStickX;
       }
 
-      // Quest 2 tactile feedback for 500 km/h Mach dash!
+      // Quest 2 tactile feedback for 2000 km/h Mach 1.6 dash!
       const boostActive = pose === 'superman' && boostNorm > 0.65;
       if (boostActive && !this.lastBoostActive) {
         this.pulseHaptics(-1, 0.52, 55);

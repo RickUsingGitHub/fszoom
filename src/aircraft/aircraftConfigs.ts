@@ -56,8 +56,8 @@ export const AIRCRAFT_CONFIGS: Record<AircraftId, AircraftConfig> = {
     propeller: true,
     eyeOffset: [-0.26, 0.36, 0.22],
     gearHeightM: 1.35,
-    armsCruiseSpeedMps: 52,
-    armsMaxSpeedMps: 92,
+    armsCruiseSpeedMps: 68,
+    armsMaxSpeedMps: 138.89,
     accentColor: 0x38bdf8
   },
   fighter: {
@@ -146,8 +146,8 @@ export const AIRCRAFT_CONFIGS: Record<AircraftId, AircraftConfig> = {
     propeller: true,
     eyeOffset: [0, 0.38, 0.20],
     gearHeightM: 1.45,
-    armsCruiseSpeedMps: 40,
-    armsMaxSpeedMps: 74,
+    armsCruiseSpeedMps: 58,
+    armsMaxSpeedMps: 138.89,
     accentColor: 0xf59e0b
   }
 };

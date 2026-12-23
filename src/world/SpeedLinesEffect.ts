@@ -47,22 +47,24 @@ export class SpeedLinesEffect {
 
   public update(dt: number, speedMps: number, active: boolean, boostNorm: number): void {
     const kmh = speedMps * 3.6;
-    if (!active || speedMps < 45) {
+    if (!active || speedMps < 50) {
       this.root.visible = false;
       return;
     }
 
     this.root.visible = true;
-    const norm = THREE.MathUtils.clamp((kmh - 165) / (500 - 165), 0, 1);
-    const streakLen = THREE.MathUtils.lerp(1.2, 4.2, norm);
+    const norm = THREE.MathUtils.clamp((kmh - 180) / (2000 - 180), 0, 1);
+    const streakLen = THREE.MathUtils.lerp(1.2, 5.4, norm);
     const targetOpacity =
-      kmh < 200
-        ? THREE.MathUtils.lerp(0.0, 0.22, THREE.MathUtils.clamp((kmh - 165) / 35, 0, 1))
-        : THREE.MathUtils.lerp(0.22, 0.62, THREE.MathUtils.clamp((kmh - 200) / 300, 0, 1));
+      kmh < 500
+        ? THREE.MathUtils.lerp(0.0, 0.18, THREE.MathUtils.clamp((kmh - 180) / 320, 0, 1))
+        : kmh < 1000
+        ? THREE.MathUtils.lerp(0.18, 0.36, THREE.MathUtils.clamp((kmh - 500) / 500, 0, 1))
+        : THREE.MathUtils.lerp(0.36, 0.68, THREE.MathUtils.clamp((kmh - 1000) / 1000, 0, 1));
     this.material.opacity = targetOpacity;
     this.material.color.lerpColors(this.colorCyan, this.colorBoost, THREE.MathUtils.clamp(boostNorm * 0.75, 0, 0.75));
 
-    const travel = speedMps * Math.min(dt, 0.05) * 0.42;
+    const travel = Math.min(speedMps, 420) * Math.min(dt, 0.05) * 0.28;
     const pos = this.positions;
     const range = Z_NEAR - Z_FAR;
 

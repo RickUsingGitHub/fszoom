@@ -178,7 +178,7 @@ export class FlightDynamics {
       const isSupermanLaunch = this.mode === 'arms_out' && supermanMode;
       const cruiseLaunchKts = Math.min(this.config.cruiseSpeedKts * 0.96, 340);
       const initSpeedMps = isSupermanLaunch
-        ? 200 / 3.6
+        ? 1000 / 3.6
         : this.mode === 'arms_out'
         ? this.config.armsCruiseSpeedMps
         : cruiseLaunchKts / MPS_TO_KTS;
@@ -389,7 +389,7 @@ export class FlightDynamics {
       this._vWorldAim.applyQuaternion(this._yawQuat);
       this._vTargetVel.copy(this._vWorldAim).multiplyScalar(sm.targetSpeedMps);
 
-      s.velocity.lerp(this._vTargetVel, 1 - Math.exp(-dt * 3.4));
+      s.velocity.lerp(this._vTargetVel, 1 - Math.exp(-dt * 3.0));
       gApprox = 1.0 / Math.max(0.55, Math.cos(newRoll));
     } else {
       // Eagle Glide (arms spread wide in Superman mode)

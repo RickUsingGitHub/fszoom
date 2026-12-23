@@ -256,14 +256,15 @@ class VrStatusPlaque {
     if (supermanInfo?.active) {
       const kmh = Math.round(supermanInfo.speedKmh);
       const isBoost = supermanInfo.pose === 'superman' && supermanInfo.boostNorm > 0.65;
+      const machStr = kmh >= 1225 ? ` (M${(kmh / 1225).toFixed(1)})` : '';
       const poseLine =
         supermanInfo.pose === 'hover'
           ? `FLOAT IN PLACE · ${kmh} km/h`
           : supermanInfo.pose === 'glide'
           ? `EAGLE GLIDE · ${kmh} km/h`
           : isBoost
-          ? `SUPERSONIC · ${kmh} km/h`
-          : `SUPERMAN · ${kmh} km/h`;
+          ? `SUPERSONIC · ${kmh} km/h${machStr}`
+          : `SUPERMAN · ${kmh} km/h${machStr}`;
       ctx.fillStyle = isBoost ? '#fef08a' : '#e2e8f0';
       ctx.font = 'bold 18px monospace';
       ctx.fillText(poseLine, 18, 70);
@@ -277,10 +278,10 @@ class VrStatusPlaque {
           : supermanInfo.pose === 'glide'
           ? '#818cf8'
           : '#38bdf8';
-      ctx.fillRect(18, 84, 476 * THREE.MathUtils.clamp(kmh / 500, 0, 1), 26);
+      ctx.fillRect(18, 84, 476 * THREE.MathUtils.clamp(kmh / 2000, 0, 1), 26);
       ctx.fillStyle = '#94a3b8';
       ctx.font = '13px monospace';
-      ctx.fillText('Fists Fwd:200 · Trig:500 · Sides:Hover · A/X:Plane', 18, 136);
+      ctx.fillText('Fists Fwd:1000 · Trig:2000 · Wide:500 · Sides:Hover', 18, 136);
     } else if (mode === 'arms_out') {
       ctx.fillStyle = '#e2e8f0';
       ctx.font = '17px monospace';
@@ -1594,20 +1595,20 @@ class FszoomApp {
     this.hudModeBadge.textContent = modeLabel;
     this.armsHudPanel.classList.toggle('hidden', this.settings.flightMode !== 'arms_out');
     if (superman) {
-      this.armsHudTitle.textContent = 'SUPERMAN · 200 km/h';
+      this.armsHudTitle.textContent = 'SUPERMAN · 1000 km/h';
       this.armsHudPanel.dataset.tip =
-        'VR: Hands together in front (or 1 fist forward) = 200 km/h in hand direction · Trigger = 500 km/h · Hands by sides = Float in place · Arms wide = Eagle glide · A/X = Toggle plane. Desktop: WASD/Mouse steer · Space/Shift = 500 km/h · B = Hover · Ctrl = Air-Brake · R/F = Float Up/Down · X = Toggle plane.';
+        'VR: Hands together in front (or 1 fist forward) = 1000 km/h in hand direction · Trigger = 2000 km/h · Hands by sides = Float in place · Arms wide = Eagle glide (up to 500 km/h) · A/X = Toggle plane. Desktop: WASD/Mouse steer · Space/Shift = 2000 km/h · B = Hover · Ctrl = Air-Brake · R/F = Float Up/Down · X = Toggle plane.';
     } else {
       this.armsHudTitle.textContent = 'ARMS-OUT';
       this.armsHudPanel.dataset.tip =
-        'VR: Spread arms wide & bank! Hum or roar "vrrrroooom!" into mic for thrust, pull Trigger to boost. Desktop: Move mouse or WASD to tilt arms, hold Space/Shift for boost.';
+        'VR: Spread arms wide & bank (up to 500 km/h on props, faster on F/A-18)! Hum or roar "vrrrroooom!" into mic for thrust, pull Trigger to boost. Desktop: Move mouse or WASD to tilt arms, hold Space/Shift for boost.';
     }
 
     const helpBtn = document.getElementById('btn-help-hud');
     if (helpBtn) {
       if (superman) {
         helpBtn.dataset.tip =
-          'Controls Guide (Key H) · Superman: WASD/Mouse Steer · Space 500 km/h · B/Ctrl Hover · R/F Float Up/Down · X Toggle Plane';
+          'Controls Guide (Key H) · Superman: WASD/Mouse Steer (1000 km/h) · Space 2000 km/h · B/Ctrl Hover · R/F Float Up/Down · X Toggle Plane';
       } else if (this.settings.flightMode === 'arms_out') {
         helpBtn.dataset.tip =
           'Controls Guide (Key H) · Arms-Out: Tilt mouse/WASD like wings · Space boost · Enable Mic for engine noise · +/- Seat';
@@ -1878,7 +1879,7 @@ class FszoomApp {
     this.lastSupermanPose = 'superman';
     this.lastSupermanBoost = false;
     this.lastSupermanBoostNorm = 0;
-    this.lastSupermanSpeedKmh = this.isSupermanActive() ? 200 : 0;
+    this.lastSupermanSpeedKmh = this.isSupermanActive() ? 1000 : 0;
 
     if (this.aircraftRig) {
       this.aircraftRig.root.position.copy(this.physics.state.position);
@@ -2164,10 +2165,10 @@ class FszoomApp {
         this.lastSupermanPose === 'hover'
           ? 'HOVER'
           : this.lastSupermanBoost
-          ? '500 BOOST'
+          ? '2000 BOOST'
           : this.lastSupermanPose === 'glide'
           ? 'GLIDE'
-          : 'CRUISE';
+          : '1000 CRUISE';
     } else {
       this.hudIas.textContent = `${Math.round(s.airspeedKts)} kt`;
       this.hudThr.textContent = `${Math.round(this.controls.throttle * 100)}%${s.afterburnerActive ? ' AB' : ''}`;
@@ -2196,15 +2197,16 @@ class FszoomApp {
     // Arms-Out / Superman HUD bar
     if (superman) {
       const kmh = Math.round(s.airspeedMps * 3.6);
+      const machStr = kmh >= 1225 ? ` (M${(kmh / 1225).toFixed(1)})` : '';
       this.armsHudTitle.textContent =
         this.lastSupermanPose === 'hover'
           ? `HOVERING · ${kmh} km/h`
           : this.lastSupermanPose === 'glide'
           ? `EAGLE GLIDE · ${kmh} km/h`
           : this.lastSupermanBoost
-          ? `SUPERSONIC · ${kmh} km/h`
-          : `SUPERMAN · ${kmh} km/h`;
-      const pct = this.voiceMic.enabled ? micLevel : THREE.MathUtils.clamp(kmh / 500, 0, 1);
+          ? `SUPERSONIC · ${kmh} km/h${machStr}`
+          : `SUPERMAN · ${kmh} km/h${machStr}`;
+      const pct = this.voiceMic.enabled ? micLevel : THREE.MathUtils.clamp(kmh / 2000, 0, 1);
       this.micBarFill.style.width = `${Math.round(pct * 100)}%`;
     } else if (this.settings.flightMode === 'arms_out') {
       this.micBarFill.style.width = `${Math.round(micLevel * 100)}%`;
