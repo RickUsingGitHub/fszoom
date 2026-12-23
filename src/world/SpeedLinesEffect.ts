@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 
-const STREAK_COUNT = 48;
+const STREAK_COUNT = 22;
 const Z_FAR = -18;
 const Z_NEAR = 2;
 
@@ -24,7 +24,7 @@ export class SpeedLinesEffect {
 
     for (let i = 0; i < STREAK_COUNT; i++) {
       this.angles[i] = (i / STREAK_COUNT) * Math.PI * 2 + (Math.random() - 0.5) * 0.18;
-      this.radii[i] = 1.4 + Math.random() * 1.8;
+      this.radii[i] = 1.95 + Math.random() * 1.85;
       this.zCoords[i] = Z_FAR + Math.random() * (Z_NEAR - Z_FAR);
     }
 
@@ -54,13 +54,13 @@ export class SpeedLinesEffect {
 
     this.root.visible = true;
     const norm = THREE.MathUtils.clamp((kmh - 180) / (2000 - 180), 0, 1);
-    const streakLen = THREE.MathUtils.lerp(1.2, 5.4, norm);
+    const streakLen = THREE.MathUtils.lerp(0.9, 3.8, norm);
     const targetOpacity =
       kmh < 500
-        ? THREE.MathUtils.lerp(0.0, 0.18, THREE.MathUtils.clamp((kmh - 180) / 320, 0, 1))
+        ? THREE.MathUtils.lerp(0.0, 0.08, THREE.MathUtils.clamp((kmh - 180) / 320, 0, 1))
         : kmh < 1000
-        ? THREE.MathUtils.lerp(0.18, 0.36, THREE.MathUtils.clamp((kmh - 500) / 500, 0, 1))
-        : THREE.MathUtils.lerp(0.36, 0.68, THREE.MathUtils.clamp((kmh - 1000) / 1000, 0, 1));
+        ? THREE.MathUtils.lerp(0.08, 0.16, THREE.MathUtils.clamp((kmh - 500) / 500, 0, 1))
+        : THREE.MathUtils.lerp(0.16, 0.30, THREE.MathUtils.clamp((kmh - 1000) / 1000, 0, 1));
     this.material.opacity = targetOpacity;
     this.material.color.lerpColors(this.colorCyan, this.colorBoost, THREE.MathUtils.clamp(boostNorm * 0.75, 0, 0.75));
 

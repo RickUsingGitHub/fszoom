@@ -20,6 +20,9 @@ export interface SupermanInput {
   hoverDriftForwardMps: number; // Gentle horizontal drift while hovering (right stick Y / W,S)
   hoverDriftRightMps: number;   // Gentle horizontal strafe while hovering (A,D)
   boostNorm: number;            // 0..1 supersonic boost amount (Trigger / Space / Shift / Mic)
+  desktopDirectLook?: boolean;  // Where you look = where you go (unlimited 360° yaw + pitch in hover & flight)
+  steerDeltaYaw?: number;       // Accumulated mouse-drag yaw delta (rad) for direct-look desktop steering
+  steerDeltaPitch?: number;     // Accumulated mouse-drag pitch delta (rad) for direct-look desktop steering
 }
 
 export interface ArmsOutInput {
@@ -336,15 +339,29 @@ export class FlightDynamics {
 
     if (sm.pose === 'hover') {
       const levelLerp = 1 - Math.exp(-dt * 6.5);
-      newPitch = THREE.MathUtils.lerp(this._euler.x, 0, levelLerp);
       newRoll = THREE.MathUtils.lerp(this._euler.z, 0, levelLerp);
-      newYaw = this._euler.y - sm.hoverTurnRate * 1.45 * dt;
+      newYaw = this._euler.y - sm.hoverTurnRate * 1.45 * dt + (sm.steerDeltaYaw ?? 0);
 
-      this._yawQuat.setFromAxisAngle(this._yAxis, newYaw);
-      this._vTargetVel
-        .set(sm.hoverDriftRightMps, 0, -sm.hoverDriftForwardMps)
-        .applyQuaternion(this._yawQuat);
-      this._vTargetVel.y = sm.hoverClimbMps;
+      if (sm.desktopDirectLook) {
+        // Keep exact look pitch while hovering so Super-Sight sightseeing stays aimed where you look!
+        newPitch = THREE.MathUtils.clamp(this._euler.x + (sm.steerDeltaPitch ?? 0), -1.48, 1.48);
+        this._tmpEuler.set(newPitch, newYaw, 0, 'YXZ');
+        this._vForward.set(0, 0, -1).applyEuler(this._tmpEuler);
+        this._yawQuat.setFromAxisAngle(this._yAxis, newYaw);
+        this._vRight.set(1, 0, 0).applyQuaternion(this._yawQuat);
+        this._vTargetVel
+          .copy(this._vForward)
+          .multiplyScalar(sm.hoverDriftForwardMps)
+          .addScaledVector(this._vRight, sm.hoverDriftRightMps);
+        this._vTargetVel.y += sm.hoverClimbMps;
+      } else {
+        newPitch = THREE.MathUtils.lerp(this._euler.x, 0, levelLerp);
+        this._yawQuat.setFromAxisAngle(this._yAxis, newYaw);
+        this._vTargetVel
+          .set(sm.hoverDriftRightMps, 0, -sm.hoverDriftForwardMps)
+          .applyQuaternion(this._yawQuat);
+        this._vTargetVel.y = sm.hoverClimbMps;
+      }
 
       s.velocity.lerp(this._vTargetVel, 1 - Math.exp(-dt * 5.0));
       const noHoverInput =
@@ -393,33 +410,33 @@ export class FlightDynamics {
         newRoll = THREE.MathUtils.lerp(this._euler.z, comfortRoll, orientLerp);
         gApprox = 1.0 / Math.max(0.7, Math.cos(newRoll));
       } else {
-        // Responsive Desktop / Mac steering
-        const rawAimYaw = Math.atan2(aim.x, Math.max(0.18, -aim.z));
-        const aimYaw =
-          Math.abs(rawAimYaw) < 0.06
-            ? 0
-            : THREE.MathUtils.clamp(rawAimYaw - Math.sign(rawAimYaw) * 0.06, -1.35, 1.35);
-        newYaw = this._euler.y - aimYaw * 1.65 * dt;
+        // Direct-look Desktop / Mac steering: unlimited 360° yaw, where you look = where you go!
+        const totalYawDelta = -arms.roll * 1.65 * dt + (sm.steerDeltaYaw ?? 0);
+        const totalPitchDelta = arms.pitch * 1.35 * dt + (sm.steerDeltaPitch ?? 0);
+        newYaw = this._euler.y + totalYawDelta;
+        newPitch = THREE.MathUtils.clamp(this._euler.x + totalPitchDelta, -1.48, 1.48);
 
-        const aimPitch = THREE.MathUtils.clamp(
-          Math.asin(THREE.MathUtils.clamp(aim.y, -0.95, 0.95)),
-          -1.15,
-          1.15
-        );
-        const targetRoll = THREE.MathUtils.clamp(-aimYaw * 0.45, -0.45, 0.45);
-        newPitch = THREE.MathUtils.lerp(this._euler.x, aimPitch, orientLerp);
-        newRoll = THREE.MathUtils.lerp(this._euler.z, targetRoll, orientLerp);
+        // Subtle cinematic bank roll driven by turn rate (right turn = negative yaw = right wing down)
+        const yawRate = totalYawDelta / Math.max(dt, 0.008);
+        const targetRoll = THREE.MathUtils.clamp(yawRate * 0.14, -0.32, 0.32);
+        newRoll = THREE.MathUtils.lerp(this._euler.z, targetRoll, 1 - Math.exp(-dt * 6.5));
 
         this._tmpEuler.set(newPitch, newYaw, newRoll, 'YXZ');
-        this._vWorldAim.copy(aim).applyEuler(this._tmpEuler);
-        if (this._vWorldAim.lengthSq() > 0.0001) {
-          this._vWorldAim.normalize();
+        this._vWorldAim.set(0, 0, -1).applyEuler(this._tmpEuler).normalize();
+
+        // Separate crisp direction tracking from smooth speed acceleration so turns carve cleanly where you look
+        const curSpeed = s.velocity.length();
+        const nextSpeed = THREE.MathUtils.lerp(curSpeed, sm.targetSpeedMps, 1 - Math.exp(-dt * 3.2));
+        if (curSpeed < 2.0) {
+          this._vCurDir.copy(this._vWorldAim);
         } else {
-          this._vWorldAim.set(0, 0, -1).applyEuler(this._tmpEuler);
+          this._vCurDir.copy(s.velocity).multiplyScalar(1 / curSpeed);
+          this._vCurDir.lerp(this._vWorldAim, 1 - Math.exp(-dt * 10.5));
+          if (this._vCurDir.lengthSq() > 0.0001) this._vCurDir.normalize();
+          else this._vCurDir.copy(this._vWorldAim);
         }
-        this._vTargetVel.copy(this._vWorldAim).multiplyScalar(sm.targetSpeedMps);
-        s.velocity.lerp(this._vTargetVel, 1 - Math.exp(-dt * 3.0));
-        gApprox = 1.0 / Math.max(0.55, Math.cos(newRoll));
+        s.velocity.copy(this._vCurDir).multiplyScalar(nextSpeed);
+        gApprox = 1.0 / Math.max(0.6, Math.cos(newRoll));
       }
     } else {
       // Eagle Glide (arms spread wide in Superman mode)

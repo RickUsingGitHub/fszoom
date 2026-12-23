@@ -741,6 +741,7 @@ class FszoomApp {
         this.settings.hideAircraft = isSupermanCard;
         this.chkHideAircraft.checked = this.settings.hideAircraft;
         this.aircraftRig?.setAircraftVisible(!this.settings.hideAircraft);
+        this.interactor.setHideAircraft(this.settings.hideAircraft);
         this.syncScenarioWorldObjects();
         this.syncUiFromSettings();
         this.saveSettings();
@@ -1146,6 +1147,7 @@ class FszoomApp {
     (document.getElementById('chk-atc-radio') as HTMLInputElement).checked = this.settings.enableAtcRadio;
     this.chkHide2dHud.checked = this.settings.hide2dHud;
     this.chkHideAircraft.checked = this.settings.hideAircraft;
+    this.interactor.setHideAircraft(this.settings.hideAircraft);
     const seatCm = Math.round(this.settings.seatHeightOffsetM * 100);
     (document.getElementById('input-seat-height') as HTMLInputElement).value = String(seatCm);
     const seatTxt = `${seatCm >= 0 ? '+' : ''}${seatCm} cm`;
@@ -1632,6 +1634,7 @@ class FszoomApp {
     this.settings.hideAircraft = hide;
     this.chkHideAircraft.checked = hide;
     this.aircraftRig?.setAircraftVisible(!this.pureMapView && !hide);
+    this.interactor.setHideAircraft(hide);
     this.syncUiFromSettings();
     this.updateModeHudLabels();
     this.saveSettings();
@@ -2057,6 +2060,7 @@ class FszoomApp {
     // Zero-quota globe recenter at destination!
     this.world.recenterGoogleOrigin(lat, lon, dest.baseElevationM);
     this.world.resetGroundSample();
+    this.interactor.resetDesktopLook();
 
     const s = this.physics.state;
     s.position.set(0, arrivalAltM, 0);
@@ -2194,6 +2198,7 @@ class FszoomApp {
       this.camera.fov = 72;
       this.camera.updateProjectionMatrix();
     }
+    this.interactor.resetDesktopLook();
     this.interactor.requestSeatRecenter();
 
     const startHovering = this.isSupermanActive();
@@ -2641,14 +2646,17 @@ class FszoomApp {
     if (superman) {
       const kmh = Math.round(s.airspeedMps * 3.6);
       const machStr = kmh >= 1225 ? ` (M${(kmh / 1225).toFixed(1)})` : '';
+      const zoomFactor =
+        Math.tan(THREE.MathUtils.degToRad(36)) / Math.tan(THREE.MathUtils.degToRad(this.camera.fov * 0.5));
+      const zoomTag = Math.abs(this.camera.fov - 72) > 2.5 ? ` · 👁 ${zoomFactor.toFixed(1)}×` : '';
       this.armsHudTitle.textContent =
-        this.lastSupermanPose === 'hover'
+        (this.lastSupermanPose === 'hover'
           ? `HOVERING · ${kmh} km/h`
           : this.lastSupermanPose === 'glide'
           ? `EAGLE GLIDE · ${kmh} km/h`
           : this.lastSupermanBoost
           ? `SUPERSONIC · ${kmh} km/h${machStr}`
-          : `SUPERMAN · ${kmh} km/h${machStr}`;
+          : `SUPERMAN · ${kmh} km/h${machStr}`) + zoomTag;
       const pct = this.voiceMic.enabled ? micLevel : THREE.MathUtils.clamp(kmh / 2000, 0, 1);
       this.micBarFill.style.width = `${Math.round(pct * 100)}%`;
     } else if (this.settings.flightMode === 'arms_out') {

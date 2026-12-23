@@ -87,6 +87,14 @@ export class CockpitInteractor {
   // Superman mode state
   private supermanPose: SupermanPose = 'hover';
   private desktopCruiseLocked = false;
+  private desktopSupermanActive = false;
+  private superTravelActive = false;
+  private hideAircraftDesktop = false;
+  private mouseLeftDown = false;
+  private mouseRightDown = false;
+  private mouseMiddleDown = false;
+  private pendingSteerYaw = 0;
+  private pendingSteerPitch = 0;
   private lastBoostActive = false;
   private hapticPulseAccum = 0;
 
@@ -311,12 +319,34 @@ export class CockpitInteractor {
     this.lastBoostActive = false;
   }
 
+  public setHideAircraft(hidden: boolean): void {
+    this.hideAircraftDesktop = hidden;
+    if (!hidden && !this.renderer.xr.isPresenting && (this.camera.fov < 48 || this.camera.fov > 94)) {
+      this.camera.fov = THREE.MathUtils.clamp(this.camera.fov, 48, 94);
+      this.camera.updateProjectionMatrix();
+    }
+  }
+
+  public resetDesktopLook(): void {
+    this.lookYaw = 0;
+    this.targetLookYaw = 0;
+    this.lookPitch = 0;
+    this.targetLookPitch = 0;
+    this.pendingSteerYaw = 0;
+    this.pendingSteerPitch = 0;
+  }
+
   public clearTransientInputs(): void {
     this.keysPressed.clear();
     this.queuedOneShotKeys.clear();
     this.pendingActions.length = 0;
     this.activeGrabs.clear();
     this.isFreeLooking = false;
+    this.mouseLeftDown = false;
+    this.mouseRightDown = false;
+    this.mouseMiddleDown = false;
+    this.pendingSteerYaw = 0;
+    this.pendingSteerPitch = 0;
   }
 
   private setupVrControllers(): void {
@@ -456,11 +486,32 @@ export class CockpitInteractor {
     });
 
     this.domElement.addEventListener('contextmenu', (e) => e.preventDefault());
+    this.domElement.addEventListener('auxclick', (e) => {
+      if (e.button === 1 && this.desktopSupermanActive) e.preventDefault();
+    });
 
     this.domElement.addEventListener('pointerdown', (e) => {
       // Clear any focused toolbar button so Space / Enter never triggers Reset Flight mid-air
       if (document.activeElement instanceof HTMLElement && document.activeElement !== document.body) {
         document.activeElement.blur();
+      }
+      if (this.desktopSupermanActive && !this.superTravelActive) {
+        if (e.button === 0) {
+          this.mouseLeftDown = true;
+          this.isFreeLooking = true;
+          return;
+        }
+        if (e.button === 2) {
+          this.mouseRightDown = true;
+          this.isFreeLooking = true;
+          return;
+        }
+        if (e.button === 1) {
+          e.preventDefault();
+          this.mouseMiddleDown = true;
+          this.isFreeLooking = true;
+          return;
+        }
       }
       if (e.button === 2) {
         this.isFreeLooking = true;
@@ -481,7 +532,11 @@ export class CockpitInteractor {
       'wheel',
       (e) => {
         if (this.renderer.xr.isPresenting) return;
-        this.camera.fov = THREE.MathUtils.clamp(this.camera.fov + e.deltaY * 0.035, 48, 94);
+        const superSight = this.desktopSupermanActive || this.hideAircraftDesktop;
+        const minFov = superSight ? 10 : 48;
+        const maxFov = superSight ? 105 : 94;
+        const factor = Math.exp(THREE.MathUtils.clamp(e.deltaY, -240, 240) * 0.0012);
+        this.camera.fov = THREE.MathUtils.clamp(this.camera.fov * factor, minFov, maxFov);
         this.camera.updateProjectionMatrix();
       },
       { passive: true }
@@ -495,11 +550,31 @@ export class CockpitInteractor {
       this.mouseArmsRoll = THREE.MathUtils.clamp(applyDeadzone(this.pointerNdc.x) * 1.1, -1, 1);
       this.mouseArmsPitch = THREE.MathUtils.clamp(applyDeadzone(this.pointerNdc.y) * 1.0, -1, 1);
 
+      const fovScale = THREE.MathUtils.clamp(
+        Math.tan(THREE.MathUtils.degToRad(this.camera.fov * 0.5)) /
+          Math.tan(THREE.MathUtils.degToRad(72 * 0.5)),
+        0.12,
+        1.35
+      );
+      const lookSens = 0.0042 * fovScale;
+
+      if (this.desktopSupermanActive && !this.superTravelActive) {
+        if (this.mouseLeftDown || this.mouseRightDown || this.mouseMiddleDown) {
+          this.pendingSteerYaw -= e.movementX * lookSens;
+          this.pendingSteerPitch -= e.movementY * lookSens;
+        }
+        return;
+      }
+
       if (this.isFreeLooking) {
-        const yawLimit = this.currentMode === 'arms_out' ? Math.PI : 1.65;
-        const minPitch = this.currentMode === 'arms_out' ? -1.45 : -1.05;
-        this.targetLookYaw = THREE.MathUtils.clamp(this.targetLookYaw - e.movementX * 0.0042, -yawLimit, yawLimit);
-        this.targetLookPitch = THREE.MathUtils.clamp(this.targetLookPitch - e.movementY * 0.0042, minPitch, 0.95);
+        if (this.currentMode === 'arms_out' || this.hideAircraftDesktop || this.superTravelActive) {
+          // Unlimited 360° yaw — no ±180° wall!
+          this.targetLookYaw -= e.movementX * lookSens;
+          this.targetLookPitch = THREE.MathUtils.clamp(this.targetLookPitch - e.movementY * lookSens, -1.48, 1.48);
+        } else {
+          this.targetLookYaw = THREE.MathUtils.clamp(this.targetLookYaw - e.movementX * lookSens, -1.65, 1.65);
+          this.targetLookPitch = THREE.MathUtils.clamp(this.targetLookPitch - e.movementY * lookSens, -1.05, 0.95);
+        }
         this.lookYaw = this.targetLookYaw;
         this.lookPitch = this.targetLookPitch;
         return;
@@ -512,6 +587,16 @@ export class CockpitInteractor {
     });
 
     window.addEventListener('pointerup', (e) => {
+      if (e.button === 0 || (e.buttons & 1) === 0) this.mouseLeftDown = false;
+      if (e.button === 2 || (e.buttons & 2) === 0) this.mouseRightDown = false;
+      if (e.button === 1 || (e.buttons & 4) === 0) this.mouseMiddleDown = false;
+
+      if (this.desktopSupermanActive && !this.superTravelActive) {
+        this.isFreeLooking = this.mouseLeftDown || this.mouseRightDown || this.mouseMiddleDown;
+        this.endGrab(-1);
+        return;
+      }
+
       if (e.button === 2) {
         this.isFreeLooking = false;
       }
@@ -681,6 +766,11 @@ export class CockpitInteractor {
 
   public updateDesktopLookOnly(dt: number): void {
     if (this.renderer.xr.isPresenting) return;
+    this.superTravelActive = true;
+    if (this.consumeOneShotKey('Digit0') || this.consumeOneShotKey('Numpad0')) {
+      this.camera.fov = 72;
+      this.camera.updateProjectionMatrix();
+    }
     const camLerp = 1 - Math.exp(-dt * 9);
     this.lookYaw = THREE.MathUtils.lerp(this.lookYaw, this.targetLookYaw, camLerp);
     this.lookPitch = THREE.MathUtils.lerp(this.lookPitch, this.targetLookPitch, camLerp);
@@ -709,6 +799,31 @@ export class CockpitInteractor {
   ): { armsInput?: ArmsOutInput } {
     this.currentMode = mode;
     const inVr = this.renderer.xr.isPresenting;
+    this.superTravelActive = false;
+
+    const nextDesktopSuperman = supermanMode && !inVr;
+    if (nextDesktopSuperman !== this.desktopSupermanActive) {
+      if (nextDesktopSuperman) {
+        // Fold any existing free-look offset seamlessly into direct Superman orientation (zero snap!)
+        this.pendingSteerYaw += this.lookYaw;
+        this.pendingSteerPitch += this.lookPitch;
+        this.lookYaw = 0;
+        this.targetLookYaw = 0;
+        this.lookPitch = 0;
+        this.targetLookPitch = 0;
+      } else {
+        this.mouseLeftDown = false;
+        this.mouseRightDown = false;
+        this.mouseMiddleDown = false;
+        this.pendingSteerYaw = 0;
+        this.pendingSteerPitch = 0;
+        if (!inVr && !this.hideAircraftDesktop && (this.camera.fov < 48 || this.camera.fov > 94)) {
+          this.camera.fov = THREE.MathUtils.clamp(this.camera.fov, 48, 94);
+          this.camera.updateProjectionMatrix();
+        }
+      }
+      this.desktopSupermanActive = nextDesktopSuperman;
+    }
 
     // Live pilot seat height adjustment hotkeys (+ / - or PageUp / PageDown) in BOTH modes!
     if (this.consumeOneShotKey('Equal') || this.consumeOneShotKey('NumpadAdd') || this.consumeOneShotKey('PageUp')) {
@@ -720,14 +835,26 @@ export class CockpitInteractor {
 
     // Desktop smooth camera look & preset glance interpolation (only outside XR)
     if (!inVr) {
+      if (this.consumeOneShotKey('Digit0') || this.consumeOneShotKey('Numpad0')) {
+        this.camera.fov = 72;
+        this.camera.updateProjectionMatrix();
+      }
       if (this.consumeOneShotKey('Digit1')) this.setDesktopCameraPreset('pilot', config.id);
       if (this.consumeOneShotKey('Digit2')) this.setDesktopCameraPreset('left', config.id);
       if (this.consumeOneShotKey('Digit3')) this.setDesktopCameraPreset('center', config.id);
       if (this.consumeOneShotKey('Digit4')) this.setDesktopCameraPreset('right', config.id);
 
       const camLerp = 1 - Math.exp(-dt * 9);
-      this.lookYaw = THREE.MathUtils.lerp(this.lookYaw, this.targetLookYaw, camLerp);
-      this.lookPitch = THREE.MathUtils.lerp(this.lookPitch, this.targetLookPitch, camLerp);
+      if (this.desktopSupermanActive) {
+        // Direct-look mode: camera stays locked forward while mouse-drag rotates FlightDynamics directly!
+        this.lookYaw = 0;
+        this.targetLookYaw = 0;
+        this.lookPitch = 0;
+        this.targetLookPitch = 0;
+      } else {
+        this.lookYaw = THREE.MathUtils.lerp(this.lookYaw, this.targetLookYaw, camLerp);
+        this.lookPitch = THREE.MathUtils.lerp(this.lookPitch, this.targetLookPitch, camLerp);
+      }
       this.currentRigOffset.lerp(this.targetRigOffset, camLerp);
 
       this.xrRig.position.set(
@@ -1195,6 +1322,8 @@ export class CockpitInteractor {
     let hoverDriftForwardMps = 0;
     let hoverDriftRightMps = 0;
     let boostNorm = 0;
+    let steerDeltaYaw = 0;
+    let steerDeltaPitch = 0;
     this._aimDir.set(0, 0, -1);
 
     const micBoost = micEnabled ? THREE.MathUtils.clamp((micThrottle - 0.35) / 0.65, 0, 1) : 0;
@@ -1318,17 +1447,26 @@ export class CockpitInteractor {
       }
       this.lastBoostActive = boostActive;
     } else {
-      // Desktop / Mac Superman Controls:
-      //   Default = Floating (0 km/h)
-      //   Hold Shift (or tap B for cruise lock) = fly up to 1000 km/h
-      //   Hold Ctrl + Shift (or Shift + Space) = boost up to 2000 km/h
+      // Desktop / Mac Superman Controls (Option 1 — One-Handed Mouse + Full Keyboard):
+      //   Left-Drag = unlimited 360° look & aim (where you look = where you go)
+      //   Right-Click Hold = fly straight where you look at 1000 km/h
+      //   Left + Right Click (or Middle-Click) = boost to 2000 km/h
+      //   Keyboard backup: Float default, Shift = 1000 km/h, Shift+Space / Ctrl+Shift = 2000 km/h, B = cruise lock
+      steerDeltaYaw = this.pendingSteerYaw;
+      steerDeltaPitch = this.pendingSteerPitch;
+      this.pendingSteerYaw = 0;
+      this.pendingSteerPitch = 0;
+
       if (this.consumeOneShotKey('KeyB')) {
         this.desktopCruiseLocked = !this.desktopCruiseLocked;
       }
+      const mouseCruise = this.mouseRightDown;
+      const mouseBoost = (this.mouseRightDown && this.mouseLeftDown) || this.mouseMiddleDown;
       const shiftHeld = this.keysPressed.has('ShiftLeft') || this.keysPressed.has('ShiftRight');
       const ctrlHeld = this.keysPressed.has('ControlLeft') || this.keysPressed.has('ControlRight');
       const spaceHeld = this.keysPressed.has('Space');
-      const isFlying = shiftHeld || this.desktopCruiseLocked || (micEnabled && micBoost > 0.15);
+      const isFlying =
+        mouseCruise || mouseBoost || shiftHeld || this.desktopCruiseLocked || (micEnabled && micBoost > 0.15);
 
       if (!isFlying) {
         pose = 'hover';
@@ -1353,17 +1491,17 @@ export class CockpitInteractor {
           (this.keysPressed.has('KeyA') || this.keysPressed.has('ArrowLeft') ? 1 : 0);
         const kbYaw =
           (this.keysPressed.has('KeyE') ? 1 : 0) - (this.keysPressed.has('KeyQ') ? 1 : 0);
-        const kbTurn = kbRoll !== 0 ? kbRoll : kbYaw;
 
-        const steerX = kbTurn !== 0 ? kbTurn : this.isFreeLooking ? 0 : this.mouseArmsRoll * 0.85;
-        const steerY = kbPitch !== 0 ? kbPitch : this.isFreeLooking ? 0 : this.mouseArmsPitch * 0.85;
-        pitch = steerY;
-        roll = steerX;
+        pitch = kbPitch;
+        roll = kbRoll !== 0 ? kbRoll : kbYaw;
         yaw = kbYaw;
-        this._aimDir.set(steerX * 0.78, steerY * 0.88, -1).normalize();
+        this._aimDir.set(0, 0, -1);
 
         const boostHeld =
-          (shiftHeld && (ctrlHeld || spaceHeld)) || (this.desktopCruiseLocked && (ctrlHeld || spaceHeld));
+          mouseBoost ||
+          (mouseCruise && (ctrlHeld || spaceHeld)) ||
+          (shiftHeld && (ctrlHeld || spaceHeld)) ||
+          (this.desktopCruiseLocked && (ctrlHeld || spaceHeld));
         boostNorm = boostHeld ? 1 : micBoost;
         targetSpeedMps = THREE.MathUtils.lerp(SUPERMAN_CRUISE_MPS, SUPERMAN_BOOST_MPS, boostNorm);
       }
@@ -1388,7 +1526,10 @@ export class CockpitInteractor {
         hoverClimbMps,
         hoverDriftForwardMps,
         hoverDriftRightMps,
-        boostNorm
+        boostNorm,
+        desktopDirectLook: !inVr,
+        steerDeltaYaw,
+        steerDeltaPitch
       }
     };
   }
