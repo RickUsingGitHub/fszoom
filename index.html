@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
-    <title>Fszoom v1.5.7 — Flight Simulator Zoom (VR &amp; Desktop)</title>
+    <title>Fszoom v1.5.8 — Flight Simulator Zoom (VR &amp; Desktop)</title>
     <link
       rel="icon"
       type="image/svg+xml"
@@ -21,7 +21,7 @@
     <div id="hud-overlay" class="hidden">
       <div class="hud-card hud-telemetry">
         <div class="hud-title-row">
-          <span id="hud-version-badge" class="badge badge-muted">v1.5.7</span>
+          <span id="hud-version-badge" class="badge badge-muted">v1.5.8</span>
           <span id="hud-aircraft-name" class="badge">CESSNA 172</span>
           <span id="hud-mode-badge" class="badge badge-accent">COCKPIT · FORGIVING</span>
           <span id="hud-scenery-badge" class="badge badge-muted">PROCEDURAL BAY</span>
@@ -228,7 +228,7 @@
       <div class="modal-shell">
         <header class="modal-header">
           <div class="header-title-wrap">
-            <h1>Fszoom <span id="app-version-label" class="ver-tag">v1.5.7</span></h1>
+            <h1>Fszoom <span id="app-version-label" class="ver-tag">v1.5.8</span></h1>
             <p class="subtitle">Flight Simulator Zoom · WebXR &amp; Desktop</p>
             <span id="menu-status" class="menu-status-inline hidden"></span>
           </div>
@@ -303,7 +303,7 @@
                 class="select-card mode-card-compact"
                 data-mode="arms_out"
                 data-superman="true"
-                data-tip="No-plane Superman &amp; Arms-Out flight! Desktop: Left-Drag = unlimited 360° look/aim (where you look = where you go), Right-Click = 1000 km/h, hold Left+Right or Middle-Click = ramps 2,000 → 50,000 km/h over 20s, Scroll = Super-Sight zoom (up to 8×). VR: Touch BOTH hands together = 1000 km/h, hold Trigger = ramps 2,000 → 50,000 km/h over 20s, Arms wide = Eagle Glide (500 km/h), Hands apart = Hover."
+                data-tip="No-plane Superman &amp; Arms-Out flight! Desktop: Left-Drag = unlimited 360° look/aim (where you look = where you go), Right-Click = 1000 km/h, hold Left+Right or Middle-Click = ramps 2,000 → 100,000 km/h over 20s, Scroll = Super-Sight zoom (up to 8×). VR: Touch BOTH hands together = 1000 km/h, hold Trigger = ramps 2,000 → 100,000 km/h over 20s, Arms wide = Eagle Glide (500 km/h), Hands apart = Hover."
               >
                 <div class="card-name">🦸 Superman</div>
               </button>
@@ -466,6 +466,12 @@
                   autocomplete="off"
                 />
                 <button id="btn-toggle-key" class="btn-mini" type="button">Show</button>
+                <button
+                  id="btn-api-key-guide"
+                  class="btn-mini btn-key-guide"
+                  type="button"
+                  data-tip="Instructions for dummies: how to get your own free Google Map Tiles API key and cap the daily quota so you never pay a cent ever."
+                >? Free Key</button>
               </div>
               <label
                 class="checkbox-label"
@@ -560,7 +566,10 @@
             <h1 id="help-modal-title">Controls &amp; Flight Guide</h1>
             <p class="subtitle">Desktop / Mac Keyboard &amp; Mouse · Meta Quest 2 VR · Cold &amp; Dark &amp; Carrier Ops</p>
           </div>
-          <button id="btn-help-close-top" class="btn-ghost" type="button">✕ Close (Esc / H)</button>
+          <div style="display:flex;gap:8px;align-items:center;">
+            <button id="btn-api-key-guide-help" class="btn-ghost" type="button">🔑 Free API Key Guide</button>
+            <button id="btn-help-close-top" class="btn-ghost" type="button">✕ Close (Esc / H)</button>
+          </div>
         </header>
 
         <div class="help-grid">
@@ -606,8 +615,8 @@
             <h2 style="margin-top: 14px;">🙌 Arms-Out &amp; 🦸 Superman Mode</h2>
             <ul class="help-bullets">
               <li><strong>VR (Controllers or Bare Hands):</strong> Hold arms out like wings — tilt left/right to bank, raise/lower to climb/dive, twist to yaw (up to <strong>500 km/h</strong> on props, faster in F/A-18). Pull <strong>Trigger</strong> for boost!</li>
-              <li><strong>🦸 Superman VR (No Plane):</strong> Touch <strong>both hands together</strong> in front = <strong>1000 km/h</strong> in hand direction · Hold <strong>Trigger</strong> = ramps <strong>2,000 → 50,000 km/h</strong> over 20s · Hands apart / by sides = <strong>Float in place</strong> (Joysticks fly 0–500 km/h forward/back, climb/descend &amp; turn) · Arms wide = <strong>Eagle Glide</strong> (up to <strong>500 km/h</strong>) · Right <kbd>A</kbd> = Pure Map · Right <kbd>B</kbd> = Exit VR · Left <kbd>X</kbd> = Toggle plane.</li>
-              <li><strong>🦸 Superman Desktop / Mac:</strong> <strong>Left-Drag</strong> = unlimited 360° look &amp; aim (where you look = where you go) · Hold <strong>Right-Click</strong> = fly straight where you look at <strong>1000 km/h</strong> (move mouse to carve/steer) · Hold <strong>Left+Right Click</strong> (or <strong>Middle-Click</strong>) = ramps <strong>2,000 → 50,000 km/h</strong> over 20s · <strong>Scroll Wheel</strong> = Super-Sight zoom (<strong>10°–105°</strong>, up to ~8×; press <kbd>0</kbd> to reset) · Keyboard backup: floats by default, <kbd>W</kbd>/<kbd>S</kbd> drift along look, <kbd>A</kbd>/<kbd>D</kbd> turn, <kbd>Q</kbd>/<kbd>E</kbd> strafe, <kbd>R</kbd>/<kbd>F</kbd> up/down, <kbd>Shift</kbd> = <strong>1000 km/h</strong>, hold <kbd>Shift</kbd>+<kbd>Space</kbd> / <kbd>Ctrl</kbd>+<kbd>Shift</kbd> = ramps <strong>2,000 → 50,000 km/h</strong>, <kbd>B</kbd> = cruise lock · <kbd>X</kbd> = toggle plane.</li>
+              <li><strong>🦸 Superman VR (No Plane):</strong> Touch <strong>both hands together</strong> in front = <strong>1000 km/h</strong> in hand direction · Hold <strong>Trigger</strong> = ramps <strong>2,000 → 100,000 km/h</strong> over 20s · Hands apart / by sides = <strong>Float in place</strong> (Joysticks fly 0–500 km/h forward/back, climb/descend &amp; turn) · Arms wide = <strong>Eagle Glide</strong> (up to <strong>500 km/h</strong>) · Right <kbd>A</kbd> = Pure Map · Right <kbd>B</kbd> = Exit VR · Left <kbd>X</kbd> = Toggle plane.</li>
+              <li><strong>🦸 Superman Desktop / Mac:</strong> <strong>Left-Drag</strong> = unlimited 360° look &amp; aim (where you look = where you go) · Hold <strong>Right-Click</strong> = fly straight where you look at <strong>1000 km/h</strong> (move mouse to carve/steer) · Hold <strong>Left+Right Click</strong> (or <strong>Middle-Click</strong>) = ramps <strong>2,000 → 100,000 km/h</strong> over 20s · <strong>Scroll Wheel</strong> = Super-Sight zoom (<strong>10°–105°</strong>, up to ~8×; press <kbd>0</kbd> to reset) · Keyboard backup: floats by default, <kbd>W</kbd>/<kbd>S</kbd> drift along look, <kbd>A</kbd>/<kbd>D</kbd> turn, <kbd>Q</kbd>/<kbd>E</kbd> strafe, <kbd>R</kbd>/<kbd>F</kbd> up/down, <kbd>Shift</kbd> = <strong>1000 km/h</strong>, hold <kbd>Shift</kbd>+<kbd>Space</kbd> / <kbd>Ctrl</kbd>+<kbd>Shift</kbd> = ramps <strong>2,000 → 100,000 km/h</strong>, <kbd>B</kbd> = cruise lock · <kbd>X</kbd> = toggle plane.</li>
               <li><strong>🌍 Super-Superman Voice Travel:</strong> Click the top-right <strong>🎙️</strong> button (or press <kbd>L</kbd>) and say <em>"Go to London"</em> — or press <kbd>/</kbd> (or open <strong>⚙</strong>) to type any city, landmark, or street address. Climbs gracefully up to <strong>6,500 m</strong> (lower on short hops!), glides across continents up to <strong>22,000 km/min</strong> (shifting live sun across time zones), and drifts gently down as 3D buildings sharpen on arrival. Say <em>"Stop"</em> or press <kbd>Esc</kbd> to drop out anywhere!</li>
               <li><strong>📍 Where Am I &amp; 💡 Interesting Facts:</strong> Say <em>"Where am I?"</em> or <em>"Tell me some interesting facts"</em> (or click <strong>📍 Where Am I</strong> / <strong>💡 Facts</strong> in <strong>⚙</strong>) to hear a clean spoken tour guide and drop large glowing 3D location pins directly on the landmarks below (active landmark glows gold!). Click any pin (or pull Trigger in VR) to inspect its fact. Say <em>"Another fact"</em>, <em>"Clear pins"</em>, or <em>"Stop talking"</em> anytime.</li>
               <li><strong>Engine-Noise Mic (Optional):</strong> Enable mic and hum or roar <em>"vrrrroooom!"</em> for live voice-controlled throttle or Superman boost!</li>
@@ -627,6 +636,67 @@
           <div class="footer-status">Fszoom is free — <a class="kofi-inline-link" href="https://ko-fi.com/rickapps" target="_blank" rel="noopener noreferrer">buy me a coffee on Ko-fi</a> · Press <strong>H</strong> or <strong>O</strong> anytime.</div>
           <div class="footer-buttons">
             <button id="btn-help-close" class="btn-primary" type="button">Got It — Back to Cockpit</button>
+          </div>
+        </footer>
+      </div>
+    </div>
+
+    <!-- Free Google Maps 3D Tiles API Key Guide Modal ("Instructions for Dummies") -->
+    <div id="api-key-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="api-key-modal-title">
+      <div class="modal-shell api-guide-shell">
+        <header class="modal-header">
+          <div>
+            <h1 id="api-key-modal-title">🔑 Free Google Maps 3D Tiles API Key</h1>
+            <p class="subtitle">Instructions for dummies: how to get your own Google Map Tiles API key for Photorealistic 3D Tiles and change the daily quota so you <strong>never need to pay ever</strong>.</p>
+          </div>
+          <button id="btn-api-key-close-top" class="btn-ghost" type="button">✕ Close (Esc)</button>
+        </header>
+
+        <div class="api-guide-body">
+          <div class="api-guide-callout">
+            <strong>TL;DR — Why you won't pay a cent:</strong> Google requires a billing card just to unlock the Map Tiles API, and gives you <strong>$200/month free credit</strong> (~33,000 free 3D map sessions every month). Step 5 below sets a <strong>hard daily quota cap</strong> so Google stops serving tiles the moment you hit your free limit — <strong>$0.00 charged, ever.</strong>
+          </div>
+
+          <ol class="api-guide-steps">
+            <li>
+              <strong>Create a free Google Cloud project</strong><br />
+              Go to <a href="https://console.cloud.google.com/" target="_blank" rel="noopener noreferrer">console.cloud.google.com</a>, sign in with any Google account, click the project dropdown at the top-left → <strong>New Project</strong> → name it <code>Fszoom</code> → click <strong>Create</strong> (and make sure it is selected).
+            </li>
+            <li>
+              <strong>Link a billing account (stays free!)</strong><br />
+              In the left menu (<strong>☰</strong>), open <strong>Billing</strong> → link a card/account. Google requires this to activate Maps APIs, and every month includes free Google Maps Platform credit — you will cap usage in Step 5 so you never exceed it.
+            </li>
+            <li>
+              <strong>Enable ONLY “Map Tiles API”</strong><br />
+              Go to <strong>☰ → APIs &amp; Services → Library</strong>, search for <strong>Map Tiles API</strong>, click it, and press <strong>Enable</strong>.<br />
+              <span class="api-guide-note">Tip: Ignore any prompt saying “Configure OAuth consent screen” — API keys do NOT use OAuth!</span>
+            </li>
+            <li>
+              <strong>Create &amp; lock down your API key</strong><br />
+              Go to <strong>☰ → APIs &amp; Services → Credentials → + Create Credentials → API key</strong>. Copy the string starting with <code>AIza...</code>.<br />
+              Click the key name (<strong>Edit</strong>) to protect it:
+              <ul>
+                <li>Under <strong>Application restrictions</strong> → pick <strong>Websites</strong> → add <code>https://rickusinggithub.github.io/*</code> (and <code>https://localhost:*</code> only if you run locally).</li>
+                <li>Under <strong>API restrictions</strong> → pick <strong>Restrict key</strong> → tick ONLY <strong>Map Tiles API</strong> → click <strong>Save</strong>.</li>
+              </ul>
+            </li>
+            <li class="api-guide-highlight">
+              <strong>Change your Daily Quota so you NEVER pay ever! 🛡️</strong><br />
+              Go to <strong>☰ → APIs &amp; Services → Enabled APIs &amp; services → Map Tiles API → Quotas &amp; System Limits</strong>.<br />
+              Filter for <strong>root</strong> (look for <em>3D tiles root requests per day</em> or <em>Map Tiles API requests per day</em>) → tick it → click <strong>Edit Quota</strong> → set a safe daily cap (e.g. <strong>500</strong>/day, or <strong>30–100</strong>/day for solo flights — well inside the free monthly allowance!) → click <strong>Submit Request</strong>.<br />
+              <span class="api-guide-note">Optional double safety net: go to <strong>Billing → Budgets &amp; alerts → Create Budget</strong> and set a <strong>$1</strong> alert emailed to you. If your daily cap ever fills up, Google simply returns HTTP 429 until midnight Pacific Time and Fszoom automatically switches to the built-in 3D Coastal Bay — <strong>zero surprise bills!</strong></span>
+            </li>
+            <li>
+              <strong>Paste your key into Fszoom</strong><br />
+              Close this popup, paste your <code>AIza...</code> key into the <strong>Google Maps API Key</strong> box in the Hangar, untick <em>Procedural Coastal Bay</em> if ticked, and launch! Your key is saved locally in your browser only.
+            </li>
+          </ol>
+        </div>
+
+        <footer class="modal-footer">
+          <div class="footer-status">Already have a key? Paste it straight into the Hangar — Fszoom never uploads your key anywhere except Google.</div>
+          <div class="footer-buttons">
+            <button id="btn-api-key-close-bottom" class="btn-primary" type="button">Got It — Close Guide</button>
           </div>
         </footer>
       </div>

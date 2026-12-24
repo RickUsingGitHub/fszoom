@@ -94,7 +94,7 @@ function formatSpeed(mps: number, units: UnitSystem): string {
 
 function supermanSpeedBarFrac(kmh: number): number {
   if (kmh <= 2000) return THREE.MathUtils.clamp((kmh / 2000) * 0.5, 0, 0.5);
-  return THREE.MathUtils.clamp(0.5 + 0.5 * (Math.log(kmh / 2000) / Math.log(25)), 0.5, 1);
+  return THREE.MathUtils.clamp(0.5 + 0.5 * (Math.log(kmh / 2000) / Math.log(50)), 0.5, 1);
 }
 
 function formatHighSpeed(mps: number, units: UnitSystem): string {
@@ -273,6 +273,9 @@ class VrStatusPlaque {
       speedKmh: number;
       boostNorm: number;
       units?: UnitSystem;
+      altitudeM?: number;
+      headingDeg?: number;
+      verticalSpeedMps?: number;
     }
   ): void {
     if (this.shrunk) return;
@@ -284,7 +287,7 @@ class VrStatusPlaque {
     const micBucket = mode === 'arms_out' ? Math.round(micLevel * 25) : 0;
     const smUnits: UnitSystem = supermanInfo?.units ?? 'metric';
     const smSig = supermanInfo?.active
-      ? `SM|${supermanInfo.pose}|${Math.round(supermanInfo.speedKmh / 2)}|${Math.round(supermanInfo.boostNorm * 10)}|${smUnits}`
+      ? `SM|${supermanInfo.pose}|${Math.round(supermanInfo.speedKmh / 2)}|${Math.round(supermanInfo.boostNorm * 10)}|${smUnits}|${Math.round(supermanInfo.altitudeM ?? 0)}|${Math.round(supermanInfo.headingDeg ?? 0)}|${Math.round((supermanInfo.verticalSpeedMps ?? 0) * 10)}`
       : '';
     const sig = `${mode}|${smSig}|${hint}|${micEnabled}|${micBucket}|${warning}|${seatCm}|${envLabel}`;
     if (sig === this.lastSignature) return;
@@ -320,7 +323,17 @@ class VrStatusPlaque {
     if (warning) {
       ctx.fillStyle = '#f87171';
       ctx.textAlign = 'right';
-      ctx.fillText(warning, 988, 66);
+      ctx.fillText(warning, 988, 62);
+      ctx.textAlign = 'left';
+    } else if (supermanInfo?.active) {
+      const altTxt = formatAltitude(supermanInfo.altitudeM ?? 0, smUnits);
+      const hdgTxt = Math.round(supermanInfo.headingDeg ?? 0)
+        .toString()
+        .padStart(3, '0');
+      ctx.fillStyle = '#a7f3d0';
+      ctx.font = 'bold 30px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, monospace';
+      ctx.textAlign = 'right';
+      ctx.fillText(`ALT ${altTxt} · HDG ${hdgTxt}°`, 988, 60);
       ctx.textAlign = 'left';
     } else {
       ctx.fillStyle = '#a7f3d0';
@@ -349,18 +362,18 @@ class VrStatusPlaque {
           ? `SUPERSONIC · ${speedText}${machStr}`
           : `SUPERMAN · ${speedText}${machStr}`;
       ctx.fillStyle = isHyper ? '#f5d0fe' : isBoost ? '#fef08a' : '#f1f5f9';
-      ctx.font = 'bold 36px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, monospace';
-      ctx.fillText(poseLine, 36, 132);
-      const isTileStat = hint.startsWith('3D:') || hint.startsWith('Procedural');
-      if (isTileStat) {
-        ctx.fillStyle = '#94a3b8';
-        ctx.font = 'bold 26px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, monospace';
-        ctx.textAlign = 'right';
-        ctx.fillText(hint.slice(0, 34), 988, 132);
-        ctx.textAlign = 'left';
-      }
+      ctx.font = 'bold 34px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, monospace';
+      ctx.fillText(poseLine, 36, 122);
+
+      const vsiTxt = formatVsi(supermanInfo.verticalSpeedMps ?? 0, smUnits);
+      ctx.fillStyle = '#cbd5e1';
+      ctx.font = 'bold 26px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, monospace';
+      ctx.textAlign = 'right';
+      ctx.fillText(`VSI ${vsiTxt}`, 988, 122);
+      ctx.textAlign = 'left';
+
       ctx.fillStyle = '#1e293b';
-      ctx.fillRect(36, 158, 952, 46);
+      ctx.fillRect(36, 144, 952, 34);
       ctx.fillStyle =
         supermanInfo.pose === 'hover'
           ? '#34d399'
@@ -371,16 +384,26 @@ class VrStatusPlaque {
           : supermanInfo.pose === 'glide'
           ? '#818cf8'
           : '#38bdf8';
-      ctx.fillRect(36, 158, 952 * supermanSpeedBarFrac(kmh), 46);
+      ctx.fillRect(36, 144, 952 * supermanSpeedBarFrac(kmh), 34);
+
+      const isTileStat = hint.startsWith('3D:') || hint.startsWith('Procedural');
       if (hint && !isTileStat) {
         ctx.fillStyle = '#fde68a';
-        ctx.font = 'bold 26px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
-        ctx.fillText(hint.slice(0, 56), 36, 256);
+        ctx.font = 'bold 25px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+        ctx.fillText(hint.slice(0, 56), 36, 220);
       } else {
-        ctx.fillStyle = '#cbd5e1';
-        ctx.font = '26px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
-        ctx.fillText('Fists: 1000 · Hold Trig: 2k→50k · Grip: Voice · A: Map · B: Exit', 36, 256);
+        ctx.fillStyle = '#94a3b8';
+        ctx.font = '24px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, monospace';
+        ctx.fillText((isTileStat ? hint : '').slice(0, 38), 36, 220);
+        ctx.font = '24px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+        ctx.textAlign = 'right';
+        ctx.fillText(envLabel.slice(0, 34), 988, 220);
+        ctx.textAlign = 'left';
       }
+
+      ctx.fillStyle = '#cbd5e1';
+      ctx.font = '24px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+      ctx.fillText('Fists: 1000 · Hold Trig: 2k→100k · Grip: Voice · A: Map · B: Exit', 36, 268);
     } else if (mode === 'arms_out') {
       ctx.fillStyle = '#f1f5f9';
       ctx.font = 'bold 34px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
@@ -640,6 +663,7 @@ class FszoomApp {
   private canvas = document.getElementById('sim-canvas') as HTMLCanvasElement;
   private menuModal = document.getElementById('menu-modal')!;
   private helpModal = document.getElementById('help-modal')!;
+  private apiKeyModal = document.getElementById('api-key-modal')!;
   private hudOverlay = document.getElementById('hud-overlay')!;
   private topbarActions = document.getElementById('topbar-actions')!;
   private cogMenuWrap = document.getElementById('cog-menu-wrap')!;
@@ -1388,6 +1412,23 @@ class FszoomApp {
       if (e.target === this.helpModal) this.closeHelp();
     });
 
+    // Free Google Maps 3D Tiles API Key Guide Modal ("Instructions for Dummies")
+    document.getElementById('btn-api-key-guide')!.addEventListener('click', () => {
+      this.openApiKeyGuide();
+    });
+    document.getElementById('btn-api-key-guide-help')!.addEventListener('click', () => {
+      this.openApiKeyGuide();
+    });
+    document.getElementById('btn-api-key-close-top')!.addEventListener('click', () => {
+      this.closeApiKeyGuide();
+    });
+    document.getElementById('btn-api-key-close-bottom')!.addEventListener('click', () => {
+      this.closeApiKeyGuide();
+    });
+    this.apiKeyModal.addEventListener('click', (e) => {
+      if (e.target === this.apiKeyModal) this.closeApiKeyGuide();
+    });
+
     // Mic Toggle inside Arms-Out HUD
     this.btnMicToggle.addEventListener('click', async () => {
       if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
@@ -1501,6 +1542,8 @@ class FszoomApp {
           this.scenarioMenu.classList.add('hidden');
           this.scenarioTrigger.setAttribute('aria-expanded', 'false');
           this.hideTooltip();
+        } else if (!this.apiKeyModal.classList.contains('hidden')) {
+          this.closeApiKeyGuide();
         } else if (!this.helpModal.classList.contains('hidden')) {
           this.closeHelp();
         } else if (!this.cogPopover.classList.contains('hidden')) {
@@ -2099,6 +2142,19 @@ class FszoomApp {
     this.tooltipTarget = null;
     this.skyTooltip.classList.remove('visible');
     this.skyTooltip.classList.add('hidden');
+  }
+
+  private openApiKeyGuide(): void {
+    this.hideTooltip();
+    this.apiKeyModal.classList.remove('hidden');
+  }
+
+  private closeApiKeyGuide(): void {
+    this.hideTooltip();
+    this.apiKeyModal.classList.add('hidden');
+    if (document.activeElement instanceof HTMLElement) {
+      document.activeElement.blur();
+    }
   }
 
   private openHelp(): void {
@@ -3330,7 +3386,10 @@ class FszoomApp {
               pose: this.lastSupermanPose,
               speedKmh: this.physics.state.airspeedMps * 3.6,
               boostNorm: this.lastSupermanBoostNorm,
-              units
+              units,
+              altitudeM: this.physics.state.altitudeM,
+              headingDeg: this.physics.state.headingDeg,
+              verticalSpeedMps: this.physics.state.velocity.y
             }
           );
         }
@@ -3463,8 +3522,8 @@ class FszoomApp {
         this.lastSupermanPose === 'hover'
           ? 'HOVER'
           : this.lastSupermanBoost
-          ? kmh >= 45000
-            ? 'WARP 50K'
+          ? kmh >= 90000
+            ? 'WARP 100K'
             : kmh >= 6000
             ? 'HYPERSONIC'
             : 'BOOST RAMP'

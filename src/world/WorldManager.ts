@@ -114,7 +114,7 @@ export class WorldManager {
   private hemiLight: THREE.HemisphereLight | null = null;
   private sunLight: THREE.DirectionalLight | null = null;
   private sceneFog: THREE.FogExp2 | null = null;
-  private baseFogDensity = 0.000014;
+  private baseFogDensity = 0.0000045;
   private cloudsMesh: THREE.InstancedMesh | null = null;
   private cloudUniforms: {
     uCloudTex: { value: THREE.Texture };
@@ -164,12 +164,19 @@ export class WorldManager {
   private groundSampleAccum = 0;
   private elapsedTime = 0;
   private readonly isMobileVr: boolean;
+  private readonly isQuest1: boolean;
 
   constructor(scene: THREE.Scene, camera: THREE.PerspectiveCamera, renderer: THREE.WebGLRenderer) {
     this.scene = scene;
     this.camera = camera;
     this.renderer = renderer;
-    this.isMobileVr = /OculusBrowser|Quest|Mobile VR/i.test(navigator.userAgent);
+    const ua = navigator.userAgent;
+    this.isMobileVr = /OculusBrowser|Quest|Mobile VR/i.test(ua);
+    const devMem = (navigator as unknown as { deviceMemory?: number }).deviceMemory ?? 8;
+    // Quest 1 reports "Quest" without "Quest 2/3/Pro" (or <= 4 GB RAM on mobile VR)
+    this.isQuest1 =
+      this.isMobileVr &&
+      ((/Quest\b/i.test(ua) && !/Quest\s*[234]|Quest\s*Pro/i.test(ua)) || devMem <= 4);
     this.scene.add(this.group);
 
     this.buildSkyAndLighting();
@@ -326,7 +333,7 @@ export class WorldManager {
     this.sunLight.position.copy(sunDir).multiplyScalar(900);
     this.scene.add(this.sunLight);
 
-    this.sceneFog = new THREE.FogExp2(0xadd6f6, 0.000014);
+    this.sceneFog = new THREE.FogExp2(0xadd6f6, 0.0000045);
     this.scene.fog = this.sceneFog;
   }
 
@@ -372,7 +379,7 @@ export class WorldManager {
       uMaxRadius: { value: 260000 },
       uSeaColor: { value: new THREE.Color(0x2a567a) },
       uFogColor: { value: new THREE.Color(0xadd6f6) },
-      uFogDensity: { value: 0.000014 }
+      uFogDensity: { value: 0.0000045 }
     };
 
     const mat = new THREE.ShaderMaterial({
@@ -451,7 +458,7 @@ export class WorldManager {
       uSunDir: { value: new THREE.Vector3(0.45, 0.48, -0.75).normalize() },
       uCloudCover: { value: 0.48 },
       uOvercast: { value: 0.0 },
-      uFogDensity: { value: 0.000014 },
+      uFogDensity: { value: 0.0000045 },
       uLightning: { value: 0.0 },
       uCloudScroll: { value: new THREE.Vector2(0, 0) },
       uCloudCenter: { value: new THREE.Vector2(0, 0) }
@@ -882,17 +889,36 @@ export class WorldManager {
     try {
       const tiles = new TilesRenderer();
       tiles.maxDepth = Infinity;
-      // Generous node + byte ceilings prevent LRUCache.isFull() from silently discarding visible skyline tiles!
-      tiles.lruCache.minSize = this.isMobileVr ? 2400 : 4000;
-      tiles.lruCache.maxSize = this.isMobileVr ? 4000 : 6500;
-      tiles.lruCache.minBytesSize = (this.isMobileVr ? 380 : 550) * 1024 * 1024;
-      tiles.lruCache.maxBytesSize = (this.isMobileVr ? 540 : 800) * 1024 * 1024;
-      tiles.downloadQueue.maxJobs = this.isMobileVr ? 24 : 32;
-      tiles.parseQueue.maxJobs = this.isMobileVr ? 8 : 12;
+      // Device-tiered cache, queue & worker limits (Quest 1 safe at 4 GB RAM; Quest 2/3 & Desktop use generous RAM!)
+      if (this.isQuest1) {
+        tiles.lruCache.minSize = 2600;
+        tiles.lruCache.maxSize = 4200;
+        tiles.lruCache.minBytesSize = 420 * 1024 * 1024;
+        tiles.lruCache.maxBytesSize = 580 * 1024 * 1024;
+        tiles.downloadQueue.maxJobs = 24;
+        tiles.parseQueue.maxJobs = 8;
+      } else if (this.isMobileVr) {
+        // Quest 2 / Quest 3 / Pro (6–8+ GB RAM): keep 360° dense city panoramas hot in cache!
+        tiles.lruCache.minSize = 4000;
+        tiles.lruCache.maxSize = 6500;
+        tiles.lruCache.minBytesSize = 620 * 1024 * 1024;
+        tiles.lruCache.maxBytesSize = 880 * 1024 * 1024;
+        tiles.downloadQueue.maxJobs = 32;
+        tiles.parseQueue.maxJobs = 12;
+      } else {
+        // Desktop / Mac: deep metro-area cache for instant zero-pop 360° sightseeing & Super-Sight zoom!
+        tiles.lruCache.minSize = 6500;
+        tiles.lruCache.maxSize = 10000;
+        tiles.lruCache.minBytesSize = 1024 * 1024 * 1024;
+        tiles.lruCache.maxBytesSize = 1450 * 1024 * 1024;
+        tiles.downloadQueue.maxJobs = 40;
+        tiles.parseQueue.maxJobs = 16;
+      }
       tiles.loadSiblings = true;
 
       const draco = new DRACOLoader();
       draco.setDecoderPath(`${import.meta.env.BASE_URL}draco/`);
+      draco.setWorkerLimit(this.isQuest1 ? 2 : this.isMobileVr ? 4 : 6);
       this.dracoLoader = draco;
 
       // autoRefreshToken: false prevents GoogleCloudAuth from hammering root.json 3x on a 429/403!
@@ -983,7 +1009,10 @@ export class WorldManager {
       tiles.setCamera(this.camera);
       tiles.setResolutionFromRenderer(this.camera, this.renderer);
 
-      const maxAnisotropy = Math.min(8, this.renderer.capabilities.getMaxAnisotropy());
+      const maxAnisotropy = Math.min(
+        this.isQuest1 ? 4 : this.isMobileVr ? 8 : 16,
+        this.renderer.capabilities.getMaxAnisotropy()
+      );
       let tileCount = 0;
       let errorCount = 0;
 
@@ -1038,6 +1067,26 @@ export class WorldManager {
         if (tileCount === 1) {
           options.onStatus?.('Google Maps 3D Tiles Active', true);
         }
+      });
+
+      // Prevent slow material leak when LRUCache evicts distant 3D tiles
+      tiles.addEventListener('dispose-model', (ev: unknown) => {
+        const sceneObj = (ev as { scene?: THREE.Object3D })?.scene;
+        if (!sceneObj) return;
+        sceneObj.traverse((child) => {
+          const mesh = child as THREE.Mesh;
+          if (!mesh.isMesh || !mesh.material) return;
+          const cleanupMat = (m: THREE.Material) => {
+            if (m instanceof THREE.MeshBasicMaterial && this.tileBasicMaterials.delete(m)) {
+              m.dispose();
+            }
+          };
+          if (Array.isArray(mesh.material)) {
+            mesh.material.forEach(cleanupMat);
+          } else {
+            cleanupMat(mesh.material);
+          }
+        });
       });
 
       tiles.addEventListener('load-error', (ev: unknown) => {
@@ -1184,7 +1233,7 @@ export class WorldManager {
       uSkyReflectColor: { value: new THREE.Color(0x8ec5f0) },
       uSunSpecColor: { value: new THREE.Color(0xfff0cc) },
       uFogColor: { value: new THREE.Color(0xadd6f6) },
-      uFogDensity: { value: 0.000014 }
+      uFogDensity: { value: 0.0000045 }
     };
     const oceanMat = new THREE.ShaderMaterial({
       uniforms: this.oceanUniforms,
@@ -1627,7 +1676,7 @@ export class WorldManager {
       altM > 400 ? THREE.MathUtils.clamp(400 / altM, 0.04, 1.0) : 1.0;
     const effFogDensity = Math.max(
       this.baseFogDensity * altFogScale,
-      2.15 / Math.max(160000, horizonDist)
+      1.15 / Math.max(240000, horizonDist)
     );
     if (this.sceneFog) {
       this.sceneFog.density = effFogDensity;

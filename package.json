@@ -1,6 +1,6 @@
 {
   "name": "fszoom",
-  "version": "1.5.7",
+  "version": "1.5.8",
   "description": "Fszoom — Flight Simulator Zoom for Meta Quest 2 WebXR & Desktop powered by Google Maps 3D Tiles",
   "private": true,
   "type": "module",

@@ -1521,7 +1521,7 @@ export class CockpitInteractor {
   ): ArmsOutInput {
     const SUPERMAN_CRUISE_MPS = 1000 / 3.6;
     const SUPERMAN_BOOST_BASE_MPS = 2000 / 3.6;
-    const SUPERMAN_BOOST_MAX_MPS = 50000 / 3.6; // Mach 40.8 after 20s sustained boost
+    const SUPERMAN_BOOST_MAX_MPS = 100000 / 3.6; // Mach 81.6 after 20s sustained boost
     const BOOST_RAMP_SEC = 20;
     const GLIDE_CRUISE_MPS = 220 / 3.6;
     const GLIDE_BOOST_MPS = 500 / 3.6;
