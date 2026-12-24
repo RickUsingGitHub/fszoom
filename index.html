@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
-    <title>Fszoom v1.5.5 — Flight Simulator Zoom (VR &amp; Desktop)</title>
+    <title>Fszoom v1.5.6 — Flight Simulator Zoom (VR &amp; Desktop)</title>
     <link
       rel="icon"
       type="image/svg+xml"
@@ -21,7 +21,7 @@
     <div id="hud-overlay" class="hidden">
       <div class="hud-card hud-telemetry">
         <div class="hud-title-row">
-          <span id="hud-version-badge" class="badge badge-muted">v1.5.5</span>
+          <span id="hud-version-badge" class="badge badge-muted">v1.5.6</span>
           <span id="hud-aircraft-name" class="badge">CESSNA 172</span>
           <span id="hud-mode-badge" class="badge badge-accent">COCKPIT · FORGIVING</span>
           <span id="hud-scenery-badge" class="badge badge-muted">PROCEDURAL BAY</span>
@@ -228,7 +228,7 @@
       <div class="modal-shell">
         <header class="modal-header">
           <div class="header-title-wrap">
-            <h1>Fszoom <span id="app-version-label" class="ver-tag">v1.5.5</span></h1>
+            <h1>Fszoom <span id="app-version-label" class="ver-tag">v1.5.6</span></h1>
             <p class="subtitle">Flight Simulator Zoom · WebXR &amp; Desktop</p>
             <span id="menu-status" class="menu-status-inline hidden"></span>
           </div>
@@ -432,21 +432,6 @@
             <div
               class="slider-group"
               style="margin-top: 12px;"
-              data-tip="Raise or lower your eye line to see over the nose. Also adjustable mid-flight via the Cog menu, + / − keys, or the floating VR panel."
-            >
-              <div class="slider-header">
-                <label for="input-seat-height">Seat Height</label>
-                <div class="slider-val-row">
-                  <span id="label-seat-height" class="slider-val">+6 cm</span>
-                  <button id="btn-seat-reset" class="btn-mini" type="button" data-tip="Reset seat height to +6 cm">Reset</button>
-                </div>
-              </div>
-              <input id="input-seat-height" type="range" min="-10" max="30" step="1" value="6" />
-            </div>
-
-            <div
-              class="slider-group"
-              style="margin-top: 10px;"
               data-tip="ANC headset slider to dial down engine noise so VHF ATC radio stays crystal clear. Engine also ducks automatically during ATC calls."
             >
               <div class="slider-header">

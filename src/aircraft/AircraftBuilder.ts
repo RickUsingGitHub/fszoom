@@ -253,6 +253,84 @@ export function buildAircraftRig(config: AircraftConfig): AircraftRig {
     return { pivot, ledMat };
   };
 
+  // Helper: Tactile 3D side-wall Seat Height Up/Down button panel (Desktop click & Quest 2 VR touch/ray!)
+  const createSeatAdjusterPanel = (pos: [number, number, number], facingSign: 1 | -1): void => {
+    const mount = new THREE.Group();
+    mount.position.set(...pos);
+    mount.rotation.y = facingSign > 0 ? Math.PI / 2 : -Math.PI / 2;
+
+    const inner = new THREE.Group();
+    inner.rotation.x = -0.22; // Tilt gently upward toward pilot eyes
+    mount.add(inner);
+
+    const bezel = new THREE.Mesh(new THREE.BoxGeometry(0.135, 0.145, 0.014), panelMat);
+    inner.add(bezel);
+
+    const titleLbl = makeLabelPlate('SEAT', '#7dd3fc', 0.105);
+    titleLbl.position.set(0, 0.052, 0.0085);
+    inner.add(titleLbl);
+
+    const addSeatBtn = (
+      id: 'seat_up' | 'seat_down',
+      label: string,
+      btnText: string,
+      btnY: number,
+      btnColor: number,
+      textColor: string,
+      statusText: string
+    ) => {
+      const btnMat = new THREE.MeshStandardMaterial({
+        color: btnColor,
+        roughness: 0.38,
+        metalness: 0.22
+      });
+      const btnMesh = new THREE.Mesh(new THREE.BoxGeometry(0.096, 0.038, 0.018), btnMat);
+      btnMesh.position.set(0, btnY, 0.014);
+      inner.add(btnMesh);
+
+      const cap = makeLabelPlate(btnText, textColor, 0.09);
+      cap.position.set(0, btnY, 0.0245);
+      inner.add(cap);
+
+      const hit = new THREE.Mesh(
+        new THREE.BoxGeometry(0.11, 0.048, 0.06),
+        new THREE.MeshBasicMaterial({ visible: false })
+      );
+      hit.position.set(0, btnY, 0.025);
+      inner.add(hit);
+
+      registerInteractive({
+        id,
+        label,
+        kind: 'toggle',
+        mesh: hit,
+        highlightMeshes: [btnMesh],
+        getStatus: () => statusText
+      });
+    };
+
+    addSeatBtn(
+      'seat_up',
+      'Raise Pilot Seat (+3 cm)',
+      '▲ UP',
+      0.008,
+      0x10b981,
+      '#d1fae5',
+      'Click / tap to raise seat (+3 cm)'
+    );
+    addSeatBtn(
+      'seat_down',
+      'Lower Pilot Seat (-3 cm)',
+      '▼ DOWN',
+      -0.04,
+      0x0284c7,
+      '#e0f2fe',
+      'Click / tap to lower seat (-3 cm)'
+    );
+
+    cockpitGroup.add(mount);
+  };
+
   // ==================== SHARED CABIN TUB (WIDE ENOUGH SO ZERO CONTROLS TOUCH WALLS!) ====================
   // Inner cabin wall half-widths: Cessna ±0.68m, Fighter ±0.56m, Bush ±0.56m
   const innerHalfW = isCessna ? 0.68 : 0.56;
@@ -603,6 +681,9 @@ export function buildAircraftRig(config: AircraftConfig): AircraftRig {
       getStatus: (c) => `Pitch Trim: ${(c.trim * 100).toFixed(0)}%`
     });
 
+    // Left-side wall Seat Height adjuster buttons (clear of switches & yoke)
+    createSeatAdjusterPanel([-0.668, -0.06, -0.26], 1);
+
     // Point-to-point anchored Windshield Pillars connecting Cabin Sills -> Glareshield -> Roof (ZERO floating struts!)
     for (const sx of [-0.65, 0.65]) {
       // Lower A-pillar upright from cabin sill top into glareshield corner
@@ -921,6 +1002,9 @@ export function buildAircraftRig(config: AircraftConfig): AircraftRig {
       getStatus: (c) => `Parking Brake: ${c.parkingBrake ? 'ENGAGED' : 'RELEASED'}`
     });
 
+    // Left inner wall Seat Height adjuster buttons just above left console
+    createSeatAdjusterPanel([-0.548, -0.05, -0.14], 1);
+
     // Anchored Fighter Bubble Canopy bow connecting solidly into the side sills!
     const arch = new THREE.Mesh(new THREE.TorusGeometry(0.58, 0.02, 8, 28, Math.PI), darkMetal);
     arch.position.set(0, 0.01, -0.48);
@@ -1155,6 +1239,9 @@ export function buildAircraftRig(config: AircraftConfig): AircraftRig {
       highlightMeshes: [fGrip],
       getStatus: (c) => `STOL Flaps: Notch ${c.flaps}/3 (${c.flaps * 10}°)`
     });
+
+    // Open right inner wall Seat Height adjuster buttons
+    createSeatAdjusterPanel([0.548, -0.06, -0.22], -1);
 
     // Pitch Trim Wheel mounted cleanly on the INNER side face of the left shelf (x = -0.312, ZERO clipping!)
     const trimMount = new THREE.Group();

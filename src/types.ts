@@ -145,6 +145,8 @@ export interface InteractiveControl {
     | 'starter_switch'
     | 'parking_brake'
     | 'airbrake'
+    | 'seat_up'
+    | 'seat_down'
     | 'vr_panel_drag'
     | 'vr_panel_shrink'
     | 'vr_seat_up'

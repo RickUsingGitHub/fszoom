@@ -692,7 +692,6 @@ class FszoomApp {
   private labelEngineVol = document.getElementById('label-engine-vol')!;
   private btnEngMuteMenu = document.getElementById('btn-engine-mute-menu') as HTMLButtonElement;
   private lastNonZeroEngVol = 0.45;
-  private labelSeatHeight = document.getElementById('label-seat-height')!;
   private labelEnvSummary = document.getElementById('label-env-summary')!;
   private hudIas = document.getElementById('hud-ias')!;
   private hudAlt = document.getElementById('hud-alt')!;
@@ -1220,14 +1219,7 @@ class FszoomApp {
     inLon.addEventListener('change', syncCustom);
     inAlt.addEventListener('change', syncCustom);
 
-    // Pilot Seat Height controls (Hangar slider + Reset + Live HUD +/- buttons)
-    const seatSlider = document.getElementById('input-seat-height') as HTMLInputElement;
-    seatSlider.addEventListener('input', () => {
-      this.setSeatHeight((parseFloat(seatSlider.value) || 0) / 100);
-    });
-    document.getElementById('btn-seat-reset')!.addEventListener('click', () => {
-      this.setSeatHeight(0.06);
-    });
+    // Pilot Seat Height controls (Cog +/- buttons, cockpit side-wall 3D buttons, VR plaque & +/- hotkeys)
     document.getElementById('btn-seat-up')!.addEventListener('click', () => {
       if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
       this.adjustSeatHeight(0.03);
@@ -1569,9 +1561,6 @@ class FszoomApp {
     this.chkHideAircraft.checked = this.settings.hideAircraft;
     this.interactor.setHideAircraft(this.settings.hideAircraft);
     const seatCm = Math.round(this.settings.seatHeightOffsetM * 100);
-    (document.getElementById('input-seat-height') as HTMLInputElement).value = String(seatCm);
-    const seatTxt = `${seatCm >= 0 ? '+' : ''}${seatCm} cm`;
-    this.labelSeatHeight.textContent = seatTxt;
     this.hudSeatVal.textContent = `${seatCm >= 0 ? '+' : ''}${seatCm}cm`;
     document.querySelectorAll('#cog-units-btns .unit-btn').forEach((el) => {
       el.classList.toggle('active', (el as HTMLElement).dataset.units === this.settings.unitSystem);
@@ -1659,9 +1648,6 @@ class FszoomApp {
     this.settings.seatHeightOffsetM = THREE.MathUtils.clamp(Math.round(offsetM * 100) / 100, -0.1, 0.3);
     this.interactor.setSeatHeightOffset(this.settings.seatHeightOffsetM);
     const seatCm = Math.round(this.settings.seatHeightOffsetM * 100);
-    const slider = document.getElementById('input-seat-height') as HTMLInputElement | null;
-    if (slider) slider.value = String(seatCm);
-    this.labelSeatHeight.textContent = `${seatCm >= 0 ? '+' : ''}${seatCm} cm`;
     this.hudSeatVal.textContent = `${seatCm >= 0 ? '+' : ''}${seatCm}cm`;
     this.positionVrOverheadCards(AIRCRAFT_CONFIGS[this.settings.aircraftId]);
     this.saveSettings();
@@ -3341,13 +3327,21 @@ class FszoomApp {
         this.world.getOriginCoords(),
         (x, z) => this.world.sampleSurfaceAt(x, z)
       );
+      const earthR = 6371000;
       const altM = Math.max(0, this.physics.state.position.y);
+      const horizonDist = Math.sqrt(altM * altM + 2 * earthR * altM);
       const desiredFar = Math.min(
-        360000,
-        Math.max(180000, Math.ceil((180000 + altM * 25) / 20000) * 20000)
+        2500000,
+        Math.max(200000, Math.ceil((horizonDist * 1.35) / 25000) * 25000)
       );
-      const desiredNear = this.settings.hideAircraft ? 0.15 : 0.12;
-      if (this.camera.far !== desiredFar || this.camera.near !== desiredNear) {
+      const desiredNear = this.settings.hideAircraft
+        ? inVr
+          ? altM > 8000
+            ? 0.22
+            : 0.15
+          : Math.min(8.0, 0.15 + altM * 0.00012)
+        : 0.12;
+      if (this.camera.far !== desiredFar || Math.abs(this.camera.near - desiredNear) > 0.005) {
         this.camera.near = desiredNear;
         this.camera.far = desiredFar;
         this.camera.updateProjectionMatrix();

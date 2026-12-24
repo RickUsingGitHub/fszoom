@@ -98,6 +98,16 @@ export class WorldManager {
     nightFactor: { value: number };
     overcastFactor: { value: number };
     lightningFlash: { value: number };
+    uHorizonDip: { value: number };
+    uSpaceFactor: { value: number };
+  } | null = null;
+  private horizonSkirtMesh: THREE.Mesh | null = null;
+  private horizonSkirtUniforms: {
+    uCenterXZ: { value: THREE.Vector2 };
+    uMaxRadius: { value: number };
+    uSeaColor: { value: THREE.Color };
+    uFogColor: { value: THREE.Color };
+    uFogDensity: { value: number };
   } | null = null;
   private starMesh: THREE.Points | null = null;
   private starMat: THREE.PointsMaterial | null = null;
@@ -163,6 +173,7 @@ export class WorldManager {
     this.scene.add(this.group);
 
     this.buildSkyAndLighting();
+    this.buildHorizonSkirt();
     this.buildVolumetricClouds();
     this.buildRainSystem();
   }
@@ -198,7 +209,9 @@ export class WorldManager {
       moonDir: { value: moonDir.clone() },
       nightFactor: { value: 0 },
       overcastFactor: { value: 0 },
-      lightningFlash: { value: 0 }
+      lightningFlash: { value: 0 },
+      uHorizonDip: { value: 0 },
+      uSpaceFactor: { value: 0 }
     };
 
     // Dynamic atmospheric Rayleigh + Mie scatter sky dome with sunrise/sunset, twilight, moon, cirrus & storm flashes
@@ -226,20 +239,25 @@ export class WorldManager {
         uniform float nightFactor;
         uniform float overcastFactor;
         uniform float lightningFlash;
+        uniform float uHorizonDip;
+        uniform float uSpaceFactor;
         varying vec3 vWorldDir;
         void main() {
           vec3 d = normalize(vWorldDir);
-          float h = d.y;
+          float h = d.y - uHorizonDip;
           vec3 skyCol;
           if (h >= 0.0) {
-            vec3 lowMix = mix(horizonColor, midSkyColor, smoothstep(0.0, 0.28, h));
-            skyCol = mix(lowMix, zenithColor, pow(clamp(h, 0.0, 1.0), 0.62));
+            vec3 deepZenith = mix(zenithColor, vec3(0.01, 0.02, 0.06), uSpaceFactor);
+            vec3 lowMix = mix(horizonColor, midSkyColor, smoothstep(0.0, 0.24, h));
+            skyCol = mix(lowMix, deepZenith, pow(clamp(h, 0.0, 1.0), 0.58));
             // Subtle high-altitude cirrus veil (fades out at night & in heavy overcast)
             float cirrus = sin(d.x * 16.0 + d.z * 9.0) * cos(d.z * 14.0 - d.x * 7.0);
             float cirrusMask = smoothstep(0.35, 0.9, cirrus) * smoothstep(0.08, 0.45, h) * (1.0 - smoothstep(0.55, 0.95, h));
             skyCol += sunColor * cirrusMask * 0.11 * (1.0 - nightFactor * 0.85) * (1.0 - overcastFactor * 0.6);
+            // Smooth Rayleigh atmospheric limb band right along the curved Earth horizon
+            skyCol = mix(skyCol, horizonColor, (1.0 - smoothstep(0.0, 0.045, h)) * 0.45);
           } else {
-            skyCol = mix(horizonColor, groundHazeColor, clamp(-h * 3.5, 0.0, 1.0));
+            skyCol = mix(horizonColor, groundHazeColor, smoothstep(0.0, -0.22, h));
           }
 
           vec3 sDir = normalize(sunDir);
@@ -310,6 +328,104 @@ export class WorldManager {
 
     this.sceneFog = new THREE.FogExp2(0xadd6f6, 0.000014);
     this.scene.fog = this.sceneFog;
+  }
+
+  /**
+   * 128-segment Curved WGS84 Planetary Horizon Skirt:
+   * Seamlessly extends distant Earth curvature out to the true spherical limb so jagged
+   * rectangular 3D Tile boundaries dissolve into a mathematically smooth curved horizon.
+   */
+  private buildHorizonSkirt(): void {
+    const segTheta = 128;
+    const segR = 28;
+    const positions = new Float32Array((segR + 1) * (segTheta + 1) * 3);
+    const indices: number[] = [];
+
+    let p = 0;
+    for (let ri = 0; ri <= segR; ri++) {
+      const t = ri / segR;
+      for (let ti = 0; ti <= segTheta; ti++) {
+        const theta = (ti / segTheta) * Math.PI * 2;
+        positions[p++] = Math.cos(theta);
+        positions[p++] = t;
+        positions[p++] = Math.sin(theta);
+      }
+    }
+    const stride = segTheta + 1;
+    for (let ri = 0; ri < segR; ri++) {
+      for (let ti = 0; ti < segTheta; ti++) {
+        const a = ri * stride + ti;
+        const b = a + 1;
+        const c = a + stride;
+        const d = c + 1;
+        indices.push(a, c, b);
+        indices.push(b, c, d);
+      }
+    }
+
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    geo.setIndex(indices);
+
+    this.horizonSkirtUniforms = {
+      uCenterXZ: { value: new THREE.Vector2(0, 0) },
+      uMaxRadius: { value: 260000 },
+      uSeaColor: { value: new THREE.Color(0x2a567a) },
+      uFogColor: { value: new THREE.Color(0xadd6f6) },
+      uFogDensity: { value: 0.000014 }
+    };
+
+    const mat = new THREE.ShaderMaterial({
+      transparent: true,
+      depthTest: true,
+      depthWrite: false,
+      fog: false,
+      side: THREE.FrontSide,
+      uniforms: this.horizonSkirtUniforms,
+      vertexShader: `
+        uniform vec2 uCenterXZ;
+        uniform float uMaxRadius;
+        varying float vDist;
+        varying float vRadialFrac;
+        void main() {
+          float t = position.y;
+          float r = mix(14000.0, uMaxRadius, t * t);
+          float wx = uCenterXZ.x + position.x * r;
+          float wz = uCenterXZ.y + position.z * r;
+          const float R = 6371000.0;
+          float d2 = min(wx * wx + wz * wz, R * R * 0.995);
+          float sphereY = sqrt(max(0.0, R * R - d2)) - R;
+          float drop = mix(380.0, 40.0, smoothstep(14000.0, 140000.0, r));
+          vec4 worldPos = vec4(wx, sphereY - drop, wz, 1.0);
+          vec4 mvPos = modelViewMatrix * worldPos;
+          vDist = length(mvPos.xyz);
+          vRadialFrac = t;
+          gl_Position = projectionMatrix * mvPos;
+        }
+      `,
+      fragmentShader: `
+        uniform vec3 uSeaColor;
+        uniform vec3 uFogColor;
+        uniform float uFogDensity;
+        varying float vDist;
+        varying float vRadialFrac;
+        void main() {
+          float fogFactor = 1.0 - exp(-pow(vDist * uFogDensity, 2.0));
+          float limbBlend = smoothstep(0.84, 0.98, vRadialFrac);
+          vec3 col = mix(uSeaColor, uFogColor, clamp(max(fogFactor, limbBlend), 0.0, 1.0));
+          float innerAlpha = smoothstep(0.0, 0.14, vRadialFrac);
+          float outerFade = 1.0 - smoothstep(0.95, 1.0, vRadialFrac);
+          gl_FragColor = vec4(col, innerAlpha * outerFade);
+        }
+      `
+    });
+
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.renderOrder = -40;
+    mesh.frustumCulled = false;
+    mesh.visible = false;
+    this.horizonSkirtMesh = mesh;
+    this.scene.add(mesh);
   }
 
   /**
@@ -661,6 +777,14 @@ export class WorldManager {
         .multiplyScalar(1 - overcast * 0.65);
       this.oceanUniforms.uFogColor.value.copy(horizon);
       this.oceanUniforms.uFogDensity.value = weather.fogDensity;
+    }
+
+    if (this.horizonSkirtUniforms) {
+      this.horizonSkirtUniforms.uFogColor.value.copy(horizon);
+      this.horizonSkirtUniforms.uSeaColor.value
+        .setHex(0x234c70)
+        .lerp(new THREE.Color(0x2c3c4c), overcast * 0.58)
+        .lerp(new THREE.Color(0x071324), night * 0.88);
     }
 
     // Google Maps 3D Tiles atmospheric tinting (makes satellite photogrammetry look right at sunset, storm & night!)
@@ -1040,6 +1164,9 @@ export class WorldManager {
       this.group.add(this.proceduralGroup);
     }
     this.proceduralGroup.visible = visible;
+    if (this.horizonSkirtMesh) {
+      this.horizonSkirtMesh.visible = !visible && this.isUsingGoogleTiles;
+    }
   }
 
   private buildProceduralBay(): THREE.Group {
@@ -1481,10 +1608,18 @@ export class WorldManager {
   ): void {
     this.elapsedTime += dt;
 
-    // Thin atmospheric fog with altitude so Earth stays crisp at 6,500 m instead of fogging out!
+    const earthR = 6371000;
+    const altM = Math.max(0, aircraftPos.y);
+    const horizonDist = Math.sqrt(altM * altM + 2 * earthR * altM);
+
+    // Thin atmospheric fog with altitude, while keeping a smooth limb-blending floor so
+    // rectangular 3D tile edges dissolve seamlessly into horizonColor at the curved Earth limb!
     const altFogScale =
-      aircraftPos.y > 400 ? THREE.MathUtils.clamp(400 / aircraftPos.y, 0.04, 1.0) : 1.0;
-    const effFogDensity = this.baseFogDensity * altFogScale;
+      altM > 400 ? THREE.MathUtils.clamp(400 / altM, 0.04, 1.0) : 1.0;
+    const effFogDensity = Math.max(
+      this.baseFogDensity * altFogScale,
+      2.15 / Math.max(160000, horizonDist)
+    );
     if (this.sceneFog) {
       this.sceneFog.density = effFogDensity;
     }
@@ -1493,6 +1628,22 @@ export class WorldManager {
     }
     if (this.oceanUniforms) {
       this.oceanUniforms.uFogDensity.value = effFogDensity;
+    }
+    if (this.skyUniforms) {
+      this.skyUniforms.uHorizonDip.value = -horizonDist / (earthR + altM);
+      this.skyUniforms.uSpaceFactor.value = THREE.MathUtils.clamp((altM - 12000) / 48000, 0, 0.85);
+    }
+    if (this.horizonSkirtMesh && this.horizonSkirtUniforms) {
+      this.horizonSkirtMesh.visible = this.isUsingGoogleTiles;
+      this.horizonSkirtUniforms.uCenterXZ.value.set(aircraftPos.x, aircraftPos.z);
+      this.horizonSkirtUniforms.uMaxRadius.value = Math.min(
+        Math.max(220000, horizonDist * 1.12),
+        2400000
+      );
+      this.horizonSkirtUniforms.uFogDensity.value = effFogDensity;
+    }
+    if (this.rainLines) {
+      this.rainLines.visible = this.currentWeather.rainIntensity > 0.05 && altM < 2400;
     }
 
     if (this.skyMesh) {

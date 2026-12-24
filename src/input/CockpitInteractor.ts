@@ -889,8 +889,14 @@ export class CockpitInteractor {
       if (handIndex >= 0) this.pulseHaptics(handIndex, 0.45, 24);
       return;
     }
-    if (control.id === 'vr_seat_up' || control.id === 'vr_seat_down') {
-      this.onSeatHeightDelta?.(control.id === 'vr_seat_up' ? 0.03 : -0.03);
+    if (
+      control.id === 'vr_seat_up' ||
+      control.id === 'vr_seat_down' ||
+      control.id === 'seat_up' ||
+      control.id === 'seat_down'
+    ) {
+      const isUp = control.id === 'vr_seat_up' || control.id === 'seat_up';
+      this.onSeatHeightDelta?.(isUp ? 0.03 : -0.03);
       this.onControlClickAudio?.('switch');
       if (handIndex >= 0) this.pulseHaptics(handIndex, 0.4, 22);
       return;
