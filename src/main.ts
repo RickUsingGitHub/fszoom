@@ -3103,7 +3103,9 @@ class FszoomApp {
                 ).toFixed(1)}km HDG ${Math.round(this.lastCourseTel.bearingDeg)}°`
               : '';
           const tileHint = tInfo.active
-            ? `3D Tiles: ${tInfo.visibleCount} vis (${Math.round(tInfo.progress * 100)}%)`
+            ? `3D: ${tInfo.visibleCount} vis · ${tInfo.cachedMb}MB${
+                tInfo.downloading > 0 ? ` · ${tInfo.downloading} dl` : ''
+              }`
             : 'Procedural Bay Scenery';
           const envShort = `${this.currentWeather.label} · ${this.currentSolar.timeLabel}`;
           const tf = this.lastTravelFrame;

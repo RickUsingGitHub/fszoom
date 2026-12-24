@@ -758,12 +758,43 @@ export class WorldManager {
     try {
       const tiles = new TilesRenderer();
       tiles.maxDepth = Infinity;
-      // Adaptive LRU cache prevents Quest 2 browser memory pressure while keeping VR skylines crisp
-      tiles.lruCache.minSize = this.isMobileVr ? 1200 : 1400;
-      tiles.lruCache.maxSize = this.isMobileVr ? 2200 : 2400;
+      // Generous node + byte ceilings prevent LRUCache.isFull() from silently discarding visible skyline tiles!
+      tiles.lruCache.minSize = this.isMobileVr ? 2400 : 4000;
+      tiles.lruCache.maxSize = this.isMobileVr ? 4000 : 6500;
+      tiles.lruCache.minBytesSize = (this.isMobileVr ? 380 : 550) * 1024 * 1024;
+      tiles.lruCache.maxBytesSize = (this.isMobileVr ? 540 : 800) * 1024 * 1024;
       tiles.downloadQueue.maxJobs = this.isMobileVr ? 32 : 36;
       tiles.parseQueue.maxJobs = this.isMobileVr ? 10 : 12;
-      tiles.loadSiblings = true;
+      // Stop wasting cache & bandwidth on off-screen sibling tiles so in-view landmarks stay razor sharp!
+      tiles.loadSiblings = false;
+
+      // Prioritize in-frustum, highest screen-space-error tiles FIRST across the whole skyline
+      // (positive return = higher priority in PriorityQueue.js!)
+      const skylinePriority = (a: unknown, b: unknown): number => {
+        const ta = a as {
+          traversal?: { used?: boolean; inFrustum?: boolean; error?: number; distanceFromCamera?: number };
+          internal?: { hasUnrenderableContent?: boolean };
+        };
+        const tb = b as {
+          traversal?: { used?: boolean; inFrustum?: boolean; error?: number; distanceFromCamera?: number };
+          internal?: { hasUnrenderableContent?: boolean };
+        };
+        if (!ta?.traversal || !tb?.traversal) return 0;
+        if (ta.traversal.used !== tb.traversal.used) return ta.traversal.used ? 1 : -1;
+        if (ta.traversal.inFrustum !== tb.traversal.inFrustum) return ta.traversal.inFrustum ? 1 : -1;
+        const aJson = Boolean(ta.internal?.hasUnrenderableContent);
+        const bJson = Boolean(tb.internal?.hasUnrenderableContent);
+        if (aJson !== bJson) return aJson ? 1 : -1;
+        const errA = ta.traversal.error ?? 0;
+        const errB = tb.traversal.error ?? 0;
+        if (errA !== errB) return errA > errB ? 1 : -1;
+        const distA = ta.traversal.distanceFromCamera ?? Infinity;
+        const distB = tb.traversal.distanceFromCamera ?? Infinity;
+        if (distA !== distB) return distA > distB ? -1 : 1;
+        return 0;
+      };
+      tiles.downloadQueue.priorityCallback = skylinePriority;
+      tiles.parseQueue.priorityCallback = skylinePriority;
 
       const draco = new DRACOLoader();
       draco.setDecoderPath(`${import.meta.env.BASE_URL}draco/`);
@@ -991,20 +1022,30 @@ export class WorldManager {
   }
 
   private getErrorTarget(quality: TilesQuality, inVr: boolean): number {
-    // Tighter VR errorTarget compensates for Quest 2's wide ~106° stereo FOV so buildings stay desktop-crisp!
-    if (quality === 'ultra') return inVr ? 1.5 : 2.2;
-    if (quality === 'high') return inVr ? 2.5 : 4.0;
-    return inVr ? 4.5 : 7.0;
+    // Calibrated for Quest 2's 1920px height so the whole skyline fits cleanly in LRU cache with zero starvation
+    if (quality === 'ultra') return inVr ? 3.6 : 2.8;
+    if (quality === 'high') return inVr ? 5.5 : 4.5;
+    return inVr ? 8.5 : 7.5;
   }
 
-  public getTilesLoadProgress(): { active: boolean; progress: number; visibleCount: number } {
+  public getTilesLoadProgress(): {
+    active: boolean;
+    progress: number;
+    visibleCount: number;
+    cachedMb: number;
+    downloading: number;
+  } {
     if (!this.isUsingGoogleTiles || !this.tilesRenderer) {
-      return { active: false, progress: 1, visibleCount: 0 };
+      return { active: false, progress: 1, visibleCount: 0, cachedMb: 0, downloading: 0 };
     }
+    const stats = (this.tilesRenderer as unknown as { stats?: { downloading?: number } }).stats;
+    const lruBytes = (this.tilesRenderer.lruCache as unknown as { cachedBytes?: number }).cachedBytes ?? 0;
     return {
       active: true,
       progress: this.tilesRenderer.loadProgress,
-      visibleCount: this.tilesRenderer.visibleTiles.size
+      visibleCount: this.tilesRenderer.visibleTiles.size,
+      cachedMb: Math.round(lruBytes / (1024 * 1024)),
+      downloading: stats?.downloading ?? 0
     };
   }
 
