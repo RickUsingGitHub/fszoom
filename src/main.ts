@@ -23,6 +23,7 @@ import {
 } from './types';
 import { APP_VERSION } from './version';
 import { AirTrafficManager, TrafficSummary } from './world/AirTrafficManager';
+import { BushfireManager, BushfireTelemetry } from './world/BushfireManager';
 import {
   computeSolarState,
   fetchLiveWeather,
@@ -512,6 +513,7 @@ class FszoomApp {
 
   private world: WorldManager;
   private skyCourse: SkyCourseManager;
+  private bushfire: BushfireManager;
   private specialOps: SpecialOpsManager;
   private airTraffic: AirTrafficManager;
   private physics: FlightDynamics;
@@ -558,7 +560,9 @@ class FszoomApp {
   private currentSolar: SolarState = computeSolarState(-33.8445, 151.2215, 'day', 13);
   private envRequestSeq = 0;
   private lastCourseTel: CourseTelemetry | null = null;
+  private lastFireTel: BushfireTelemetry | null = null;
   private lastOpsStatus: OpsEventStatus | null = null;
+  private vrFireDropHeld = false;
   private lastTrafficSummary: TrafficSummary | null = null;
   private fallbackBannerText = '';
   private fallbackBannerTimer = 0;
@@ -638,6 +642,9 @@ class FszoomApp {
   private hudOpsStatus = document.getElementById('hud-ops-status')!;
   private eventBanner = document.getElementById('event-banner')!;
   private btnCatapult = document.getElementById('btn-catapult') as HTMLButtonElement;
+  private btnFireDrop = document.getElementById('btn-fire-drop') as HTMLButtonElement;
+  private btnFirePayload = document.getElementById('btn-fire-payload') as HTMLButtonElement;
+  private btnFireNextWave = document.getElementById('btn-fire-next-wave') as HTMLButtonElement;
   private hudSeatVal = document.getElementById('hud-seat-val')!;
   private hudEngVol = document.getElementById('hud-eng-vol') as HTMLInputElement;
   private hudEngVolVal = document.getElementById('hud-eng-vol-val')!;
@@ -731,6 +738,19 @@ class FszoomApp {
         this.btnGuideSpeak.textContent = '🔊 Read';
         this.voiceNav.setSuppressed(false);
       },
+      onFireDrop: (payload) => {
+        if (this.settings.launchScenario !== 'bushfire') return;
+        if (payload) {
+          this.bushfire.setPayloadType(payload);
+          this.syncFirePayloadBtn();
+        }
+        this.bushfire.triggerSalvo(1.4);
+      },
+      onFirePayload: (payload) => {
+        if (this.settings.launchScenario !== 'bushfire') return;
+        this.bushfire.setPayloadType(payload);
+        this.syncFirePayloadBtn();
+      },
       onCancel: () => {
         this.abortSuperTravel();
       },
@@ -749,6 +769,44 @@ class FszoomApp {
       this.audio.playGateChime(gateIdx, finished);
       if (finished) {
         this.audio.speakAtc('Zoom One, fantastic run, course complete!');
+      }
+    });
+    this.bushfire = new BushfireManager(this.scene, {
+      onDropStart: (payload) => {
+        this.audio.playWaterDrop(payload === 'retardant');
+        this.audio.speakAtc(
+          payload === 'retardant'
+            ? 'Zoom One, retardant away! Good line.'
+            : 'Zoom One, water drop away!',
+          'tower'
+        );
+      },
+      onFireHit: (fireName, _pct, containedNow, remainingActive, allContained) => {
+        this.audio.playFireHitSizzle(containedNow || allContained);
+        if (allContained) {
+          this.audio.speakAtc(
+            'Fire Control: All firelines contained! Outstanding work, Zoom One.',
+            'tower'
+          );
+        } else if (containedNow) {
+          this.audio.speakAtc(
+            `Fire Control: ${fireName} contained! ${remainingActive} active remaining.`,
+            'tower'
+          );
+        }
+      },
+      onTankEmpty: () => {
+        this.audio.speakAtc(
+          'Fire Control: Tank empty. Skim low over water or route to the RFS refill zone.',
+          'tower'
+        );
+      },
+      onTankRefilled: (capacityL) => {
+        this.audio.playWaterRefill();
+        this.audio.speakAtc(
+          `Tank full, ${Math.round(capacityL).toLocaleString()} litres onboard.`,
+          'tower'
+        );
       }
     });
     this.specialOps = new SpecialOpsManager(this.scene, {
@@ -828,6 +886,12 @@ class FszoomApp {
           ? '🗺️ Place Names: ON'
           : '🗺️ Place Names: OFF';
         this.fallbackBannerTimer = 2.0;
+      },
+      onVrFireDropStart: () => {
+        this.vrFireDropHeld = true;
+      },
+      onVrFireDropEnd: () => {
+        this.vrFireDropHeld = false;
       }
     });
     this.interactor.setLandmarkPinHooks(
@@ -1114,6 +1178,24 @@ class FszoomApp {
     this.btnCatapult.addEventListener('click', () => {
       if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
       this.fireCarrierCatapult();
+    });
+    this.btnFireDrop.addEventListener('click', () => {
+      if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+      this.bushfire.triggerSalvo(1.4);
+    });
+    this.btnFirePayload.addEventListener('click', () => {
+      if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+      this.bushfire.togglePayload();
+      this.syncFirePayloadBtn();
+    });
+    this.btnFireNextWave.addEventListener('click', () => {
+      if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+      this.bushfire.startNextWave(
+        this.physics.state.position,
+        this.physics.state.headingDeg,
+        (x, z) => this.world.sampleSurfaceAt(x, z)
+      );
+      this.audio.speakAtc('Fire Control: New outbreak reported across the sector. Eyes on smoke!', 'tower');
     });
 
     const keyInput = document.getElementById('input-google-key') as HTMLInputElement;
@@ -2302,6 +2384,7 @@ class FszoomApp {
         baseElevationM: coords.baseElevationM
       };
       this.skyCourse.buildForLocation(locConfig);
+      this.bushfire.configureForLocation({ isGoogleTiles: isGoogle });
       this.specialOps.configureForLocation(locConfig);
       this.airTraffic.configureForLocation(locConfig);
       this.airTraffic.setEnabled(this.settings.enableAirTraffic);
@@ -2361,9 +2444,18 @@ class FszoomApp {
     });
   }
 
+  private syncFirePayloadBtn(): void {
+    const isRet = this.bushfire.getPayloadType() === 'retardant';
+    this.btnFirePayload.textContent = isRet ? '🟥 Retardant' : '💧 Water';
+    this.btnFirePayload.classList.toggle('retardant', isRet);
+    this.btnFireDrop.classList.toggle('retardant', isRet);
+  }
+
   private syncScenarioWorldObjects(): void {
     if (this.pureMapView) {
       this.skyCourse.setEnabled(false);
+      this.bushfire.setEnabled(false);
+      this.interactor.setBushfireActive(false);
       this.specialOps.setVisibility(false, false);
       this.world.setProceduralRunwayVisible(false);
       return;
@@ -2373,15 +2465,23 @@ class FszoomApp {
       this.settings.coldAndDark && this.settings.flightMode === 'cockpit_strict';
 
     const showRings = scenario === 'airborne';
+    const showBushfire = scenario === 'bushfire';
     const showCarrier = scenario === 'carrier';
     const showBush = scenario === 'bush_strip';
     const showRunway =
       scenario === 'runway' ||
-      (isColdStrict && scenario !== 'free_flight' && scenario !== 'carrier' && scenario !== 'bush_strip');
+      (isColdStrict &&
+        scenario !== 'free_flight' &&
+        scenario !== 'bushfire' &&
+        scenario !== 'carrier' &&
+        scenario !== 'bush_strip');
 
     this.skyCourse.setEnabled(showRings);
+    this.bushfire.setEnabled(showBushfire);
+    this.interactor.setBushfireActive(showBushfire);
     this.specialOps.setVisibility(showCarrier, showBush);
     this.world.setProceduralRunwayVisible(showRunway);
+    this.syncFirePayloadBtn();
   }
 
   private syncVoiceNavUi(enabled: boolean, statusText: string): void {
@@ -2877,6 +2977,7 @@ class FszoomApp {
       baseElevationM: dest.baseElevationM
     };
     this.skyCourse.buildForLocation(locConfig);
+    this.bushfire.configureForLocation({ isGoogleTiles: this.world.isUsingGoogleTiles });
     this.specialOps.configureForLocation(locConfig);
     this.airTraffic.configureForLocation(locConfig);
     this.airTraffic.setEnabled(!this.pureMapView && this.settings.enableAirTraffic);
@@ -2973,6 +3074,17 @@ class FszoomApp {
     this.world.resetGroundSample();
     this.skyCourse.resetRace();
     this.specialOps.resetOpsState();
+    this.bushfire.setAircraftCapacity(this.settings.aircraftId, this.isSupermanActive());
+    if (scenario === 'bushfire') {
+      this.bushfire.resetMission(
+        startPos,
+        headingDeg,
+        (x, z) => this.world.sampleSurfaceAt(x, z)
+      );
+      this.lastFireTel = null;
+    } else {
+      this.lastFireTel = null;
+    }
     if (!this.renderer.xr.isPresenting) {
       this.camera.fov = 72;
       this.camera.updateProjectionMatrix();
@@ -3203,6 +3315,9 @@ class FszoomApp {
 
         if (catapultKey && this.lastOpsStatus?.onCatapult) {
           this.fireCarrierCatapult();
+        } else if (catapultKey && this.settings.launchScenario === 'bushfire' && !this.pureMapView) {
+          this.bushfire.togglePayload();
+          this.syncFirePayloadBtn();
         }
         this.lastOpsStatus = this.specialOps.update(
           dt,
@@ -3217,6 +3332,26 @@ class FszoomApp {
           this.currentWeather.windSpeedMps
         );
         this.lastCourseTel = this.skyCourse.update(dt, this.physics.state.position);
+        if (this.settings.launchScenario === 'bushfire' && !this.pureMapView) {
+          this.bushfire.setAircraftCapacity(this.settings.aircraftId, supermanActive);
+          const dropHeld =
+            this.interactor.isKeyHeld('KeyZ') ||
+            (this.settings.flightMode !== 'arms_out' && this.interactor.isKeyHeld('Space')) ||
+            this.vrFireDropHeld;
+          this.lastFireTel = this.bushfire.update(
+            dt,
+            this.physics.state.position,
+            this.physics.state.velocity,
+            this.physics.state.aglM,
+            groundY,
+            this.currentWeather.windDirDeg,
+            this.currentWeather.windSpeedMps,
+            dropHeld,
+            (x, z) => this.world.sampleSurfaceAt(x, z)
+          );
+        } else {
+          this.lastFireTel = null;
+        }
         this.lastTrafficSummary = this.airTraffic.update(
           dt,
           this.physics.state.position,
@@ -3327,18 +3462,35 @@ class FszoomApp {
           const pttHint = this.voiceNav.isListening
             ? '🎙️ LISTENING… (Release Grip to Send)'
             : '';
+          const fireHint =
+            this.lastFireTel?.active
+              ? this.lastFireTel.allContained
+                ? `ALL ${this.lastFireTel.totalFires} FIRES CONTAINED!`
+                : `🔥 ${this.lastFireTel.containedCount}/${this.lastFireTel.totalFires} · ${Math.round(
+                    this.lastFireTel.tankLitres
+                  ).toLocaleString()}/${this.lastFireTel.tankCapacityL.toLocaleString()}L ${
+                    this.lastFireTel.payloadType === 'retardant' ? 'RET' : 'H2O'
+                  }${
+                    this.lastFireTel.tankLitres <= 5
+                      ? ` · REFILL ${Math.round(this.lastFireTel.refillBearingDeg)}°`
+                      : ` · ${this.lastFireTel.nearestFireName} ${Math.round(
+                          this.lastFireTel.nearestFireBearingDeg
+                        )}°`
+                  }`
+              : '';
           const bannerHint =
             pttHint ||
             travelHint ||
             this.fallbackBannerText ||
             this.guideBannerHint ||
+            this.lastFireTel?.bannerText ||
             this.lastOpsStatus?.bannerText ||
             this.lastCourseTel?.lastEventText ||
             '';
           this.vrPlaque.update(
             dt,
             this.settings.flightMode,
-            bannerHint || this.interactor.activeStatusHint || courseHint || tileHint,
+            bannerHint || this.interactor.activeStatusHint || fireHint || courseHint || tileHint,
             this.voiceMic.enabled,
             micLevel,
             this.physics.state.warnings[0] || this.physics.state.cautions[0] || '',
@@ -3453,6 +3605,24 @@ class FszoomApp {
 
     // Contextual Catapult Launch button works even in Pure 3D mode when latched on Catapult #1
     this.btnCatapult.classList.toggle('hidden', !Boolean(ops?.onCatapult && !ops.catapultActive));
+    const fireTel = this.lastFireTel;
+    const showFireControls = Boolean(fireTel && fireTel.active && !this.pureMapView);
+    this.btnFireDrop.classList.toggle('hidden', !showFireControls || fireTel!.allContained);
+    this.btnFirePayload.classList.toggle('hidden', !showFireControls || fireTel!.allContained);
+    this.btnFireNextWave.classList.toggle('hidden', !showFireControls || !fireTel!.allContained);
+    if (showFireControls && fireTel) {
+      const isRet = fireTel.payloadType === 'retardant';
+      const empty = fireTel.tankLitres <= 5;
+      this.btnFireDrop.classList.toggle('empty', empty);
+      this.btnFireDrop.classList.toggle('retardant', isRet && !empty);
+      this.btnFireDrop.textContent = empty
+        ? '⚠️ REFILL TANK'
+        : isRet
+        ? '🟥 DROP RET (Z)'
+        : '💧 DROP (Z)';
+      this.btnFirePayload.classList.toggle('retardant', isRet);
+      this.btnFirePayload.textContent = isRet ? '🟥 Retardant' : '💧 Water';
+    }
 
     // G-Force blackout / redout vignette applies even in Pure 3D Cockpit mode
     if (s.blackoutAlpha > 0.02) {
@@ -3553,17 +3723,59 @@ class FszoomApp {
       this.hudTrafficBadge.textContent = this.lastTrafficSummary.label;
     }
 
-    // Sky-Rings Race Card + Carrier / Bush Ops Status
+    // Sky-Rings Race Card + Bushfire Season + Carrier / Bush Ops Status
     const course = this.lastCourseTel;
+    const fire = this.lastFireTel;
+    const showFireCard = Boolean(fire && fire.active);
     const showMission = Boolean(
-      (course && course.active) ||
+      showFireCard ||
+        (course && course.active) ||
         ops?.catapultReadyHint ||
         ops?.meatballStatus ||
         ops?.onBushStrip
     );
     this.missionHudCard.classList.toggle('hidden', !showMission);
     if (showMission) {
-      if (course && course.active) {
+      if (showFireCard && fire) {
+        const tankPct =
+          fire.tankCapacityL > 0 ? Math.round((fire.tankLitres / fire.tankCapacityL) * 100) : 0;
+        const payloadTag = fire.payloadType === 'retardant' ? 'RETARDANT' : 'WATER';
+        this.hudRaceGate.textContent = fire.allContained
+          ? `🏆 WAVE ${fire.waveNumber} CLEAR (${fire.totalFires}/${fire.totalFires})`
+          : `🔥 ${fire.containedCount}/${fire.totalFires} CONTAINED · W${fire.waveNumber}`;
+        this.hudRaceTimer.textContent = `${Math.round(fire.tankLitres).toLocaleString()} L (${tankPct}%)`;
+        if (fire.isRefilling) {
+          this.hudRaceNext.textContent =
+            fire.payloadType === 'retardant'
+              ? '🟥 REFILLING PHOS-CHEK RETARDANT...'
+              : '💧 SCOOPING WATER...';
+        } else if (fire.allContained) {
+          this.hudRaceNext.textContent = `Dropped ${fire.totalLitresDropped.toLocaleString()} L total · Click Next Outbreak!`;
+        } else if (fire.tankLitres <= 5) {
+          this.hudRaceNext.textContent = `⚠️ TANK EMPTY · Refill Zone ${formatDistanceKm(
+            fire.refillDistM / 1000,
+            units,
+            2
+          )} · HDG ${Math.round(fire.refillBearingDeg).toString().padStart(3, '0')}° (or skim water!)`;
+        } else {
+          this.hudRaceNext.textContent = `${fire.nearestFireName} (${fire.nearestFireIntensityPct}%) · ${formatDistanceKm(
+            fire.nearestFireDistM / 1000,
+            units,
+            2
+          )} · HDG ${Math.round(fire.nearestFireBearingDeg).toString().padStart(3, '0')}° · ${payloadTag}`;
+        }
+        const fireOpsMsg = fire.isDropping
+          ? fire.payloadType === 'retardant'
+            ? '🟥 DROPPING PHOS-CHEK RETARDANT!'
+            : '💧 DROPPING WATER + WETTING AGENT!'
+          : `Refill Zone: ${formatDistanceKm(
+              fire.refillDistM / 1000,
+              units,
+              2
+            )} · HDG ${Math.round(fire.refillBearingDeg).toString().padStart(3, '0')}° · Z=Drop · C=Switch`;
+        this.hudOpsStatus.textContent = fireOpsMsg;
+        this.hudOpsStatus.classList.remove('hidden');
+      } else if (course && course.active) {
         const bestStr = course.bestSec ? ` · BEST ${this.skyCourse.formatTime(course.bestSec)}` : '';
         this.hudRaceGate.textContent = course.finished
           ? `COURSE FINISHED${bestStr}`
@@ -3574,18 +3786,23 @@ class FszoomApp {
           : `Next Ring: ${formatDistanceKm(course.distToNextM / 1000, units, 2)} · Bearing ${Math.round(course.bearingDeg)
               .toString()
               .padStart(3, '0')}°${bestStr}`;
+        const opsMsg =
+          ops?.catapultReadyHint ||
+          ops?.meatballStatus ||
+          (ops?.onBushStrip ? 'BACKCOUNTRY STOL STRIP · Short-Field Landing Zone' : '');
+        this.hudOpsStatus.textContent = opsMsg;
+        this.hudOpsStatus.classList.toggle('hidden', !opsMsg);
       } else {
         this.hudRaceGate.textContent = ops?.onCarrierDeck ? 'USS FSZOOM CVN-78' : 'STOL BUSH OPS';
         this.hudRaceTimer.textContent = '';
         this.hudRaceNext.textContent = '';
+        const opsMsg =
+          ops?.catapultReadyHint ||
+          ops?.meatballStatus ||
+          (ops?.onBushStrip ? 'BACKCOUNTRY STOL STRIP · Short-Field Landing Zone' : '');
+        this.hudOpsStatus.textContent = opsMsg;
+        this.hudOpsStatus.classList.toggle('hidden', !opsMsg);
       }
-
-      const opsMsg =
-        ops?.catapultReadyHint ||
-        ops?.meatballStatus ||
-        (ops?.onBushStrip ? 'BACKCOUNTRY STOL STRIP · Short-Field Landing Zone' : '');
-      this.hudOpsStatus.textContent = opsMsg;
-      this.hudOpsStatus.classList.toggle('hidden', !opsMsg);
     }
 
     // Center-top celebration / Super-Superman travel / fallback banner
@@ -3599,7 +3816,13 @@ class FszoomApp {
           units
         )}`
       : '';
-    const banner = tfBanner || this.fallbackBannerText || ops?.bannerText || course?.lastEventText || '';
+    const banner =
+      tfBanner ||
+      this.fallbackBannerText ||
+      fire?.bannerText ||
+      ops?.bannerText ||
+      course?.lastEventText ||
+      '';
     if (banner) {
       this.eventBanner.textContent = banner;
       this.eventBanner.classList.remove('hidden');

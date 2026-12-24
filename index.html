@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
-    <title>Fszoom v1.6.0 — Flight Simulator Zoom (VR &amp; Desktop)</title>
+    <title>Fszoom v1.7.0 — Flight Simulator Zoom (VR &amp; Desktop)</title>
     <link
       rel="icon"
       type="image/svg+xml"
@@ -77,6 +77,9 @@
     <!-- Top-right Floating ? & Cog Menu (all controls tucked behind the Cog icon!) -->
     <div id="topbar-actions" class="hidden">
       <button id="btn-catapult" class="btn-catapult hidden" type="button" data-tip="Fire USS Fszoom Steam Catapult #1 (Key C)">🔥 Catapult</button>
+      <button id="btn-fire-drop" class="btn-fire-drop hidden" type="button" data-tip="Release Water / Fire Retardant salvo (Key Z, or Space in cockpit; VR Left Trigger)">💧 DROP (Z)</button>
+      <button id="btn-fire-payload" class="btn-fire-payload hidden" type="button" data-tip="Switch between Water + Wetting Agent and Phos-Chek Pink Fire Retardant (Key C)">💧 Water</button>
+      <button id="btn-fire-next-wave" class="btn-fire-drop hidden" type="button" data-tip="Spawn a fresh outbreak of 5 bushfires in this sector">🔥 Next Outbreak</button>
       <button
         id="btn-voice-nav-fab"
         class="fab-icon-btn fab-voice-btn"
@@ -235,7 +238,7 @@
       <div class="modal-shell">
         <header class="modal-header">
           <div class="header-title-wrap">
-            <h1>Fszoom <span id="app-version-label" class="ver-tag">v1.6.0</span></h1>
+            <h1>Fszoom <span id="app-version-label" class="ver-tag">v1.7.0</span></h1>
             <p class="subtitle">Flight Simulator Zoom · WebXR &amp; Desktop</p>
             <span id="menu-status" class="menu-status-inline hidden"></span>
           </div>
@@ -372,6 +375,16 @@
                       data-tip="Start airborne aligned with a 7-gate floating Sky-Ring timed air-race course and landmark pins."
                     >
                       Airborne Scenic (Sky-Rings)
+                    </button>
+                    <button
+                      type="button"
+                      class="custom-select-option"
+                      role="option"
+                      aria-selected="false"
+                      data-value="bushfire"
+                      data-tip="Australian aerial firefighting! Hunt rising smoke plumes, drop Water or Phos-Chek Fire Retardant onto active firelines to contain them, and skim low over water or fly through the RFS Refill Zone to reload."
+                    >
+                      🔥 Bushfire Season (Water-Bomber)
                     </button>
                     <button
                       type="button"
@@ -633,6 +646,7 @@
             <h2 style="margin-top: 14px;">🚀 Cold &amp; Dark, Carrier &amp; Bush Ops</h2>
             <ul class="help-bullets">
               <li><strong>Cold &amp; Dark Start (Strict):</strong> Flip <strong>Master (<kbd>M</kbd>)</strong> → <strong>Avionics (<kbd>V</kbd>)</strong> → push <strong>Mixture Rich (<kbd>U</kbd>)</strong> on props → tap/hold <strong>Starter (<kbd>I</kbd>)</strong> → release <strong>Park Brake (<kbd>P</kbd>)</strong>!</li>
+              <li><strong>🔥 Bushfire Season (Water-Bomber):</strong> Hunt rising smoke plumes across 5 firelines! Line up the glowing ground CCIP reticle and press <kbd>Z</kbd> (or <kbd>Space</kbd> in cockpit / VR Left Trigger / voice <em>"Drop water"</em>) to release a salvo. Press <kbd>C</kbd> (or voice <em>"Switch to retardant"</em>) to toggle between <strong>Water + Wetting Agent</strong> and <strong>Phos-Chek Pink Fire Retardant</strong> (1.45× knockdown + 35s barrier). Skim low over water or fly through the glowing cyan <strong>RFS Refill Zone</strong> to reload!</li>
               <li><strong>USS Fszoom Carrier:</strong> Push full throttle (&gt;85%) or press <kbd>C</kbd> / click <em>Catapult Launch</em>. On landing, follow the glowing port-side <strong>Fresnel "Meatball"</strong> and touch down across the 4 stern wires to trap!</li>
               <li><strong>STOL Bush Strip:</strong> Extend full Flaps (<kbd>]</kbd>) in the Carbon Cub, touch down slow (~35 kt), and brake short to score your rollout distance in feet.</li>
               <li><strong>ANC Engine Volume:</strong> Use the top-right 🔊 slider or Mute button to dial down engine roar so ATC radio chatter stays crystal clear.</li>

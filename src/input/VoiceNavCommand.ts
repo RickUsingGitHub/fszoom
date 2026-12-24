@@ -38,6 +38,8 @@ export interface VoiceNavCallbacks {
   onNextFact?: () => void;
   onClearPins?: () => void;
   onStopSpeaking?: () => void;
+  onFireDrop?: (payload?: 'water' | 'retardant') => void;
+  onFirePayload?: (payload: 'water' | 'retardant') => void;
   onCancel?: () => void;
   onStatusChange?: (enabled: boolean, statusText: string) => void;
   onDebugLog?: (event: string, data: Record<string, unknown>) => void;
@@ -53,6 +55,10 @@ const FACTS_REGEX =
   /\b(?:interesting\s+facts?|fun\s+facts?|tell\s+me\s+(?:a|some)\s+facts?|tell\s+me\s+about\s+(?:this\s+place|here)|what(?:'s|\s+is)\s+interesting\s+(?:here|about\s+here))\b/i;
 const CLEAR_PINS_REGEX = /\b(?:clear|hide|remove)\s+(?:the\s+)?pins?\b/i;
 const STOP_SPEAKING_REGEX = /\b(?:stop\s+talking|be\s+quiet|mute\s+guide|stop\s+guide)\b/i;
+const DROP_RETARDANT_REGEX = /\b(?:drop|release)\s+(?:the\s+)?(?:fire\s+)?retardant\b/i;
+const DROP_WATER_REGEX = /\b(?:drop|release)\s+(?:the\s+)?water\b|\bwater\s*bomb\b|\bdrop\s+now\b/i;
+const SWITCH_RETARDANT_REGEX = /\b(?:switch\s+to|use|select|load)\s+(?:fire\s+)?retardant\b/i;
+const SWITCH_WATER_REGEX = /\b(?:switch\s+to|use|select|load)\s+water\b/i;
 const CANCEL_REGEX = /\b(?:stop|cancel|abort)\b/i;
 
 export class VoiceNavCommand {
@@ -240,6 +246,18 @@ export class VoiceNavCommand {
             this.statusText = 'Finding facts...';
             this.cb.onStatusChange?.(true, this.statusText);
             this.cb.onFacts?.();
+          } else if (DROP_RETARDANT_REGEX.test(phrase)) {
+            this.lastCommandAt = now;
+            this.cb.onFireDrop?.('retardant');
+          } else if (DROP_WATER_REGEX.test(phrase)) {
+            this.lastCommandAt = now;
+            this.cb.onFireDrop?.('water');
+          } else if (SWITCH_RETARDANT_REGEX.test(phrase)) {
+            this.lastCommandAt = now;
+            this.cb.onFirePayload?.('retardant');
+          } else if (SWITCH_WATER_REGEX.test(phrase)) {
+            this.lastCommandAt = now;
+            this.cb.onFirePayload?.('water');
           } else if (CANCEL_REGEX.test(phrase)) {
             this.lastCommandAt = now;
             this.cb.onCancel?.();

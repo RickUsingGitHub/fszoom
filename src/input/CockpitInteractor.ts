@@ -93,6 +93,10 @@ export class CockpitInteractor {
   private onVrVoicePttStart?: () => void;
   private onVrVoicePttEnd?: () => void;
   private onTogglePlaceLabels?: () => void;
+  private onVrFireDropStart?: () => void;
+  private onVrFireDropEnd?: () => void;
+  private bushfireActive = false;
+  private vrDropHand: number | null = null;
   private controllerHandedness: Array<'left' | 'right' | 'none'> = ['none', 'none'];
   private voicePttHand: number | null = null;
   private onPinRaycast?: (raycaster: THREE.Raycaster) => number;
@@ -207,6 +211,8 @@ export class CockpitInteractor {
     onVrVoicePttStart?: () => void;
     onVrVoicePttEnd?: () => void;
     onTogglePlaceLabels?: () => void;
+    onVrFireDropStart?: () => void;
+    onVrFireDropEnd?: () => void;
   }): void {
     if (hooks.onToggleHideAircraft) this.onToggleHideAircraft = hooks.onToggleHideAircraft;
     if (hooks.onTogglePureMapView) this.onTogglePureMapView = hooks.onTogglePureMapView;
@@ -216,6 +222,16 @@ export class CockpitInteractor {
     if (hooks.onVrVoicePttStart) this.onVrVoicePttStart = hooks.onVrVoicePttStart;
     if (hooks.onVrVoicePttEnd) this.onVrVoicePttEnd = hooks.onVrVoicePttEnd;
     if (hooks.onTogglePlaceLabels) this.onTogglePlaceLabels = hooks.onTogglePlaceLabels;
+    if (hooks.onVrFireDropStart) this.onVrFireDropStart = hooks.onVrFireDropStart;
+    if (hooks.onVrFireDropEnd) this.onVrFireDropEnd = hooks.onVrFireDropEnd;
+  }
+
+  public setBushfireActive(active: boolean): void {
+    this.bushfireActive = active;
+    if (!active && this.vrDropHand !== null) {
+      this.vrDropHand = null;
+      this.onVrFireDropEnd?.();
+    }
   }
 
   public setLandmarkPinHooks(
@@ -845,6 +861,28 @@ export class CockpitInteractor {
         if (pinIdx >= 0) {
           this.onPinClick?.(pinIdx);
           this.pulseHaptics(handIndex, 0.4, 24);
+          return;
+        }
+      }
+      if (this.bushfireActive) {
+        let handed = this.controllerHandedness[handIndex];
+        if (handed === 'none') {
+          const xrSession = this.renderer.xr.getSession();
+          if (xrSession) {
+            let idx = 0;
+            for (const src of xrSession.inputSources) {
+              if (idx === handIndex) {
+                if (src.handedness === 'left' || src.handedness === 'right') handed = src.handedness;
+                break;
+              }
+              idx++;
+            }
+          }
+        }
+        if (this.currentMode !== 'arms_out' || handed === 'left') {
+          this.vrDropHand = handIndex;
+          this.pulseHaptics(handIndex, 0.5, 45);
+          this.onVrFireDropStart?.();
         }
       }
       return;
@@ -906,6 +944,10 @@ export class CockpitInteractor {
   }
 
   private onVrGrabEnd(handIndex: number): void {
+    if (this.vrDropHand === handIndex) {
+      this.vrDropHand = null;
+      this.onVrFireDropEnd?.();
+    }
     this.endGrab(handIndex);
   }
 
@@ -995,6 +1037,10 @@ export class CockpitInteractor {
       return true;
     }
     return false;
+  }
+
+  public isKeyHeld(code: string): boolean {
+    return this.keysPressed.has(code);
   }
 
   public updateDesktopLookOnly(dt: number): void {

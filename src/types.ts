@@ -169,7 +169,7 @@ export type WeatherMode = 'live' | 'clear' | 'partly_cloudy' | 'overcast' | 'rai
 
 export type LightingMode = 'live' | 'sunrise' | 'day' | 'golden' | 'night' | 'custom';
 
-export type LaunchScenario = 'free_flight' | 'airborne' | 'carrier' | 'bush_strip' | 'runway';
+export type LaunchScenario = 'free_flight' | 'airborne' | 'bushfire' | 'carrier' | 'bush_strip' | 'runway';
 
 export interface LiveWeatherState {
   mode: WeatherMode;

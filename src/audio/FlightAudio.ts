@@ -412,6 +412,118 @@ export class FlightAudio {
     osc.stop(now + 0.75);
   }
 
+  public playWaterDrop(isRetardant = false): void {
+    if (this.paused || !this.ctx || !this.masterGain) return;
+    const now = this.ctx.currentTime;
+    // Belly-tank door hydraulic thump
+    const thump = this.ctx.createOscillator();
+    const thumpG = this.ctx.createGain();
+    thump.type = 'sine';
+    thump.frequency.setValueAtTime(125, now);
+    thump.frequency.exponentialRampToValueAtTime(48, now + 0.14);
+    thumpG.gain.setValueAtTime(0.45, now);
+    thumpG.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
+    thump.connect(thumpG);
+    thumpG.connect(this.masterGain);
+    thump.start(now);
+    thump.stop(now + 0.2);
+
+    // Pressurized cascading water / slurry whoosh
+    const dur = 1.3;
+    const buf = this.ctx.createBuffer(1, Math.floor(this.ctx.sampleRate * dur), this.ctx.sampleRate);
+    const ch = buf.getChannelData(0);
+    for (let i = 0; i < ch.length; i++) {
+      const t = i / ch.length;
+      const env = Math.sin(Math.min(1, t * 10) * Math.PI * 0.5) * Math.pow(1 - t, 0.75);
+      ch[i] = (Math.random() * 2 - 1) * env * 0.85;
+    }
+    const src = this.ctx.createBufferSource();
+    src.buffer = buf;
+    const bp = this.ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.Q.value = isRetardant ? 1.1 : 0.75;
+    bp.frequency.setValueAtTime(isRetardant ? 760 : 920, now);
+    bp.frequency.exponentialRampToValueAtTime(isRetardant ? 200 : 250, now + dur);
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0.55, now);
+    g.gain.exponentialRampToValueAtTime(0.01, now + dur);
+    src.connect(bp);
+    bp.connect(g);
+    g.connect(this.masterGain);
+    src.start(now);
+  }
+
+  public playFireHitSizzle(contained = false): void {
+    if (this.paused || !this.ctx || !this.masterGain) return;
+    const now = this.ctx.currentTime;
+    const dur = 0.65;
+    const buf = this.ctx.createBuffer(1, Math.floor(this.ctx.sampleRate * dur), this.ctx.sampleRate);
+    const ch = buf.getChannelData(0);
+    for (let i = 0; i < ch.length; i++) {
+      const t = i / ch.length;
+      const env = Math.sin(Math.min(1, t * 6) * Math.PI * 0.5) * Math.pow(1 - t, 1.0);
+      ch[i] = (Math.random() * 2 - 1) * env * 0.6;
+    }
+    const src = this.ctx.createBufferSource();
+    src.buffer = buf;
+    const bp = this.ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.setValueAtTime(2400, now);
+    bp.Q.value = 1.0;
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0.32, now);
+    g.gain.exponentialRampToValueAtTime(0.005, now + dur);
+    src.connect(bp);
+    bp.connect(g);
+    g.connect(this.masterGain);
+    src.start(now);
+
+    if (contained) {
+      const notes = [587.33, 880.0];
+      notes.forEach((freq, i) => {
+        if (!this.ctx || !this.masterGain) return;
+        const osc = this.ctx.createOscillator();
+        const og = this.ctx.createGain();
+        osc.type = 'sine';
+        const t0 = now + i * 0.1;
+        osc.frequency.setValueAtTime(freq, t0);
+        og.gain.setValueAtTime(0.28, t0);
+        og.gain.exponentialRampToValueAtTime(0.001, t0 + 0.36);
+        osc.connect(og);
+        og.connect(this.masterGain);
+        osc.start(t0);
+        osc.stop(t0 + 0.38);
+      });
+    }
+  }
+
+  public playWaterRefill(): void {
+    if (this.paused || !this.ctx || !this.masterGain) return;
+    const now = this.ctx.currentTime;
+    const dur = 0.55;
+    const buf = this.ctx.createBuffer(1, Math.floor(this.ctx.sampleRate * dur), this.ctx.sampleRate);
+    const ch = buf.getChannelData(0);
+    for (let i = 0; i < ch.length; i++) {
+      const t = i / ch.length;
+      const env = Math.sin(t * Math.PI);
+      ch[i] = (Math.random() * 2 - 1) * env * 0.65;
+    }
+    const src = this.ctx.createBufferSource();
+    src.buffer = buf;
+    const bp = this.ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.setValueAtTime(450, now);
+    bp.frequency.exponentialRampToValueAtTime(1150, now + dur);
+    bp.Q.value = 1.2;
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0.4, now);
+    g.gain.exponentialRampToValueAtTime(0.005, now + dur);
+    src.connect(bp);
+    bp.connect(g);
+    g.connect(this.masterGain);
+    src.start(now);
+  }
+
   public playRadioSquelch(kind: 'ptt' | 'tail' = 'tail', forceInMenu = false): void {
     if ((!forceInMenu && this.paused) || !this.ctx || !this.radioMasterGain) return;
     const now = this.ctx.currentTime;
