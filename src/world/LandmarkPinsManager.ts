@@ -33,6 +33,8 @@ export class LandmarkPinsManager {
   public readonly root = new THREE.Group();
 
   private pins: LandmarkPinEntry[] = [];
+  private clickableObjects: THREE.Object3D[] = [];
+  private hoveredIndex = -1;
   private activeIndex = -1;
   private animClock = 0;
 
@@ -184,6 +186,12 @@ export class LandmarkPinsManager {
       labelSprite.renderOrder = 15;
       group.add(labelSprite);
 
+      // Tag pin meshes & floating label for desktop click + VR trigger raycasting
+      for (const hitObj of [beamMesh, cone, sphere, innerDot, innerRing, labelSprite]) {
+        hitObj.userData.landmarkPinIndex = idx;
+        this.clickableObjects.push(hitObj);
+      }
+
       this.root.add(group);
       this.pins.push({
         landmark: lm,
@@ -239,6 +247,26 @@ export class LandmarkPinsManager {
     this.root.visible = visible;
   }
 
+  public hasPins(): boolean {
+    return this.pins.length > 0 && this.root.visible;
+  }
+
+  public setHoveredIndex(index: number): void {
+    this.hoveredIndex = index;
+  }
+
+  public raycast(raycaster: THREE.Raycaster): number {
+    if (!this.hasPins() || this.clickableObjects.length === 0) return -1;
+    const hits = raycaster.intersectObjects(this.clickableObjects, false);
+    for (let i = 0; i < hits.length; i++) {
+      const idx = hits[i].object.userData.landmarkPinIndex;
+      if (typeof idx === 'number' && idx >= 0 && idx < this.pins.length) {
+        return idx;
+      }
+    }
+    return -1;
+  }
+
   public clear(): void {
     for (const p of this.pins) {
       this.root.remove(p.group);
@@ -249,6 +277,8 @@ export class LandmarkPinsManager {
       p.labelTex.dispose();
     }
     this.pins.length = 0;
+    this.clickableObjects.length = 0;
+    this.hoveredIndex = -1;
     this.activeIndex = -1;
   }
 
@@ -285,7 +315,8 @@ export class LandmarkPinsManager {
       // Distance-adaptive scale so pins remain bold & legible near and across the skyline
       const dist = Math.hypot(x - cameraPos.x, p.baseY + 80 - cameraPos.y, z - cameraPos.z);
       const baseScale = THREE.MathUtils.clamp(dist / 360, 0.72, 7.2);
-      const targetScale = baseScale * (p.active ? 1.32 : 0.92);
+      const hoverBoost = i === this.hoveredIndex ? 1.12 : 1.0;
+      const targetScale = baseScale * (p.active ? 1.32 : 0.92) * hoverBoost;
       p.lastScale = THREE.MathUtils.lerp(p.lastScale, targetScale, 1 - Math.exp(-dt * 8));
       p.group.scale.setScalar(p.lastScale);
 

@@ -608,6 +608,13 @@ class FszoomApp {
         void this.exitVrToScreen();
       }
     });
+    this.interactor.setLandmarkPinHooks(
+      (raycaster) => this.landmarkPins.raycast(raycaster),
+      (index) => {
+        void this.handleLandmarkPinClicked(index);
+      },
+      (index) => this.landmarkPins.setHoveredIndex(index)
+    );
     this.interactor.setSeatHeightOffset(this.settings.seatHeightOffsetM);
     this.interactor.setVrPanelHooks(
       this.vrPlaque.root,
@@ -2213,6 +2220,38 @@ class FszoomApp {
     }
     const nextIdx = (this.activeGuideIndex + 1) % this.activeGuideLandmarks.length;
     this.showAndSpeakFact(nextIdx);
+  }
+
+  private async handleLandmarkPinClicked(index: number): Promise<void> {
+    const lm = this.activeGuideLandmarks[index];
+    if (!lm) return;
+    this.activeGuideIndex = index;
+    this.landmarkPins.setActiveIndex(index);
+
+    if (lm.summary) {
+      this.showAndSpeakFact(index);
+      return;
+    }
+
+    const seq = ++this.guideRequestSeq;
+    const distPart = lm.distM >= 20 ? `${formatDistance(lm.distM)} ${lm.cardinal}` : 'right below';
+    if (!this.pureMapView && !this.renderer.xr.isPresenting) {
+      this.guideBadge.textContent = '💡 LOADING FACT';
+      this.guideTitle.textContent = lm.title;
+      this.guideMeta.textContent = `· ${distPart}`;
+      this.guideText.textContent = 'Fetching Wikipedia summary…';
+      this.guideThumb.classList.add('hidden');
+      this.btnGuideNext.classList.add('hidden');
+      this.btnGuideFly.classList.toggle('hidden', lm.distM < 120);
+      this.linkGuideWiki.classList.add('hidden');
+      this.btnGuideClearPins.classList.remove('hidden');
+      this.guideCard.classList.remove('hidden');
+    }
+
+    const enriched = await this.placeGuide.ensureLandmarkSummary(lm);
+    if (seq !== this.guideRequestSeq || !this.activeGuideLandmarks[index]) return;
+    this.activeGuideLandmarks[index] = enriched;
+    this.showAndSpeakFact(index);
   }
 
   private showAndSpeakFact(index: number): void {

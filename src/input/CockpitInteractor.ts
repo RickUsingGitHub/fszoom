@@ -83,6 +83,13 @@ export class CockpitInteractor {
   private onToggleHideAircraft?: () => void;
   private onTogglePureMapView?: () => void;
   private onExitVrSession?: () => void;
+  private onPinRaycast?: (raycaster: THREE.Raycaster) => number;
+  private onPinClick?: (index: number) => void;
+  private onPinHover?: (index: number) => void;
+  private leftDownX = 0;
+  private leftDownY = 0;
+  private leftDownPinIdx = -1;
+  private lastHoveredPinIdx = -1;
 
   // Superman mode state
   private supermanPose: SupermanPose = 'hover';
@@ -182,6 +189,23 @@ export class CockpitInteractor {
     if (hooks.onToggleHideAircraft) this.onToggleHideAircraft = hooks.onToggleHideAircraft;
     if (hooks.onTogglePureMapView) this.onTogglePureMapView = hooks.onTogglePureMapView;
     if (hooks.onExitVrSession) this.onExitVrSession = hooks.onExitVrSession;
+  }
+
+  public setLandmarkPinHooks(
+    onRaycast: (raycaster: THREE.Raycaster) => number,
+    onClick: (index: number) => void,
+    onHover?: (index: number) => void
+  ): void {
+    this.onPinRaycast = onRaycast;
+    this.onPinClick = onClick;
+    this.onPinHover = onHover;
+  }
+
+  private raycastLandmarkPinFromCamera(): number {
+    if (!this.onPinRaycast) return -1;
+    this.raycaster.setFromCamera(this.pointerNdc, this.camera);
+    this.raycaster.far = 25000;
+    return this.onPinRaycast(this.raycaster);
   }
 
   public setInitialSupermanPose(pose: SupermanPose): void {
@@ -334,6 +358,12 @@ export class CockpitInteractor {
     this.targetLookPitch = 0;
     this.pendingSteerYaw = 0;
     this.pendingSteerPitch = 0;
+    this.leftDownPinIdx = -1;
+    if (this.lastHoveredPinIdx !== -1) {
+      this.lastHoveredPinIdx = -1;
+      this.onPinHover?.(-1);
+    }
+    this.domElement.style.cursor = '';
   }
 
   public clearTransientInputs(): void {
@@ -347,6 +377,12 @@ export class CockpitInteractor {
     this.mouseMiddleDown = false;
     this.pendingSteerYaw = 0;
     this.pendingSteerPitch = 0;
+    this.leftDownPinIdx = -1;
+    if (this.lastHoveredPinIdx !== -1) {
+      this.lastHoveredPinIdx = -1;
+      this.onPinHover?.(-1);
+    }
+    this.domElement.style.cursor = '';
   }
 
   private setupVrControllers(): void {
@@ -495,6 +531,12 @@ export class CockpitInteractor {
       if (document.activeElement instanceof HTMLElement && document.activeElement !== document.body) {
         document.activeElement.blur();
       }
+      if (e.button === 0) {
+        this.leftDownX = e.clientX;
+        this.leftDownY = e.clientY;
+        this.updatePointerNdc(e);
+        this.leftDownPinIdx = this.raycastLandmarkPinFromCamera();
+      }
       if (this.desktopSupermanActive && !this.superTravelActive) {
         if (e.button === 0) {
           this.mouseLeftDown = true;
@@ -522,6 +564,7 @@ export class CockpitInteractor {
       this.updatePointerNdc(e);
       const hit = this.raycastFromCamera();
       if (hit) {
+        this.leftDownPinIdx = -1; // Cockpit controls take priority over distant 3D pins
         this.startGrab(hit, -1, new THREE.Vector3(), new THREE.Quaternion(), e.clientX, e.clientY);
       } else {
         this.isFreeLooking = true;
@@ -560,13 +603,30 @@ export class CockpitInteractor {
 
       if (this.desktopSupermanActive && !this.superTravelActive) {
         if (this.mouseLeftDown || this.mouseRightDown || this.mouseMiddleDown) {
+          if (this.lastHoveredPinIdx !== -1) {
+            this.lastHoveredPinIdx = -1;
+            this.onPinHover?.(-1);
+            this.domElement.style.cursor = '';
+          }
           this.pendingSteerYaw -= e.movementX * lookSens;
           this.pendingSteerPitch -= e.movementY * lookSens;
+        } else if (!this.renderer.xr.isPresenting) {
+          const pinIdx = this.raycastLandmarkPinFromCamera();
+          if (pinIdx !== this.lastHoveredPinIdx) {
+            this.lastHoveredPinIdx = pinIdx;
+            this.onPinHover?.(pinIdx);
+            this.domElement.style.cursor = pinIdx >= 0 ? 'pointer' : '';
+          }
         }
         return;
       }
 
       if (this.isFreeLooking) {
+        if (this.lastHoveredPinIdx !== -1) {
+          this.lastHoveredPinIdx = -1;
+          this.onPinHover?.(-1);
+          this.domElement.style.cursor = '';
+        }
         if (this.currentMode === 'arms_out' || this.hideAircraftDesktop || this.superTravelActive) {
           // Unlimited 360° yaw — no ±180° wall!
           this.targetLookYaw -= e.movementX * lookSens;
@@ -583,10 +643,28 @@ export class CockpitInteractor {
       const mouseGrab = this.activeGrabs.get(-1);
       if (mouseGrab) {
         mouseGrab.startHandPos.set(e.clientX, e.clientY, 0);
+      } else if (!this.renderer.xr.isPresenting) {
+        const pinIdx = this.raycastLandmarkPinFromCamera();
+        if (pinIdx !== this.lastHoveredPinIdx) {
+          this.lastHoveredPinIdx = pinIdx;
+          this.onPinHover?.(pinIdx);
+          this.domElement.style.cursor = pinIdx >= 0 ? 'pointer' : '';
+        }
       }
     });
 
     window.addEventListener('pointerup', (e) => {
+      let clickedPinIdx = -1;
+      if (e.button === 0) {
+        if (
+          this.leftDownPinIdx >= 0 &&
+          Math.hypot(e.clientX - this.leftDownX, e.clientY - this.leftDownY) < 6
+        ) {
+          clickedPinIdx = this.leftDownPinIdx;
+        }
+        this.leftDownPinIdx = -1;
+      }
+
       if (e.button === 0 || (e.buttons & 1) === 0) this.mouseLeftDown = false;
       if (e.button === 2 || (e.buttons & 2) === 0) this.mouseRightDown = false;
       if (e.button === 1 || (e.buttons & 4) === 0) this.mouseMiddleDown = false;
@@ -594,6 +672,7 @@ export class CockpitInteractor {
       if (this.desktopSupermanActive && !this.superTravelActive) {
         this.isFreeLooking = this.mouseLeftDown || this.mouseRightDown || this.mouseMiddleDown;
         this.endGrab(-1);
+        if (clickedPinIdx >= 0) this.onPinClick?.(clickedPinIdx);
         return;
       }
 
@@ -605,6 +684,7 @@ export class CockpitInteractor {
           this.isFreeLooking = false;
         }
         this.endGrab(-1);
+        if (clickedPinIdx >= 0) this.onPinClick?.(clickedPinIdx);
       }
     });
   }
@@ -678,8 +758,22 @@ export class CockpitInteractor {
   private onVrGrabStart(handIndex: number): void {
     const panelOnly = this.currentMode === 'arms_out';
     const hit = this.raycastOrProximityFromController(handIndex, panelOnly);
-    if (!hit) return;
     const ctrl = this.controllers[handIndex];
+    if (!hit) {
+      if (this.onPinRaycast && ctrl) {
+        this._tempMatrix.identity().extractRotation(ctrl.matrixWorld);
+        this.raycaster.ray.origin.setFromMatrixPosition(ctrl.matrixWorld);
+        this.raycaster.ray.direction.set(0, 0, -1).applyMatrix4(this._tempMatrix);
+        this.raycaster.far = 25000;
+        this.raycaster.camera = this.camera;
+        const pinIdx = this.onPinRaycast(this.raycaster);
+        if (pinIdx >= 0) {
+          this.onPinClick?.(pinIdx);
+          this.pulseHaptics(handIndex, 0.4, 24);
+        }
+      }
+      return;
+    }
     this.startGrab(
       hit,
       handIndex,

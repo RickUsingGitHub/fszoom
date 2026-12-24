@@ -117,6 +117,8 @@ export class WorldManager {
     uOvercast: { value: number };
     uFogDensity: { value: number };
     uLightning: { value: number };
+    uCloudScroll: { value: THREE.Vector2 };
+    uCloudCenter: { value: THREE.Vector2 };
   } | null = null;
   private rainLines: THREE.LineSegments | null = null;
   private rainMat: THREE.LineBasicMaterial | null = null;
@@ -334,7 +336,9 @@ export class WorldManager {
       uCloudCover: { value: 0.48 },
       uOvercast: { value: 0.0 },
       uFogDensity: { value: 0.000048 },
-      uLightning: { value: 0.0 }
+      uLightning: { value: 0.0 },
+      uCloudScroll: { value: new THREE.Vector2(0, 0) },
+      uCloudCenter: { value: new THREE.Vector2(0, 0) }
     };
 
     const cloudMat = new THREE.ShaderMaterial({
@@ -346,9 +350,12 @@ export class WorldManager {
         uniform vec3 uSunDir;
         uniform float uCloudCover;
         uniform float uOvercast;
+        uniform vec2 uCloudScroll;
+        uniform vec2 uCloudCenter;
         varying vec2 vUv;
         varying float vHeightNorm;
         varying float vDist;
+        varying float vHorizDist;
         varying float vPuffVis;
         varying float vSunForward;
 
@@ -360,7 +367,13 @@ export class WorldManager {
           float vis = smoothstep(aPuffMeta.w - 0.14, aPuffMeta.w + 0.08, uCloudCover);
           vPuffVis = vis;
 
-          vec4 worldCenter = modelMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0);
+          vec4 basePos = instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0);
+          const float CLOUD_SPAN = 19000.0;
+          const float CLOUD_HALF = 9500.0;
+          vec2 relXZ = basePos.xz + uCloudScroll - uCloudCenter;
+          relXZ = mod(relXZ + CLOUD_HALF, CLOUD_SPAN) - CLOUD_HALF;
+          vHorizDist = length(relXZ);
+          vec4 worldCenter = vec4(uCloudCenter.x + relXZ.x, basePos.y, uCloudCenter.y + relXZ.y, 1.0);
           vec4 mvCenter = viewMatrix * worldCenter;
           vDist = max(1.0, -mvCenter.z);
 
@@ -389,6 +402,7 @@ export class WorldManager {
         varying vec2 vUv;
         varying float vHeightNorm;
         varying float vDist;
+        varying float vHorizDist;
         varying float vPuffVis;
         varying float vSunForward;
 
@@ -396,7 +410,7 @@ export class WorldManager {
           if (vPuffVis < 0.01) discard;
           vec4 tex = texture2D(uCloudTex, vUv);
           float nearFade = smoothstep(32.0, 190.0, vDist);
-          float farFade = 1.0 - smoothstep(9500.0, 14800.0, vDist);
+          float farFade = 1.0 - smoothstep(6600.0, 9100.0, vHorizDist);
           float alpha = tex.a * vPuffVis * nearFade * farFade * (0.76 + uOvercast * 0.16);
           if (alpha < 0.015) discard;
 
@@ -1558,8 +1572,29 @@ export class WorldManager {
       this.papiLights[3].color.setHex(glideAngleDeg > 3.5 ? 0xffffff : 0xef4444);
     }
 
-    if (this.cloudsMesh) {
-      this.cloudsMesh.rotation.y += dt * 0.0005;
+    if (this.cloudUniforms) {
+      this.cloudUniforms.uCloudCenter.value.set(aircraftPos.x, aircraftPos.z);
+
+      const windRad = THREE.MathUtils.degToRad(this.currentWeather.windDirDeg);
+      let scrollDx = -Math.sin(windRad) * this.currentWeather.windSpeedMps * dt;
+      let scrollDz = Math.cos(windRad) * this.currentWeather.windSpeedMps * dt;
+
+      // During Super-Superman globe travel, aircraftPos.xz stays at (0, 0) while Earth moves beneath you:
+      // stream clouds rapidly backward opposite your flight track (log-compressed at hypersonic speeds to avoid strobing!)
+      if (superSpeedMps > 1 && aircraftVel) {
+        const hSpeed = Math.hypot(aircraftVel.x, aircraftVel.z);
+        if (hSpeed > 1) {
+          const visualSpeed =
+            hSpeed <= 2400 ? hSpeed : 2400 + Math.log10(1 + (hSpeed - 2400) / 1400) * 1850;
+          scrollDx += -(aircraftVel.x / hSpeed) * visualSpeed * dt;
+          scrollDz += -(aircraftVel.z / hSpeed) * visualSpeed * dt;
+        }
+      }
+
+      const sc = this.cloudUniforms.uCloudScroll.value;
+      const wrapSpan = 19000;
+      sc.x = ((sc.x + scrollDx) % wrapSpan + wrapSpan) % wrapSpan;
+      sc.y = ((sc.y + scrollDz) % wrapSpan + wrapSpan) % wrapSpan;
     }
 
     if (this.tilesRenderer) {

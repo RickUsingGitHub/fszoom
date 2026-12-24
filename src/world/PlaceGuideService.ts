@@ -357,6 +357,12 @@ export class PlaceGuideService {
     };
   }
 
+  public async ensureLandmarkSummary(lm: NearbyLandmark): Promise<NearbyLandmark> {
+    if (lm.summary) return lm;
+    const s = await this.fetchWikipediaSummary(lm.title);
+    return s ? { ...lm, ...s } : lm;
+  }
+
   public async getInterestingFacts(lat: number, lon: number): Promise<PlaceFactsResult> {
     const [geo, nearby] = await Promise.all([
       this.reverseGeocode(lat, lon),
