@@ -58,6 +58,7 @@ export class FlightAudio {
   private initialized = false;
   private paused = false;
   private atcEnabled = true;
+  private guideVoiceEnabled = true;
   private atcCooldown = 7;
   private engineVolume = 0.45;
   private isAtcSpeaking = false;
@@ -247,6 +248,13 @@ export class FlightAudio {
     this.atcEnabled = enabled;
     if (!enabled) {
       this.stopActiveAtc(true);
+    }
+  }
+
+  public setGuideVoiceEnabled(enabled: boolean): void {
+    this.guideVoiceEnabled = enabled;
+    if (!enabled) {
+      this.stopTourGuide();
     }
   }
 
@@ -725,8 +733,10 @@ export class FlightAudio {
   public async speakTourGuide(
     text: string,
     onStart?: () => void,
-    onEnd?: () => void
+    onEnd?: () => void,
+    force = false
   ): Promise<void> {
+    if (!force && (this.paused || !this.guideVoiceEnabled)) return;
     this.init();
     this.stopTourGuide();
     this.stopActiveAtc(false);

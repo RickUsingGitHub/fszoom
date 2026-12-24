@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
-    <title>Fszoom v1.4.7 — Flight Simulator Zoom (VR &amp; Desktop)</title>
+    <title>Fszoom v1.4.8 — Flight Simulator Zoom (VR &amp; Desktop)</title>
     <link
       rel="icon"
       type="image/svg+xml"
@@ -21,7 +21,7 @@
     <div id="hud-overlay" class="hidden">
       <div class="hud-card hud-telemetry">
         <div class="hud-title-row">
-          <span id="hud-version-badge" class="badge badge-muted">v1.4.7</span>
+          <span id="hud-version-badge" class="badge badge-muted">v1.4.8</span>
           <span id="hud-aircraft-name" class="badge">CESSNA 172</span>
           <span id="hud-mode-badge" class="badge badge-accent">COCKPIT · FORGIVING</span>
           <span id="hud-scenery-badge" class="badge badge-muted">PROCEDURAL BAY</span>
@@ -109,6 +109,20 @@
           >
             <span>Pure Map-Only View</span>
             <input type="checkbox" id="chk-pure-map" />
+          </label>
+          <label
+            class="cog-toggle-row"
+            data-tip="Cockpit VHF aviation radio chatter (separate from Guide &amp; Travel Voice)."
+          >
+            <span>ATC Radio</span>
+            <input type="checkbox" id="chk-cog-atc-radio" checked />
+          </label>
+          <label
+            class="cog-toggle-row"
+            data-tip="Spoken readouts for Where Am I, Interesting Facts, and Super-Superman travel voice-overs."
+          >
+            <span>Guide &amp; Travel Voice</span>
+            <input type="checkbox" id="chk-cog-guide-voice" checked />
           </label>
 
           <div class="cog-divider"></div>
@@ -205,7 +219,7 @@
       <div class="modal-shell">
         <header class="modal-header">
           <div>
-            <h1>Fszoom <span id="app-version-label" class="ver-tag">v1.4.7</span></h1>
+            <h1>Fszoom <span id="app-version-label" class="ver-tag">v1.4.8</span></h1>
             <p class="subtitle">Flight Simulator Zoom · WebXR &amp; Desktop · Google 3D Maps</p>
           </div>
           <div class="header-right-actions">
@@ -392,9 +406,13 @@
                   <input type="checkbox" id="chk-air-traffic" checked />
                   <span>Air Traffic</span>
                 </label>
-                <label class="checkbox-label" data-tip="Cockpit VHF aviation radio chatter with neural voices and area-specific local calls.">
+                <label class="checkbox-label" data-tip="Cockpit VHF aviation radio chatter with neural voices and area-specific local calls (separate from Guide &amp; Travel Voice).">
                   <input type="checkbox" id="chk-atc-radio" checked />
                   <span>ATC Radio</span>
+                </label>
+                <label class="checkbox-label" data-tip="Spoken readouts for Where Am I, Interesting Facts, and Super-Superman travel announcements (separate from cockpit ATC Radio).">
+                  <input type="checkbox" id="chk-guide-voice" checked />
+                  <span>Guide &amp; Travel Voice</span>
                 </label>
               </div>
             </div>

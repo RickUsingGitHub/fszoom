@@ -189,6 +189,7 @@ export interface SimSettings {
   enableSkyRings: boolean;
   enableAirTraffic: boolean;
   enableAtcRadio: boolean;
+  enableGuideVoice: boolean;
   hide2dHud: boolean;
   hideAircraft: boolean;
   engineVolume: number;      // 0..1 (ANC headset engine noise level)

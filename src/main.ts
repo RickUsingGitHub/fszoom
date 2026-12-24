@@ -394,6 +394,8 @@ class FszoomApp {
   private chkHide2dHud = document.getElementById('chk-hide-2d-hud') as HTMLInputElement;
   private chkHideAircraft = document.getElementById('chk-hide-aircraft') as HTMLInputElement;
   private chkPureMap = document.getElementById('chk-pure-map') as HTMLInputElement;
+  private chkCogAtcRadio = document.getElementById('chk-cog-atc-radio') as HTMLInputElement;
+  private chkCogGuideVoice = document.getElementById('chk-cog-guide-voice') as HTMLInputElement;
   private cogPinned = false;
   private cogCloseTimer: number | null = null;
   private cameraViewsBar = document.getElementById('camera-views-bar')!;
@@ -505,6 +507,7 @@ class FszoomApp {
 
     this.audio = new FlightAudio();
     this.audio.setAtcEnabled(this.settings.enableAtcRadio);
+    this.audio.setGuideVoiceEnabled(this.settings.enableGuideVoice);
     this.audio.setEngineVolume(this.settings.engineVolume);
     this.audio.setLocationContext(
       this.settings.locationId,
@@ -677,6 +680,7 @@ class FszoomApp {
       enableSkyRings: true,
       enableAirTraffic: true,
       enableAtcRadio: true,
+      enableGuideVoice: true,
       hide2dHud: false,
       hideAircraft: false,
       engineVolume: 0.45,
@@ -850,9 +854,18 @@ class FszoomApp {
 
     const chkAtcRadio = document.getElementById('chk-atc-radio') as HTMLInputElement;
     chkAtcRadio.addEventListener('change', () => {
-      this.settings.enableAtcRadio = chkAtcRadio.checked;
-      this.audio.setAtcEnabled(this.settings.enableAtcRadio);
-      this.saveSettings();
+      this.setAtcRadioEnabled(chkAtcRadio.checked);
+    });
+    this.chkCogAtcRadio.addEventListener('change', () => {
+      this.setAtcRadioEnabled(this.chkCogAtcRadio.checked);
+    });
+
+    const chkGuideVoice = document.getElementById('chk-guide-voice') as HTMLInputElement;
+    chkGuideVoice.addEventListener('change', () => {
+      this.setGuideVoiceEnabled(chkGuideVoice.checked);
+    });
+    this.chkCogGuideVoice.addEventListener('change', () => {
+      this.setGuideVoiceEnabled(this.chkCogGuideVoice.checked);
     });
 
     this.btnCatapult.addEventListener('click', () => {
@@ -1159,7 +1172,7 @@ class FszoomApp {
         this.btnGuideSpeak.textContent = '🔊 Read';
         this.voiceNav.setSuppressed(false);
       } else if (this.activeGuideSpokenText) {
-        this.speakGuideText(this.activeGuideSpokenText);
+        this.speakGuideText(this.activeGuideSpokenText, true);
       }
     });
     this.btnGuideClearPins.addEventListener('click', () => {
@@ -1254,6 +1267,9 @@ class FszoomApp {
     (document.getElementById('chk-arms-mic') as HTMLInputElement).checked = this.settings.armsMicAutoEnable;
     (document.getElementById('chk-air-traffic') as HTMLInputElement).checked = this.settings.enableAirTraffic;
     (document.getElementById('chk-atc-radio') as HTMLInputElement).checked = this.settings.enableAtcRadio;
+    this.chkCogAtcRadio.checked = this.settings.enableAtcRadio;
+    (document.getElementById('chk-guide-voice') as HTMLInputElement).checked = this.settings.enableGuideVoice;
+    this.chkCogGuideVoice.checked = this.settings.enableGuideVoice;
     this.chkHide2dHud.checked = this.settings.hide2dHud;
     this.chkHideAircraft.checked = this.settings.hideAircraft;
     this.interactor.setHideAircraft(this.settings.hideAircraft);
@@ -2083,8 +2099,48 @@ class FszoomApp {
     };
   }
 
-  private speakGuideText(text: string): void {
+  private setAtcRadioEnabled(enabled: boolean): void {
+    this.settings.enableAtcRadio = enabled;
+    this.audio.setAtcEnabled(enabled);
+    (document.getElementById('chk-atc-radio') as HTMLInputElement).checked = enabled;
+    this.chkCogAtcRadio.checked = enabled;
+    this.saveSettings();
+  }
+
+  private setGuideVoiceEnabled(enabled: boolean): void {
+    this.settings.enableGuideVoice = enabled;
+    this.audio.setGuideVoiceEnabled(enabled);
+    (document.getElementById('chk-guide-voice') as HTMLInputElement).checked = enabled;
+    this.chkCogGuideVoice.checked = enabled;
+    if (!enabled) {
+      this.guideSpeaking = false;
+      this.btnGuideSpeak.textContent = '🔊 Read';
+      this.voiceNav.setSuppressed(false);
+    }
+    this.saveSettings();
+  }
+
+  private speakTravelVoice(text: string): void {
+    if (!this.settings.enableGuideVoice) return;
+    void this.audio.speakTourGuide(
+      text,
+      () => this.voiceNav.setSuppressed(true),
+      () => {
+        this.voiceNav.setSuppressed(false);
+        if (this.voiceNav.enabled) {
+          this.syncVoiceNavUi(true, 'Listening...');
+        }
+      }
+    );
+  }
+
+  private speakGuideText(text: string, force = false): void {
     this.activeGuideSpokenText = text;
+    if (!force && !this.settings.enableGuideVoice) {
+      this.guideSpeaking = false;
+      this.btnGuideSpeak.textContent = '🔊 Read';
+      return;
+    }
     this.guideSpeaking = true;
     this.btnGuideSpeak.textContent = '⏹ Stop';
     this.voiceNav.setSuppressed(true);
@@ -2102,7 +2158,8 @@ class FszoomApp {
         if (this.voiceNav.enabled) {
           this.syncVoiceNavUi(true, 'Listening...');
         }
-      }
+      },
+      force
     );
   }
 
@@ -2310,7 +2367,7 @@ class FszoomApp {
     if (!dest) {
       this.fallbackBannerText = `Could not find "${q}" — try a city, landmark, or full address`;
       this.fallbackBannerTimer = 5.0;
-      this.audio.speakAtc(`Unable to locate ${q}.`);
+      this.speakTravelVoice(`Unable to locate ${q}.`);
       return;
     }
 
@@ -2339,7 +2396,7 @@ class FszoomApp {
     if (startInfo.totalKm >= 40) {
       this.audio.playSonicBoom();
     }
-    this.audio.speakAtc(
+    this.speakTravelVoice(
       `Course locked for ${dest.name}, ${Math.round(startInfo.totalKm)} kilometres. Hold on!`
     );
     this.fallbackBannerText = `🚀 Super-Superman → ${dest.name} (${Math.round(startInfo.totalKm)} km)`;
@@ -2441,7 +2498,7 @@ class FszoomApp {
 
     if (!aborted) {
       this.audio.playGateChime(4, true);
-      this.audio.speakAtc(`Arrived at ${dest.name}.`);
+      this.speakTravelVoice(`Arrived at ${dest.name}.`);
       this.fallbackBannerText = `✅ Arrived at ${dest.name}!`;
       this.fallbackBannerTimer = 4.0;
     } else {
