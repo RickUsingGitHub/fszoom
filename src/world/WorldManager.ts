@@ -763,38 +763,9 @@ export class WorldManager {
       tiles.lruCache.maxSize = this.isMobileVr ? 4000 : 6500;
       tiles.lruCache.minBytesSize = (this.isMobileVr ? 380 : 550) * 1024 * 1024;
       tiles.lruCache.maxBytesSize = (this.isMobileVr ? 540 : 800) * 1024 * 1024;
-      tiles.downloadQueue.maxJobs = this.isMobileVr ? 32 : 36;
-      tiles.parseQueue.maxJobs = this.isMobileVr ? 10 : 12;
-      // Stop wasting cache & bandwidth on off-screen sibling tiles so in-view landmarks stay razor sharp!
-      tiles.loadSiblings = false;
-
-      // Prioritize in-frustum, highest screen-space-error tiles FIRST across the whole skyline
-      // (positive return = higher priority in PriorityQueue.js!)
-      const skylinePriority = (a: unknown, b: unknown): number => {
-        const ta = a as {
-          traversal?: { used?: boolean; inFrustum?: boolean; error?: number; distanceFromCamera?: number };
-          internal?: { hasUnrenderableContent?: boolean };
-        };
-        const tb = b as {
-          traversal?: { used?: boolean; inFrustum?: boolean; error?: number; distanceFromCamera?: number };
-          internal?: { hasUnrenderableContent?: boolean };
-        };
-        if (!ta?.traversal || !tb?.traversal) return 0;
-        if (ta.traversal.used !== tb.traversal.used) return ta.traversal.used ? 1 : -1;
-        if (ta.traversal.inFrustum !== tb.traversal.inFrustum) return ta.traversal.inFrustum ? 1 : -1;
-        const aJson = Boolean(ta.internal?.hasUnrenderableContent);
-        const bJson = Boolean(tb.internal?.hasUnrenderableContent);
-        if (aJson !== bJson) return aJson ? 1 : -1;
-        const errA = ta.traversal.error ?? 0;
-        const errB = tb.traversal.error ?? 0;
-        if (errA !== errB) return errA > errB ? 1 : -1;
-        const distA = ta.traversal.distanceFromCamera ?? Infinity;
-        const distB = tb.traversal.distanceFromCamera ?? Infinity;
-        if (distA !== distB) return distA > distB ? -1 : 1;
-        return 0;
-      };
-      tiles.downloadQueue.priorityCallback = skylinePriority;
-      tiles.parseQueue.priorityCallback = skylinePriority;
+      tiles.downloadQueue.maxJobs = this.isMobileVr ? 24 : 32;
+      tiles.parseQueue.maxJobs = this.isMobileVr ? 8 : 12;
+      tiles.loadSiblings = true;
 
       const draco = new DRACOLoader();
       draco.setDecoderPath(`${import.meta.env.BASE_URL}draco/`);
@@ -1023,9 +994,9 @@ export class WorldManager {
 
   private getErrorTarget(quality: TilesQuality, inVr: boolean): number {
     // Calibrated for Quest 2's 1920px height so the whole skyline fits cleanly in LRU cache with zero starvation
-    if (quality === 'ultra') return inVr ? 3.6 : 2.8;
-    if (quality === 'high') return inVr ? 5.5 : 4.5;
-    return inVr ? 8.5 : 7.5;
+    if (quality === 'ultra') return inVr ? 4.0 : 2.5;
+    if (quality === 'high') return inVr ? 6.0 : 4.2;
+    return inVr ? 9.0 : 7.0;
   }
 
   public getTilesLoadProgress(): {

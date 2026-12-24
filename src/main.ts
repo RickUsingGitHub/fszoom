@@ -278,6 +278,14 @@ class VrStatusPlaque {
       ctx.fillStyle = isBoost ? '#fef08a' : '#f1f5f9';
       ctx.font = 'bold 36px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, monospace';
       ctx.fillText(poseLine, 36, 132);
+      const isTileStat = hint.startsWith('3D:') || hint.startsWith('Procedural');
+      if (isTileStat) {
+        ctx.fillStyle = '#94a3b8';
+        ctx.font = 'bold 26px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, monospace';
+        ctx.textAlign = 'right';
+        ctx.fillText(hint.slice(0, 34), 988, 132);
+        ctx.textAlign = 'left';
+      }
       ctx.fillStyle = '#1e293b';
       ctx.fillRect(36, 158, 952, 46);
       ctx.fillStyle =
@@ -289,9 +297,15 @@ class VrStatusPlaque {
           ? '#818cf8'
           : '#38bdf8';
       ctx.fillRect(36, 158, 952 * THREE.MathUtils.clamp(kmh / 2000, 0, 1), 46);
-      ctx.fillStyle = '#cbd5e1';
-      ctx.font = '26px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
-      ctx.fillText('Fists: 1000 · Trig: 2000 · Grip: Voice · A: Map · B: Exit', 36, 256);
+      if (hint && !isTileStat) {
+        ctx.fillStyle = '#fde68a';
+        ctx.font = 'bold 26px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+        ctx.fillText(hint.slice(0, 56), 36, 256);
+      } else {
+        ctx.fillStyle = '#cbd5e1';
+        ctx.font = '26px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+        ctx.fillText('Fists: 1000 · Trig: 2000 · Grip: Voice · A: Map · B: Exit', 36, 256);
+      }
     } else if (mode === 'arms_out') {
       ctx.fillStyle = '#f1f5f9';
       ctx.font = 'bold 34px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
@@ -1692,7 +1706,7 @@ class FszoomApp {
         this.voiceNav.stop('Grip = Voice');
       }
       // Subtle supersampling on High/Ultra makes Quest 2 Google 3D Tiles dramatically crisper
-      const fbScale = this.settings.tilesQuality === 'balanced' ? 1.0 : 1.15;
+      const fbScale = this.settings.tilesQuality === 'ultra' ? 1.1 : 1.0;
       this.renderer.xr.setFramebufferScaleFactor(fbScale);
       await this.renderer.xr.setSession(session);
       // Gentler foveation preserves skyline sharpness in peripheral vision
