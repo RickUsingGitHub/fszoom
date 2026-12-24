@@ -1,49 +1,110 @@
 # Fszoom — Flight Simulator Zoom (VR & Desktop)
 
-**Live Demo:** https://rickusinggithub.github.io/fszoom/
+**Live Demo:** https://rickusinggithub.github.io/fszoom/  
+**Current Release:** `v1.6.0`
 
-A Meta Quest 2 WebXR and Desktop/Mac flight simulator powered by **Three.js** and **Google Maps Photorealistic 3D Tiles** (`3d-tiles-renderer`), with a built-in procedural 3D coastal bay fallback when flying offline or without an API key.
+A Meta Quest 1 / 2 / 3 WebXR and Desktop / Mac flight & superhero simulator powered by **Three.js** and **Google Maps Photorealistic 3D Tiles** (`3d-tiles-renderer`). Fly three fully modeled 3D cockpits or ditch the plane to soar across a curved Earth up to **100 km** high — with an automatic built-in 3D **Procedural Coastal Bay** fallback when flying offline or when an API quota runs out.
 
-## Features
+---
 
-### 3 Distinct Aircraft
-1. **Cessna 172 Skyhawk** — Classic prop trainer with control yoke, push/pull throttle & mixture, analog six-pack gauges, GPS nav screen, flaps, trim wheel, electrical/starter switches, and spinning propeller.
-2. **F/A-18 Hornet Jet** — Supersonic fighter with HOTAS flight stick, twin throttle + afterburner detent, glowing green **holographic HUD combiner**, dual MFDs, retractable landing gear, speedbrake, and high-G physiological blackout/redout.
-3. **Carbon Cub STOL** — Rugged high-wing bush plane with Garmin G3X Touch glass EFIS, floor control stick, big tundra tires, panoramic wing struts, low 34 kt stall speed (26 kt with flaps), and STOL flaps.
+## Highlights
 
-### 2 Flight Modes (with Forgiving & Strict Cockpit Realism)
-1. **Arms-Out Mode**
-   - Spread your arms out like wings in Quest 2 VR (Touch controllers or WebXR hand tracking) to bank, climb, dive, and turn intuitively.
-   - **Optional Engine-Noise Microphone**: Enable the mic and hum/buzz/roar (*"vrrrrroooooom!"*) — real-time Web Audio RMS & vocal-band analysis drives your aircraft thrust!
-   - When the mic is off, smooth auto-cruise + VR trigger (or desktop `Space`) boost keeps flying effortless.
-2. **Accurate In-Cockpit Controls (All Rendered & Interactive)**
-   - Every cockpit control is modeled in 3D and directly grabbable/clickable in VR (proximity reach or laser ray) and on desktop: yoke/stick, throttle, mixture, flaps, landing gear, pitch trim wheel, speedbrake, master battery, avionics, starter/ignition, and parking brake.
-   - **Forgiving Level**: Pre-started engine, auto-rudder coordination, Alpha-Floor autothrottle stall protection, and relaxed G/ground limits.
-   - **Strict Level**: Optional **Cold & Dark** startup (Master → Mixture Rich → Tap/Hold Starter), adverse yaw, prop torque roll, true AoA wing-drop stalls, flap overspeed & gear warnings, and fighter G-blackout/redout.
+### 🦸 Superman Mode & Suborbital "Go To" Travel
+- **Superman Mode (No Plane):**
+  - **Desktop / Mac:** **Left-Drag** for unlimited 360° look/aim (where you look is where you go), hold **Right-Click** to fly at `1,000 km/h`, hold **Left+Right** or **Middle-Click** to ramp smoothly from **`2,000 → 100,000 km/h`** over 20 seconds, and use the **Scroll Wheel** for Super-Sight zoom (`10°–105°`, up to ~8×; press `0` to reset). Seamless floating-origin globe recentering every `20 km` lets you keep flying indefinitely.
+  - **Meta Quest VR:** Touch **both hands together** in front to fly at `1,000 km/h`, pull **Trigger** to ramp **`2,000 → 100,000 km/h`** over 20 seconds, spread **arms wide** to Eagle Glide (`500 km/h`), or keep **hands apart** to hover and steer with thumbsticks (`0–500 km/h`).
+- **Super-Superman Voice & Text Travel (`🎙️` or `/`):**
+  - Say *"Go to London"* (or type any city, landmark, or street address) to climb smoothly up to **`100 km`** on intercontinental flights and glide up to **`130,000 km/min`** — Sydney to London takes ~15 seconds while live solar lighting shifts across time zones!
+  - Log-space climb/descent easing and continuous great-circle tangent tracking deliver silky, snap-free and strafe-free landings. Open-Meteo terrain elevation lookup plus a 4-second live 3D-Tiles ground guard ensure mountainous destinations never put you underground.
+- **Tour Guide & Clickable 3D Landmark Pins:**
+  - Ask *"Where am I?"* or *"Tell me some interesting facts"* (via voice or the `⚙` Cog menu) to hear spoken local facts and drop glowing clickable 3D pins directly on nearby landmarks (active landmark glows gold). Separate voice toggle from cockpit ATC radio.
+- **Google-Style Map Place Names (`N` / VR Left Grip):**
+  - Altitude-adaptive labels scale smoothly from continents and countries at orbital heights down to regions, cities, suburbs, and live nearby landmarks close to the ground.
 
-### 51 Curated Start Locations
-- **Australia (Default: Sydney Harbour)** — NSW, VIC, QLD, WA, SA, TAS, NT & ACT (including Katoomba, Hunter Valley, Newcastle, Byron Bay, Mount Kosciuszko, Melbourne, Twelve Apostles, Gold Coast, Whitsundays, Perth, Uluru, Hobart, Cradle Mountain, Canberra & more).
-- **United Kingdom (UK)** — London, Brighton, White Cliffs of Dover, Stonehenge, Edinburgh, Lake District, Snowdonia (Eryri), Ben Nevis, Giant's Causeway, Cornwall & Oxford.
-- **International Icons** — San Francisco Bay, New York City, Grand Canyon, Swiss Alps (Matterhorn) & Tokyo Bay — plus custom Lat / Lng coordinates.
+### ✈️ 3 Detailed Aircraft & Interactive 3D Cockpits
+1. **Cessna 172 Skyhawk** — Classic prop trainer with control yoke, push/pull throttle & mixture, analog six-pack gauges, GPS nav screen, flaps, pitch trim wheel, electrical/starter switches, spinning propeller, and side-wall **Seat Height** (`▲ UP` / `▼ DOWN`) buttons.
+2. **F/A-18 Hornet Jet** — Supersonic fighter with HOTAS flight stick, twin throttle + afterburner detent, glowing green **holographic HUD combiner**, dual MFDs, retractable landing gear, speedbrake, high-G blackout/redout, and side-wall **Seat Height** buttons.
+3. **Carbon Cub STOL** — Rugged high-wing bush plane with Garmin G3X Touch glass EFIS, floor control stick, big tundra tires, panoramic wing struts, low stall speed with STOL flaps, and side-wall **Seat Height** buttons.
 
-### Live World, Audio & Clean UI
-- **Live Weather & Solar Lighting** — Real-time Open-Meteo weather (Clear, Partly Cloudy, Overcast, Rain, Thunderstorm with lightning/thunder) and astronomical sun/moon position with a 24-hour time slider.
-- **Neural VHF ATC Radio & Air Traffic** — Regional Australian, British, and US neural voices (callsign: **Zoom One**), area-specific aviation chatter, AM VHF radio DSP filtering, ANC engine volume slider, and live OpenSky ADS-B / regional AI air traffic.
-- **Clean Immersion Toggles** — Minimal floating **`?`** (Controls Guide, key `H`) and **`⚙`** Cog menu with **Pure 3D (Hide 2D HUD)** (`O`) and **Hide Aircraft** (`X`) toggles, plus scenario-gated Sky-Rings, **USS Fszoom** aircraft carrier (catapult + 4-wire trap), STOL gravel bush strip, and solid Runway 36.
+- **Cockpit Flight Modes:**
+  - **Forgiving:** Pre-started engine, auto-rudder coordination, gentle stall protection, and relaxed G/ground limits.
+  - **Strict:** Optional **Cold & Dark** startup (Master → Avionics → Mixture Rich → Starter → Park Brake), adverse yaw, prop torque roll, true AoA wing-drop stalls, flap overspeed & gear warnings, and fighter G-effects.
+- **Arms-Out Wing Flying & Optional Engine-Noise Mic:**
+  - Spread your arms like wings in VR (controllers or hand tracking) to bank, climb, dive, and turn intuitively. The optional engine-noise microphone (hum/roar for thrust) is **off by default** so background room noise never triggers unintended throttle.
 
-## Running Locally on PC & Meta Quest 2
+### 🌍 World, Atmosphere, Units & Performance
+- **51 Curated Start Locations** — Australia (default: **Sydney Harbour**, plus Katoomba, Hunter Valley, Newcastle, Byron Bay, Melbourne, Twelve Apostles, Gold Coast, Whitsundays, Perth, Uluru, Hobart, Cradle Mountain, Canberra & more), United Kingdom (London, Brighton, White Cliffs of Dover, Stonehenge, Edinburgh, Lake District, Snowdonia, Ben Nevis, Giant's Causeway, Cornwall & Oxford), International Icons (San Francisco, New York, Grand Canyon, Matterhorn & Tokyo Bay), plus global address/coordinate search.
+- **Live Weather & Solar Lighting** — Real-time Open-Meteo weather (Clear, Partly Cloudy, Overcast, Rain, Thunderstorm with lightning flashes & thunder) and astronomical sun/moon positions with presets and a 24-hour time slider.
+- **Curved Planetary Horizon & Quest 1–3 Optimization** — Exact spherical Earth horizon dip, curved WGS84 horizon skirt, crystal-clear high-altitude haze attenuation, dynamic `camera.far` up to `2,500 km`, clean buttonless head-facing overhead VR cards, and device-tiered 3D Tiles LRU cache (Quest 1, Quest 2/3, and Desktop).
+- **Metric / Aviation / Imperial Units** — Defaults to **Metric** (`km/h`, `m`, `m/s`, `°C`, `km`) with a live `Met / Avn / Imp` switcher in the **`⚙` Cog** menu.
+- **Neural VHF ATC Radio & Air Traffic** — Area-aware Australian, British, and US neural voices (callsign: **Zoom One**), AM VHF radio DSP filtering, ANC engine volume slider, separate **Guide & Travel Voice** toggle, and live OpenSky ADS-B / regional AI air traffic (automatically hidden during Super-Superman travel).
+- **Scenario-Gated Special Ops** — Clean **Just in the air (Free Flight)** default, plus optional **Sky-Rings** air-race course, **USS Fszoom** aircraft carrier (catapult + 4-wire trap + Fresnel Meatball), **STOL gravel bush strip**, and solid **Runway 36**.
+
+---
+
+## Quick Controls Reference
+
+### Desktop / Mac
+| Input | Action |
+| --- | --- |
+| `W` `A` `S` `D` / Arrow keys | Pitch & bank aircraft (or drift / turn in Superman) |
+| `Q` / `E` | Rudder yaw (or strafe in Superman) |
+| `R` / `Shift` · `F` / `Ctrl` | Throttle up / down (`Shift` = `1,000 km/h`, `Ctrl+Shift` / `Shift+Space` = ramp to `100,000 km/h` in Superman) |
+| Drag Sky / Right-Drag | Free-look (Superman: Left-Drag aims, Right-Click flies `1,000 km/h`, Left+Right / Middle-Click boosts to `100,000 km/h`) |
+| Mouse Wheel | Zoom FOV (`10°–105°` Super-Sight up to ~8× in Superman; `0` resets) |
+| `1` `2` `3` `4` | Cockpit views: Pilot · Left · Center · Right |
+| `+` / `−` or `PgUp` / `PgDn` | Raise / lower pilot seat height |
+| `N` · `L` · `/` | Toggle Map Place Names · Toggle Voice Listen · Type Go To Place |
+| `O` · `X` · `H` · `Esc` | Hide/Show 2D HUD · Hide/Show Aircraft · Help Guide · Hangar / Stop Travel |
+| `M` · `V` · `I` · `U`/`J` · `T`/`Y` · `[`/`]` · `G` · `K` · `P` · `B` · `C` | Master · Avionics · Starter · Mixture · Trim · Flaps · Gear · Speedbrake · Park Brake · Wheel Brakes · Catapult |
+
+### Meta Quest 1 / 2 / 3 VR
+| Input | Action |
+| --- | --- |
+| Trigger (Reach or Ray) | Grab yoke/stick, levers, switches & click 3D landmark pins (Superman: ramp boost to `100,000 km/h`) |
+| Right Grip (Hold) | Push-to-Talk Voice (*"Go to London"*, *"Where am I?"*, *"Facts"*) |
+| Left Grip (Tap) | Toggle Google-style Map Place Names overlay |
+| Left / Right Thumbsticks | Rudder & throttle / pitch & roll (Superman: fly `0–500 km/h`) |
+| Right `A` · Right `B` | Toggle Pure Map-Only View · Exit VR back to screen |
+| Left `X` · Left `Y` / Stick Click | Toggle Plane / Superman · Recenter seated view |
+| Cockpit Side-Wall Buttons | Adjust Seat Height (`▲ UP` / `▼ DOWN`) |
+
+---
+
+## Getting Your Own Free Google Maps 3D Tiles API Key
+
+Fszoom includes an in-app **`? Free Key`** guide right inside the Hangar and Help screens with step-by-step instructions for dummies. In short:
+1. Create a free project at [console.cloud.google.com](https://console.cloud.google.com/) and link billing (required by Google, includes monthly free credit).
+2. Enable **only** the **Map Tiles API**. (Ignore any OAuth consent screen prompt — API keys don't use OAuth.)
+3. Create an **API key**, restrict it to your website origin and **only** the **Map Tiles API**.
+4. Open **Map Tiles API → Quotas & System Limits**, edit the daily request quota (e.g. `500/day` or `30–100/day` for solo use) so you **never pay a cent**.
+5. Paste your key into the **Google Maps API Key** field in the Fszoom Hangar (stored locally in your browser only).
+
+If a daily quota ever runs out (`HTTP 429`), **Fszoom** catches it once and automatically falls back to the built-in 3D **Procedural Coastal Bay** until midnight Pacific Time.
+
+---
+
+## Running Locally on PC & Meta Quest
 
 ```bash
 npm install
 npm run dev
 ```
 
-Vite runs an **HTTPS** dev server on port `5173` (required by Quest 2 Browser for WebXR & microphone access).
-1. **On PC / Mac (Desktop Preview)**: Open `https://localhost:5173` (accept the self-signed dev certificate).
-2. **On Meta Quest 2**: Open `https://<YOUR-PC-LAN-IP>:5173` in the **Meta Quest Browser**, accept the local certificate warning, and tap **Launch in Quest 2 VR**.
+Vite starts an **HTTPS** dev server on port `5173` (required by Quest Browser for WebXR & microphone access).
+1. **PC / Mac:** Open `https://localhost:5173` and accept the local dev certificate.
+2. **Meta Quest:** Open `https://<YOUR-PC-LAN-IP>:5173` in Meta Quest Browser, accept the warning, and tap **Launch VR**.
 
-> **API Key Note:** Enable **Map Tiles API** in Google Cloud Console and paste your key in the Hangar menu (or set `VITE_GOOGLE_MAPS_API_KEY` in `.env` locally / GitHub Actions secret for GitHub Pages). If your daily quota runs out (`HTTP 429`), **Fszoom** automatically fails over to the built-in 3D Procedural Coastal Bay.
+To build for production or GitHub Pages:
+
+```bash
+npm run build
+```
+
+Set `VITE_GOOGLE_MAPS_API_KEY` in a local `.env` file (see `.env.example`) or as a GitHub Actions secret when deploying via `.github/workflows/deploy-pages.yml`.
+
+---
 
 ## Support
 
-Fszoom is free. If you enjoy flying with it, you can [buy me a coffee](https://ko-fi.com/rickapps).
+Fszoom is free. If you enjoy flying with it, you can [buy me a coffee on Ko-fi](https://ko-fi.com/rickapps).
