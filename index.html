@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
-    <title>Fszoom v1.4.9 — Flight Simulator Zoom (VR &amp; Desktop)</title>
+    <title>Fszoom v1.5.0 — Flight Simulator Zoom (VR &amp; Desktop)</title>
     <link
       rel="icon"
       type="image/svg+xml"
@@ -21,7 +21,7 @@
     <div id="hud-overlay" class="hidden">
       <div class="hud-card hud-telemetry">
         <div class="hud-title-row">
-          <span id="hud-version-badge" class="badge badge-muted">v1.4.9</span>
+          <span id="hud-version-badge" class="badge badge-muted">v1.5.0</span>
           <span id="hud-aircraft-name" class="badge">CESSNA 172</span>
           <span id="hud-mode-badge" class="badge badge-accent">COCKPIT · FORGIVING</span>
           <span id="hud-scenery-badge" class="badge badge-muted">PROCEDURAL BAY</span>
@@ -218,11 +218,14 @@
     <div id="menu-modal" class="modal-backdrop">
       <div class="modal-shell">
         <header class="modal-header">
-          <div>
-            <h1>Fszoom <span id="app-version-label" class="ver-tag">v1.4.9</span></h1>
-            <p class="subtitle">Flight Simulator Zoom · WebXR &amp; Desktop · Google 3D Maps</p>
+          <div class="header-title-wrap">
+            <h1>Fszoom <span id="app-version-label" class="ver-tag">v1.5.0</span></h1>
+            <p class="subtitle">Flight Simulator Zoom · WebXR &amp; Desktop</p>
+            <span id="menu-status" class="menu-status-inline hidden"></span>
           </div>
           <div class="header-right-actions">
+            <button id="btn-launch-desktop" class="btn-primary btn-launch-compact" data-tip="Launch in Desktop / Mac browser view (you can still switch to VR anytime).">Launch Flight</button>
+            <button id="btn-launch-vr" class="btn-vr btn-launch-compact" data-tip="Quest 2 Tip: Open this HTTPS URL in Meta Quest Browser and tap to fly with Touch controllers or Hand Tracking.">Launch VR</button>
             <a
               id="link-kofi-menu"
               class="btn-ghost kofi-pill"
@@ -552,14 +555,6 @@
             </div>
           </section>
         </div>
-
-        <footer class="modal-footer">
-          <div class="footer-status" id="menu-status">Ready to fly!</div>
-          <div class="footer-buttons">
-            <button id="btn-launch-desktop" class="btn-primary" data-tip="Launch in Desktop / Mac browser view (you can still switch to VR anytime).">Launch Flight</button>
-            <button id="btn-launch-vr" class="btn-vr" data-tip="Quest 2 Tip: Open this HTTPS URL in Meta Quest Browser (accept local dev cert if local) and tap to fly with Touch controllers or Hand Tracking.">Launch in Quest 2 VR</button>
-          </div>
-        </footer>
       </div>
     </div>
 
@@ -606,7 +601,8 @@
           <section class="panel">
             <h2>🥽 Meta Quest 2 VR Controls</h2>
             <dl class="key-list">
-              <div><dt>Trigger / Grip (Reach or Ray)</dt><dd>Grab Yoke/Stick, drag Throttle/Mixture/Trim, flip switches</dd></div>
+              <div><dt>Trigger (Reach or Ray)</dt><dd>Grab Yoke/Stick, drag Throttle/Mixture/Trim, flip switches &amp; click 3D pins</dd></div>
+              <div><dt>Middle-Finger Grip (Hold)</dt><dd>Push-to-Talk Voice (&quot;Go to London&quot;, &quot;Where am I?&quot;, &quot;Facts&quot;) — zero chime loop!</dd></div>
               <div><dt>Left / Right Thumbsticks</dt><dd>Backup Rudder &amp; Throttle (L) · Backup Pitch &amp; Roll (R)</dd></div>
               <div><dt>Right <kbd>A</kbd> · Right <kbd>B</kbd></dt><dd>Toggle Pure Map-Only View · Exit VR back to Screen</dd></div>
               <div><dt>Left <kbd>X</kbd> · Left <kbd>Y</kbd> / Stick Click</dt><dd>Toggle Plane / Superman · Recenter seated view</dd></div>

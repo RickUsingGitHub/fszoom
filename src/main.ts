@@ -291,7 +291,7 @@ class VrStatusPlaque {
       ctx.fillRect(36, 158, 952 * THREE.MathUtils.clamp(kmh / 2000, 0, 1), 46);
       ctx.fillStyle = '#cbd5e1';
       ctx.font = '26px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
-      ctx.fillText('Touch Fists: 1000 · Trigger: 2000 · A: Pure Map · B: Exit VR', 36, 256);
+      ctx.fillText('Fists: 1000 · Trig: 2000 · Grip: Voice · A: Map · B: Exit', 36, 256);
     } else if (mode === 'arms_out') {
       ctx.fillStyle = '#f1f5f9';
       ctx.font = 'bold 34px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
@@ -775,7 +775,21 @@ class FszoomApp {
         void this.exitVrToScreen();
       },
       onVrGuideNext: () => this.advanceFactOrFetch(),
-      onVrGuideClose: () => this.clearGuideAndPins()
+      onVrGuideClose: () => this.clearGuideAndPins(),
+      onVrVoicePttStart: () => {
+        this.audio.stopTourGuide();
+        this.guideSpeaking = false;
+        this.btnGuideSpeak.textContent = '🔊 Read';
+        this.voiceNav.setSuppressed(false);
+        if (this.voiceMic.enabled) {
+          this.voiceMic.disable();
+          this.btnMicToggle.textContent = 'Enable Mic';
+        }
+        this.voiceNav.startSingleShot();
+      },
+      onVrVoicePttEnd: () => {
+        this.voiceNav.stopSingleShot();
+      }
     });
     this.interactor.setLandmarkPinHooks(
       (raycaster) => this.landmarkPins.raycast(raycaster),
@@ -1673,16 +1687,24 @@ class FszoomApp {
       this.xrFrameCount = 0;
       this.camera.rotation.set(0, 0, 0);
       this.interactor.requestSeatRecenter();
+      // Never carry a continuous desktop SpeechRecognition loop into Quest VR (causes ping-pong chimes!)
+      if (this.voiceNav.enabled) {
+        this.voiceNav.stop('Grip = Voice');
+      }
+      // Subtle supersampling on High/Ultra makes Quest 2 Google 3D Tiles dramatically crisper
+      const fbScale = this.settings.tilesQuality === 'balanced' ? 1.0 : 1.15;
+      this.renderer.xr.setFramebufferScaleFactor(fbScale);
       await this.renderer.xr.setSession(session);
-      // Enable Quest 2 hardware Fixed Foveated Rendering (saves ~25-35% GPU fragment load!)
-      this.renderer.xr.setFoveation(0.75);
+      // Gentler foveation preserves skyline sharpness in peripheral vision
+      this.renderer.xr.setFoveation(this.settings.tilesQuality === 'balanced' ? 0.65 : 0.35);
       // CRITICAL for Quest 2 VR: switch 3d-tiles-renderer's internal rAF Scheduler to XRSession
       // so Google 3D Tiles keep downloading & refining at full detail while flying in VR!
       Scheduler.setXRSession(session);
       sendVrLog('set_session_ok', {
         isPresenting: this.renderer.xr.isPresenting,
         refSpace: this.renderer.xr.getReferenceSpace() !== null,
-        schedulerXr: true
+        schedulerXr: true,
+        fbScale
       });
       const btn = document.getElementById('btn-enter-vr')!;
       btn.textContent = 'Exit VR';
@@ -1690,6 +1712,7 @@ class FszoomApp {
         Scheduler.setXRSession(null as unknown as XRSession);
         this.exitingVr = false;
         this.interactor.onExitVr();
+        this.camera.position.set(0, 0, 0);
         this.camera.aspect = window.innerWidth / window.innerHeight;
         this.camera.fov = 72;
         this.camera.updateProjectionMatrix();
@@ -2163,16 +2186,20 @@ class FszoomApp {
       baseElevationM: coords.baseElevationM,
       tilesQuality: this.settings.tilesQuality,
       onStatus: (msg, isGoogle) => {
-        if (previewOnly && this.getEffectiveGoogleApiKey()) {
-          this.menuStatus.textContent = 'Ready to fly! (Google 3D Maps loads on Launch)';
+        // Keep Hangar compact: hide routine "active" messages; only surface error/fallback notices!
+        if (previewOnly || isGoogle) {
+          this.menuStatus.textContent = '';
+          this.menuStatus.classList.add('hidden');
         } else {
           this.menuStatus.textContent = msg;
+          this.menuStatus.classList.toggle('hidden', !msg);
         }
         this.hudSceneryBadge.textContent = isGoogle ? 'GOOGLE 3D MAPS' : 'PROCEDURAL BAY';
       },
       onFallbackToProcedural: (reason, isQuotaLimit) => {
         this.hudSceneryBadge.textContent = isQuotaLimit ? 'BAY FALLBACK (QUOTA)' : 'PROCEDURAL BAY';
         this.menuStatus.textContent = reason;
+        this.menuStatus.classList.remove('hidden');
         this.fallbackBannerText = isQuotaLimit
           ? 'Google 3D Maps daily quota reached (resets midnight PT) · Switched to Built-in 3D Coastal Bay'
           : 'Google 3D Maps unavailable · Switched to Built-in 3D Coastal Bay';
@@ -2593,6 +2620,8 @@ class FszoomApp {
 
     this.lastTravelFrame = null;
     this.travelSolarAccum = 1;
+    // Hide AI air traffic while Super-Supermanning so planes never follow you across continents!
+    this.airTraffic.setEnabled(false);
     this.camera.near = Math.max(0.08, this.physics.state.position.y >= 600 ? 1.5 : 0.08);
     this.camera.far = 420000;
     if (!inVr) {
@@ -3085,7 +3114,11 @@ class FszoomApp {
                   : `${Math.round(tf.speedMps * 3.6)} km/h`
               }`
             : '';
+          const pttHint = this.voiceNav.isListening
+            ? '🎙️ LISTENING… (Release Grip to Send)'
+            : '';
           const bannerHint =
+            pttHint ||
             travelHint ||
             this.fallbackBannerText ||
             this.guideBannerHint ||

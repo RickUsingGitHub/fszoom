@@ -85,6 +85,9 @@ export class CockpitInteractor {
   private onExitVrSession?: () => void;
   private onVrGuideNext?: () => void;
   private onVrGuideClose?: () => void;
+  private onVrVoicePttStart?: () => void;
+  private onVrVoicePttEnd?: () => void;
+  private voicePttHand: number | null = null;
   private onPinRaycast?: (raycaster: THREE.Raycaster) => number;
   private onPinClick?: (index: number) => void;
   private onPinHover?: (index: number) => void;
@@ -193,12 +196,16 @@ export class CockpitInteractor {
     onExitVrSession?: () => void;
     onVrGuideNext?: () => void;
     onVrGuideClose?: () => void;
+    onVrVoicePttStart?: () => void;
+    onVrVoicePttEnd?: () => void;
   }): void {
     if (hooks.onToggleHideAircraft) this.onToggleHideAircraft = hooks.onToggleHideAircraft;
     if (hooks.onTogglePureMapView) this.onTogglePureMapView = hooks.onTogglePureMapView;
     if (hooks.onExitVrSession) this.onExitVrSession = hooks.onExitVrSession;
     if (hooks.onVrGuideNext) this.onVrGuideNext = hooks.onVrGuideNext;
     if (hooks.onVrGuideClose) this.onVrGuideClose = hooks.onVrGuideClose;
+    if (hooks.onVrVoicePttStart) this.onVrVoicePttStart = hooks.onVrVoicePttStart;
+    if (hooks.onVrVoicePttEnd) this.onVrVoicePttEnd = hooks.onVrVoicePttEnd;
   }
 
   public setLandmarkPinHooks(
@@ -326,6 +333,10 @@ export class CockpitInteractor {
       this.seatEyeOffset.y + this.seatHeightOffsetM + clampedY - this._rotPos.y,
       this.seatEyeOffset.z + clampedZ - this._rotPos.z
     );
+    // Sync live HMD eye pose onto camera so 3d-tiles-renderer streams FULL-DETAIL tiles
+    // along the exact direction your head is looking (down, left, right, straight ahead)!
+    this.camera.position.copy(this._rawPos);
+    this.camera.quaternion.copy(this._rawQuat);
     this.xrRig.updateMatrixWorld(true);
 
     return justRecentered;
@@ -458,8 +469,8 @@ export class CockpitInteractor {
       const handIndex = i;
       controller.addEventListener('selectstart', () => this.onVrGrabStart(handIndex));
       controller.addEventListener('selectend', () => this.onVrGrabEnd(handIndex));
-      controller.addEventListener('squeezestart', () => this.onVrGrabStart(handIndex));
-      controller.addEventListener('squeezeend', () => this.onVrGrabEnd(handIndex));
+      controller.addEventListener('squeezestart', () => this.onVrSqueezeStart(handIndex));
+      controller.addEventListener('squeezeend', () => this.onVrSqueezeEnd(handIndex));
 
       this.xrRig.add(controller, grip, hand);
       this.controllers.push(controller);
@@ -793,6 +804,31 @@ export class CockpitInteractor {
       0,
       0
     );
+  }
+
+  private onVrSqueezeStart(handIndex: number): void {
+    // In Cockpit mode, let Grip still grab levers/controls if pointing right at one
+    if (this.currentMode !== 'arms_out') {
+      const hit = this.raycastOrProximityFromController(handIndex, false);
+      if (hit) {
+        const ctrl = this.controllers[handIndex];
+        this.startGrab(hit, handIndex, ctrl.position.clone(), ctrl.quaternion.clone(), 0, 0);
+        return;
+      }
+    }
+    // Otherwise Middle-Finger Grip = Push-To-Talk Voice Command!
+    this.voicePttHand = handIndex;
+    this.pulseHaptics(handIndex, 0.36, 28);
+    this.onVrVoicePttStart?.();
+  }
+
+  private onVrSqueezeEnd(handIndex: number): void {
+    if (this.voicePttHand === handIndex) {
+      this.voicePttHand = null;
+      this.pulseHaptics(handIndex, 0.2, 18);
+      this.onVrVoicePttEnd?.();
+    }
+    this.onVrGrabEnd(handIndex);
   }
 
   private onVrGrabEnd(handIndex: number): void {

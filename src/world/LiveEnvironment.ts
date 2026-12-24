@@ -273,11 +273,20 @@ export async function fetchLiveWeather(lat: number, lon: number): Promise<LiveWe
     const wmo = cur.weather_code ?? 2;
     const decoded = decodeWmoCode(wmo);
     const base = getPresetWeather(decoded.condition);
-    const cloudCover =
+    const precipMm = cur.precipitation ?? 0;
+    const rawCloud =
       typeof cur.cloud_cover === 'number'
         ? THREE.MathUtils.clamp(cur.cloud_cover / 100, 0.08, 1.0)
         : base.cloudCover;
-    const precipMm = cur.precipitation ?? 0;
+    // Open-Meteo often reports drizzle/rain codes with low % cloud_cover; keep rainy skies authentically overcast!
+    const cloudCover =
+      decoded.condition === 'storm'
+        ? Math.max(rawCloud, 0.96)
+        : decoded.condition === 'rain' || precipMm > 0
+        ? Math.max(rawCloud, 0.86)
+        : decoded.condition === 'overcast'
+        ? Math.max(rawCloud, 0.82)
+        : rawCloud;
     const rainIntensity =
       decoded.condition === 'storm'
         ? 1.0

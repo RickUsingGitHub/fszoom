@@ -61,6 +61,9 @@ export class VoiceNavCommand {
   public statusText = 'Off';
   public lastHeard = '';
 
+  private readonly isAndroidOrQuest =
+    typeof navigator !== 'undefined' &&
+    /Android|OculusBrowser|Quest|Mobile VR/i.test(navigator.userAgent);
   private readonly ctor: SpeechRecognitionCtor | null;
   private readonly cb: VoiceNavCallbacks;
   private recognition: SpeechRecognitionLike | null = null;
@@ -69,6 +72,11 @@ export class VoiceNavCommand {
   private lastCommandAt = 0;
   private suppressed = false;
   private suppressedUntil = 0;
+  private singleShot = false;
+
+  public get isListening(): boolean {
+    return this.enabled;
+  }
 
   public setSuppressed(suppressed: boolean): void {
     this.suppressed = suppressed;
@@ -105,13 +113,55 @@ export class VoiceNavCommand {
       return false;
     }
     if (this.enabled) return true;
+    // Android / Quest Browser plays an OS chime every time SpeechRecognition restarts!
+    // Always use single-shot listen on Android/Quest to avoid endless ping-pong loops.
+    if (this.isAndroidOrQuest) {
+      return this.startSingleShot();
+    }
 
+    this.singleShot = false;
     this.networkErrors = 0;
     this.enabled = true;
     this.statusText = 'Listening...';
     this.cb.onStatusChange?.(true, this.statusText);
     this.spawnSession();
     return true;
+  }
+
+  public startSingleShot(): boolean {
+    if (!this.supported || !this.ctor) {
+      this.statusText = 'Not supported';
+      this.cb.onStatusChange?.(false, this.statusText);
+      return false;
+    }
+    this.stop('Off');
+    this.singleShot = true;
+    this.networkErrors = 0;
+    this.enabled = true;
+    this.statusText = 'Listening...';
+    this.cb.onStatusChange?.(true, this.statusText);
+    this.spawnSession();
+    return true;
+  }
+
+  public stopSingleShot(): void {
+    this.singleShot = true;
+    if (this.restartTimer !== null) {
+      window.clearTimeout(this.restartTimer);
+      this.restartTimer = null;
+    }
+    if (this.recognition) {
+      try {
+        // Call stop() (NOT abort()) so words spoken just before releasing Grip still finish!
+        this.recognition.stop();
+      } catch {
+        // ignore if already ended
+      }
+    } else {
+      this.enabled = false;
+      this.statusText = this.isAndroidOrQuest ? 'Grip = Voice' : 'Off';
+      this.cb.onStatusChange?.(false, this.statusText);
+    }
   }
 
   public stop(reason = 'Off'): void {
@@ -144,7 +194,7 @@ export class VoiceNavCommand {
 
     try {
       const rec = new this.ctor();
-      rec.continuous = true;
+      rec.continuous = !this.singleShot && !this.isAndroidOrQuest;
       rec.interimResults = false;
       rec.lang = 'en-US';
 
@@ -214,7 +264,13 @@ export class VoiceNavCommand {
 
       rec.onend = () => {
         this.recognition = null;
-        if (!this.enabled) return;
+        if (!this.enabled || this.singleShot || this.isAndroidOrQuest) {
+          this.enabled = false;
+          this.singleShot = false;
+          this.statusText = this.isAndroidOrQuest ? 'Grip = Voice' : 'Off';
+          this.cb.onStatusChange?.(false, this.statusText);
+          return;
+        }
         this.restartTimer = window.setTimeout(() => {
           this.restartTimer = null;
           if (this.enabled) this.spawnSession();

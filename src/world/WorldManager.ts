@@ -380,8 +380,8 @@ export class WorldManager {
           vec3 toPuff = normalize(worldCenter.xyz - cameraPosition);
           vSunForward = dot(toPuff, normalize(uSunDir));
 
-          // Stereo-correct view-space billboarding with per-puff spin and weather swell
-          float puffSize = aPuffMeta.x * (1.0 + uOvercast * 0.34) * step(0.01, vis);
+          // Stereo-correct view-space billboarding with per-puff spin and thicker overcast/rain swell
+          float puffSize = aPuffMeta.x * (1.0 + uOvercast * 0.72) * step(0.01, vis);
           float c = cos(aPuffMeta.z);
           float s = sin(aPuffMeta.z);
           vec2 rotated = vec2(position.x * c - position.y * s, position.x * s + position.y * c);
@@ -411,7 +411,7 @@ export class WorldManager {
           vec4 tex = texture2D(uCloudTex, vUv);
           float nearFade = smoothstep(32.0, 190.0, vDist);
           float farFade = 1.0 - smoothstep(6600.0, 9100.0, vHorizDist);
-          float alpha = tex.a * vPuffVis * nearFade * farFade * (0.76 + uOvercast * 0.16);
+          float alpha = tex.a * vPuffVis * nearFade * farFade * (0.78 + uOvercast * 0.18);
           if (alpha < 0.015) discard;
 
           // Volumetric top-to-base shading + billowing FBM micro-relief
@@ -533,8 +533,16 @@ export class WorldManager {
 
     const night = solar.nightFactor;
     const sunset = solar.sunsetFactor;
-    const overcast = THREE.MathUtils.smoothstep(weather.cloudCover, 0.55, 1.0);
-    const storm = weather.hasLightning ? 1 : weather.rainIntensity * 0.7;
+    const overcast = THREE.MathUtils.clamp(
+      Math.max(
+        THREE.MathUtils.smoothstep(weather.cloudCover, 0.42, 0.92),
+        weather.rainIntensity > 0 ? 0.78 + weather.rainIntensity * 0.22 : 0,
+        weather.condition === 'overcast' ? 0.84 : 0
+      ),
+      0,
+      1
+    );
+    const storm = weather.hasLightning ? 1 : weather.rainIntensity * 0.75;
 
     // Sky palette blending: Day -> Golden Hour/Sunset -> Night -> Overcast/Storm desaturation
     const dayZenith = new THREE.Color(0x0b4384);
@@ -556,9 +564,9 @@ export class WorldManager {
     const stormSky = new THREE.Color(0x3a4654).lerp(new THREE.Color(0x060a12), night);
     const gloomySky = overcastSky.clone().lerp(stormSky, storm);
 
-    zenith.lerp(gloomySky, overcast * 0.78);
-    mid.lerp(gloomySky, overcast * 0.82);
-    horizon.lerp(gloomySky.clone().multiplyScalar(1.15), overcast * 0.75);
+    zenith.lerp(gloomySky, overcast * 0.94);
+    mid.lerp(gloomySky, overcast * 0.95);
+    horizon.lerp(gloomySky.clone().multiplyScalar(1.12), overcast * 0.90);
 
     const sunCol = new THREE.Color(0xfff5de).lerp(new THREE.Color(0xff9944), sunset);
     const groundHaze = horizon.clone().multiplyScalar(0.55);
@@ -614,14 +622,14 @@ export class WorldManager {
     // Volumetric cloud colors & coverage
     if (this.cloudUniforms) {
       const topDay = new THREE.Color(0xfffdf8).lerp(new THREE.Color(0xffcfa0), sunset * 0.85);
-      const topStorm = new THREE.Color(0x8898aa).lerp(new THREE.Color(0x526070), storm);
+      const topStorm = new THREE.Color(0x6f7f91).lerp(new THREE.Color(0x3e4b59), storm);
       const topNight = new THREE.Color(0x283a54);
-      const topCol = topDay.lerp(topStorm, overcast * 0.82).lerp(topNight, night * 0.9);
+      const topCol = topDay.lerp(topStorm, overcast * 0.90).lerp(topNight, night * 0.9);
 
       const botDay = new THREE.Color(0x8da8c6).lerp(new THREE.Color(0x7c5c72), sunset * 0.75);
-      const botStorm = new THREE.Color(0x475566).lerp(new THREE.Color(0x26313d), storm);
+      const botStorm = new THREE.Color(0x364352).lerp(new THREE.Color(0x1d2631), storm);
       const botNight = new THREE.Color(0x0d1726);
-      const botCol = botDay.lerp(botStorm, overcast * 0.85).lerp(botNight, night * 0.92);
+      const botCol = botDay.lerp(botStorm, overcast * 0.92).lerp(botNight, night * 0.92);
 
       this.cloudUniforms.uTopColor.value.copy(topCol);
       this.cloudUniforms.uBottomColor.value.copy(botCol);
@@ -750,11 +758,11 @@ export class WorldManager {
     try {
       const tiles = new TilesRenderer();
       tiles.maxDepth = Infinity;
-      // Adaptive LRU cache prevents Quest 2 browser memory pressure during long flights
-      tiles.lruCache.minSize = this.isMobileVr ? 900 : 1400;
-      tiles.lruCache.maxSize = this.isMobileVr ? 1600 : 2400;
-      tiles.downloadQueue.maxJobs = this.isMobileVr ? 26 : 36;
-      tiles.parseQueue.maxJobs = this.isMobileVr ? 6 : 12;
+      // Adaptive LRU cache prevents Quest 2 browser memory pressure while keeping VR skylines crisp
+      tiles.lruCache.minSize = this.isMobileVr ? 1200 : 1400;
+      tiles.lruCache.maxSize = this.isMobileVr ? 2200 : 2400;
+      tiles.downloadQueue.maxJobs = this.isMobileVr ? 32 : 36;
+      tiles.parseQueue.maxJobs = this.isMobileVr ? 10 : 12;
       tiles.loadSiblings = true;
 
       const draco = new DRACOLoader();
@@ -983,9 +991,10 @@ export class WorldManager {
   }
 
   private getErrorTarget(quality: TilesQuality, inVr: boolean): number {
-    if (quality === 'ultra') return inVr ? 2.8 : 2.2;
-    if (quality === 'high') return inVr ? 4.5 : 4.0;
-    return inVr ? 7.5 : 7.0;
+    // Tighter VR errorTarget compensates for Quest 2's wide ~106° stereo FOV so buildings stay desktop-crisp!
+    if (quality === 'ultra') return inVr ? 1.5 : 2.2;
+    if (quality === 'high') return inVr ? 2.5 : 4.0;
+    return inVr ? 4.5 : 7.0;
   }
 
   public getTilesLoadProgress(): { active: boolean; progress: number; visibleCount: number } {

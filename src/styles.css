@@ -576,12 +576,12 @@ button:active {
 
 .modal-shell {
   width: min(1040px, 100%);
-  max-height: 94vh;
+  max-height: 95vh;
   overflow-y: auto;
   background: var(--panel-bg);
   border: 1px solid var(--panel-border);
-  border-radius: 18px;
-  padding: 22px 26px;
+  border-radius: 16px;
+  padding: 16px 20px;
   box-shadow: 0 24px 70px rgba(0, 0, 0, 0.65);
 }
 
@@ -589,10 +589,28 @@ button:active {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  gap: 12px;
-  padding-bottom: 14px;
+  flex-wrap: wrap;
+  gap: 10px 14px;
+  padding-bottom: 10px;
   border-bottom: 1px solid rgba(148, 163, 184, 0.2);
-  margin-bottom: 18px;
+  margin-bottom: 12px;
+}
+
+.header-title-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.menu-status-inline {
+  font-size: 11px;
+  font-weight: 700;
+  color: #fde68a;
+}
+
+.btn-launch-compact {
+  padding: 8px 14px;
+  font-size: 13px;
 }
 
 .modal-header h1 {
@@ -643,7 +661,7 @@ button:active {
 .modal-grid {
   display: grid;
   grid-template-columns: 1.15fr 0.85fr;
-  gap: 20px;
+  gap: 14px;
 }
 
 @media (max-width: 820px) {
@@ -653,11 +671,11 @@ button:active {
 }
 
 .panel h2 {
-  font-size: 14px;
+  font-size: 13px;
   text-transform: uppercase;
   letter-spacing: 0.08em;
   color: #7dd3fc;
-  margin-bottom: 10px;
+  margin-bottom: 7px;
 }
 
 .card-grid, .mode-grid {
