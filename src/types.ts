@@ -161,6 +161,8 @@ export interface InteractiveControl {
 
 export type TilesQuality = 'ultra' | 'high' | 'balanced';
 
+export type UnitSystem = 'metric' | 'aviation' | 'imperial';
+
 export type WeatherMode = 'live' | 'clear' | 'partly_cloudy' | 'overcast' | 'rain' | 'storm';
 
 export type LightingMode = 'live' | 'sunrise' | 'day' | 'golden' | 'night' | 'custom';
@@ -196,6 +198,7 @@ export interface SimSettings {
   hideAircraft: boolean;
   engineVolume: number;      // 0..1 (ANC headset engine noise level)
   seatHeightOffsetM: number; // -0.10 .. +0.30 meters
+  unitSystem: UnitSystem;
   weatherMode: WeatherMode;
   lightingMode: LightingMode;
   customTimeHour: number;    // 0 .. 24 hours (used when lightingMode === 'custom')

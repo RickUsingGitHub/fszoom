@@ -18,6 +18,7 @@ import {
   LocationRegionId,
   SimSettings,
   TilesQuality,
+  UnitSystem,
   WeatherMode
 } from './types';
 import { APP_VERSION } from './version';
@@ -84,6 +85,57 @@ window.addEventListener('unhandledrejection', (e) => {
 
 const STORAGE_KEY = 'fszoom_settings_v1';
 const LEGACY_STORAGE_KEY = 'skyquest_vr_settings_v1';
+
+function formatSpeed(mps: number, units: UnitSystem): string {
+  if (units === 'aviation') return `${Math.round(mps * 1.94384)} kt`;
+  if (units === 'imperial') return `${Math.round(mps * 2.23694)} mph`;
+  return `${Math.round(mps * 3.6)} km/h`;
+}
+
+function formatHighSpeed(mps: number, units: UnitSystem): string {
+  const kmh = mps * 3.6;
+  if (units === 'aviation') {
+    const kts = mps * 1.94384;
+    return kts >= 1800 ? `${Math.round(kts / 60).toLocaleString()} nm/min` : `${Math.round(kts)} kt`;
+  }
+  if (units === 'imperial') {
+    const mph = mps * 2.23694;
+    return mph >= 1800 ? `${Math.round(mph / 60).toLocaleString()} mi/min` : `${Math.round(mph)} mph`;
+  }
+  return kmh >= 3000 ? `${Math.round(kmh / 60).toLocaleString()} km/min` : `${Math.round(kmh)} km/h`;
+}
+
+function formatAltitude(altM: number, units: UnitSystem): string {
+  if (units === 'metric') return `${Math.round(altM).toLocaleString()} m`;
+  return `${Math.round(altM * 3.28084).toLocaleString()} ft`;
+}
+
+function formatVsi(velYMps: number, units: UnitSystem): string {
+  const sign = velYMps >= 0 ? '+' : '';
+  if (units === 'metric') {
+    const abs = Math.abs(velYMps);
+    return `${sign}${abs >= 10 ? velYMps.toFixed(0) : velYMps.toFixed(1)} m/s`;
+  }
+  return `${sign}${Math.round(velYMps * 196.85)} fpm`;
+}
+
+function formatWind(windMps: number, units: UnitSystem): string {
+  if (units === 'aviation') return `${Math.round(windMps * 1.94384)}kt`;
+  if (units === 'imperial') return `${Math.round(windMps * 2.23694)}mph`;
+  return `${Math.round(windMps * 3.6)}km/h`;
+}
+
+function formatTempPart(tempC: number | null, units: UnitSystem): string {
+  if (tempC === null) return '';
+  if (units === 'imperial') return `${Math.round((tempC * 9) / 5 + 32)}°F · `;
+  return `${tempC}°C · `;
+}
+
+function formatDistanceKm(km: number, units: UnitSystem, decimals = 1): string {
+  if (units === 'aviation') return `${(km * 0.539957).toFixed(decimals)} nm`;
+  if (units === 'imperial') return `${(km * 0.621371).toFixed(decimals)} mi`;
+  return `${km.toFixed(decimals)} km`;
+}
 
 class VrStatusPlaque {
   public readonly root = new THREE.Group();
@@ -210,7 +262,13 @@ class VrStatusPlaque {
     warning: string,
     seatCm: number,
     envLabel: string,
-    supermanInfo?: { active: boolean; pose: SupermanPose; speedKmh: number; boostNorm: number }
+    supermanInfo?: {
+      active: boolean;
+      pose: SupermanPose;
+      speedKmh: number;
+      boostNorm: number;
+      units?: UnitSystem;
+    }
   ): void {
     if (this.shrunk) return;
     this.accum += dt;
@@ -219,8 +277,9 @@ class VrStatusPlaque {
 
     // Skip GPU texture upload when panel content hasn't changed!
     const micBucket = mode === 'arms_out' ? Math.round(micLevel * 25) : 0;
+    const smUnits: UnitSystem = supermanInfo?.units ?? 'metric';
     const smSig = supermanInfo?.active
-      ? `SM|${supermanInfo.pose}|${Math.round(supermanInfo.speedKmh / 2)}|${Math.round(supermanInfo.boostNorm * 10)}`
+      ? `SM|${supermanInfo.pose}|${Math.round(supermanInfo.speedKmh / 2)}|${Math.round(supermanInfo.boostNorm * 10)}|${smUnits}`
       : '';
     const sig = `${mode}|${smSig}|${hint}|${micEnabled}|${micBucket}|${warning}|${seatCm}|${envLabel}`;
     if (sig === this.lastSignature) return;
@@ -265,18 +324,19 @@ class VrStatusPlaque {
 
     if (supermanInfo?.active) {
       const kmh = Math.round(supermanInfo.speedKmh);
+      const speedText = formatSpeed(supermanInfo.speedKmh / 3.6, smUnits);
       const isBoost = supermanInfo.pose === 'superman' && supermanInfo.boostNorm > 0.65;
       const machStr = kmh >= 1225 ? ` (M${(kmh / 1225).toFixed(1)})` : '';
       const poseLine =
         supermanInfo.pose === 'hover'
           ? kmh >= 5
-            ? `JOYSTICK · ${kmh} km/h`
-            : `FLOAT IN PLACE · ${kmh} km/h`
+            ? `JOYSTICK · ${speedText}`
+            : `FLOAT IN PLACE · ${speedText}`
           : supermanInfo.pose === 'glide'
-          ? `EAGLE GLIDE · ${kmh} km/h`
+          ? `EAGLE GLIDE · ${speedText}`
           : isBoost
-          ? `SUPERSONIC · ${kmh} km/h${machStr}`
-          : `SUPERMAN · ${kmh} km/h${machStr}`;
+          ? `SUPERSONIC · ${speedText}${machStr}`
+          : `SUPERMAN · ${speedText}${machStr}`;
       ctx.fillStyle = isBoost ? '#fef08a' : '#f1f5f9';
       ctx.font = 'bold 36px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, monospace';
       ctx.fillText(poseLine, 36, 132);
@@ -883,6 +943,7 @@ class FszoomApp {
       hideAircraft: false,
       engineVolume: 0.45,
       seatHeightOffsetM: 0.06,
+      unitSystem: 'metric',
       weatherMode: 'live',
       lightingMode: 'live',
       customTimeHour: 13.0,
@@ -943,9 +1004,16 @@ class FszoomApp {
           localStorage.setItem(micDefaultOffFlagKey, '1');
           loadedArmsMic = false;
         }
+        const loadedUnits: UnitSystem =
+          parsed.unitSystem === 'aviation' ||
+          parsed.unitSystem === 'imperial' ||
+          parsed.unitSystem === 'metric'
+            ? parsed.unitSystem
+            : 'metric';
         return {
           ...defaults,
           ...parsed,
+          unitSystem: loadedUnits,
           armsMicAutoEnable: loadedArmsMic,
           launchScenario: loadedScenario,
           locationId: loadedLocationId,
@@ -1245,6 +1313,24 @@ class FszoomApp {
       });
     });
 
+    // Display Units switcher inside Cog popover (Metric / Aviation / Imperial)
+    document.querySelectorAll('#cog-units-btns .unit-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const units = (btn as HTMLElement).dataset.units as UnitSystem;
+        if (units !== 'metric' && units !== 'aviation' && units !== 'imperial') return;
+        this.settings.unitSystem = units;
+        this.saveSettings();
+        document.querySelectorAll('#cog-units-btns .unit-btn').forEach((el) => {
+          el.classList.toggle('active', (el as HTMLElement).dataset.units === units);
+        });
+        this.updateEnvBadges();
+        this.hudAccum = 1;
+        if (document.activeElement instanceof HTMLElement) {
+          document.activeElement.blur();
+        }
+      });
+    });
+
     // Launch buttons
     document.getElementById('btn-launch-desktop')!.addEventListener('click', () => {
       this.startFlight(false);
@@ -1487,6 +1573,9 @@ class FszoomApp {
     const seatTxt = `${seatCm >= 0 ? '+' : ''}${seatCm} cm`;
     this.labelSeatHeight.textContent = seatTxt;
     this.hudSeatVal.textContent = `${seatCm >= 0 ? '+' : ''}${seatCm}cm`;
+    document.querySelectorAll('#cog-units-btns .unit-btn').forEach((el) => {
+      el.classList.toggle('active', (el as HTMLElement).dataset.units === this.settings.unitSystem);
+    });
     this.syncEngineVolUi();
     (document.getElementById('select-weather') as HTMLSelectElement).value = this.settings.weatherMode;
     (document.getElementById('select-lighting') as HTMLSelectElement).value = this.settings.lightingMode;
@@ -1641,15 +1730,16 @@ class FszoomApp {
   private updateEnvBadges(): void {
     const w = this.currentWeather;
     const s = this.currentSolar;
-    const tempPart = w.tempC !== null ? `${w.tempC}°C · ` : '';
-    const windKts = Math.round(w.windSpeedMps * 1.94384);
+    const units = this.settings.unitSystem;
+    const tempPart = formatTempPart(w.tempC, units);
+    const windStr = formatWind(w.windSpeedMps, units);
     const modeTag = w.mode === 'live' ? (w.isLive ? 'LIVE' : 'AUTO') : w.label.toUpperCase();
     const timeTag =
       this.settings.lightingMode === 'live'
         ? `Live ${s.timeLabel} (${s.phaseLabel})`
         : `${formatHourLabel(s.localHour)} (${s.phaseLabel})`;
-    this.labelEnvSummary.textContent = `${timeTag} · ${tempPart}${w.label} · ${windKts}kt`;
-    this.hudEnvBadge.textContent = `${modeTag} · ${tempPart}${s.timeLabel} · ${windKts}kt`;
+    this.labelEnvSummary.textContent = `${timeTag} · ${tempPart}${w.label} · ${windStr}`;
+    this.hudEnvBadge.textContent = `${modeTag} · ${tempPart}${s.timeLabel} · ${windStr}`;
   }
 
   private async startFlight(launchVr: boolean): Promise<void> {
@@ -3173,11 +3263,14 @@ class FszoomApp {
             headPose.draggingPanel
           );
           const tInfo = this.world.getTilesLoadProgress();
+          const units = this.settings.unitSystem;
           const courseHint =
             this.lastCourseTel?.active && !this.lastCourseTel.finished
-              ? `Gate ${this.lastCourseTel.currentGate + 1}/${this.lastCourseTel.totalGates} · ${(
-                  this.lastCourseTel.distToNextM / 1000
-                ).toFixed(1)}km HDG ${Math.round(this.lastCourseTel.bearingDeg)}°`
+              ? `Gate ${this.lastCourseTel.currentGate + 1}/${this.lastCourseTel.totalGates} · ${formatDistanceKm(
+                  this.lastCourseTel.distToNextM / 1000,
+                  units,
+                  1
+                )} HDG ${Math.round(this.lastCourseTel.bearingDeg)}°`
               : '';
           const tileHint = tInfo.active
             ? `3D: ${tInfo.visibleCount} vis · ${tInfo.cachedMb}MB${
@@ -3187,11 +3280,11 @@ class FszoomApp {
           const envShort = `${this.currentWeather.label} · ${this.currentSolar.timeLabel}`;
           const tf = this.lastTravelFrame;
           const travelHint = tf
-            ? `TO ${tf.destName.toUpperCase()} · ${Math.round(tf.remainingKm)}km · ${
-                tf.speedKmPerMin >= 50
-                  ? `${Math.round(tf.speedKmPerMin).toLocaleString()} km/min`
-                  : `${Math.round(tf.speedMps * 3.6)} km/h`
-              }`
+            ? `TO ${tf.destName.toUpperCase()} · ${formatDistanceKm(
+                tf.remainingKm,
+                units,
+                0
+              )} · ${formatHighSpeed(tf.speedMps, units)}`
             : '';
           const pttHint = this.voiceNav.isListening
             ? '🎙️ LISTENING… (Release Grip to Send)'
@@ -3217,7 +3310,8 @@ class FszoomApp {
               active: this.isSupermanActive(),
               pose: this.lastSupermanPose,
               speedKmh: this.physics.state.airspeedMps * 3.6,
-              boostNorm: this.lastSupermanBoostNorm
+              boostNorm: this.lastSupermanBoostNorm,
+              units
             }
           );
         }
@@ -3328,17 +3422,14 @@ class FszoomApp {
       return;
     }
 
+    const units = this.settings.unitSystem;
     const superman = this.isSupermanActive();
     const tf = this.lastTravelFrame;
     if (tf) {
-      const kmMin = tf.speedKmPerMin;
-      const kmh = tf.speedMps * 3.6;
-      this.hudIas.textContent =
-        kmh >= 3000 ? `${Math.round(kmMin).toLocaleString()} km/min` : `${Math.round(kmh)} km/h`;
+      this.hudIas.textContent = formatHighSpeed(tf.speedMps, units);
       this.hudThr.textContent = tf.phase.toUpperCase();
     } else if (superman) {
-      const kmh = Math.round(s.airspeedMps * 3.6);
-      this.hudIas.textContent = `${kmh} km/h`;
+      this.hudIas.textContent = formatSpeed(s.airspeedMps, units);
       this.hudThr.textContent =
         this.lastSupermanPose === 'hover'
           ? 'HOVER'
@@ -3348,12 +3439,12 @@ class FszoomApp {
           ? 'GLIDE'
           : '1000 CRUISE';
     } else {
-      this.hudIas.textContent = `${Math.round(s.airspeedKts)} kt`;
+      this.hudIas.textContent = formatSpeed(s.airspeedMps, units);
       this.hudThr.textContent = `${Math.round(this.controls.throttle * 100)}%${s.afterburnerActive ? ' AB' : ''}`;
     }
-    this.hudAlt.textContent = `${Math.round(s.altitudeFt)} ft`;
+    this.hudAlt.textContent = formatAltitude(s.altitudeM, units);
     this.hudHdg.textContent = `${Math.round(s.headingDeg).toString().padStart(3, '0')}°`;
-    this.hudVsi.textContent = `${s.verticalSpeedFpm >= 0 ? '+' : ''}${Math.round(s.verticalSpeedFpm)} fpm`;
+    this.hudVsi.textContent = formatVsi(s.velocity.y, units);
     this.hudG.textContent = `${s.gForce.toFixed(1)}G · ${s.aoaDeg.toFixed(0)}°`;
 
     const tileInfo = this.world.getTilesLoadProgress();
@@ -3375,18 +3466,19 @@ class FszoomApp {
     // Arms-Out / Superman HUD bar
     if (superman) {
       const kmh = Math.round(s.airspeedMps * 3.6);
+      const speedText = formatSpeed(s.airspeedMps, units);
       const machStr = kmh >= 1225 ? ` (M${(kmh / 1225).toFixed(1)})` : '';
       const zoomFactor =
         Math.tan(THREE.MathUtils.degToRad(36)) / Math.tan(THREE.MathUtils.degToRad(this.camera.fov * 0.5));
       const zoomTag = Math.abs(this.camera.fov - 72) > 2.5 ? ` · 👁 ${zoomFactor.toFixed(1)}×` : '';
       this.armsHudTitle.textContent =
         (this.lastSupermanPose === 'hover'
-          ? `HOVERING · ${kmh} km/h`
+          ? `HOVERING · ${speedText}`
           : this.lastSupermanPose === 'glide'
-          ? `EAGLE GLIDE · ${kmh} km/h`
+          ? `EAGLE GLIDE · ${speedText}`
           : this.lastSupermanBoost
-          ? `SUPERSONIC · ${kmh} km/h${machStr}`
-          : `SUPERMAN · ${kmh} km/h${machStr}`) + zoomTag;
+          ? `SUPERSONIC · ${speedText}${machStr}`
+          : `SUPERMAN · ${speedText}${machStr}`) + zoomTag;
       const pct = this.voiceMic.enabled ? micLevel : THREE.MathUtils.clamp(kmh / 2000, 0, 1);
       this.micBarFill.style.width = `${Math.round(pct * 100)}%`;
     } else if (this.settings.flightMode === 'arms_out') {
@@ -3416,7 +3508,7 @@ class FszoomApp {
         this.hudRaceTimer.textContent = this.skyCourse.formatTime(course.elapsedSec);
         this.hudRaceNext.textContent = course.finished
           ? 'Reset Flight to race again!'
-          : `Next Ring: ${(course.distToNextM / 1000).toFixed(2)} km · Bearing ${Math.round(course.bearingDeg)
+          : `Next Ring: ${formatDistanceKm(course.distToNextM / 1000, units, 2)} · Bearing ${Math.round(course.bearingDeg)
               .toString()
               .padStart(3, '0')}°${bestStr}`;
       } else {
@@ -3435,11 +3527,14 @@ class FszoomApp {
 
     // Center-top celebration / Super-Superman travel / fallback banner
     const tfBanner = this.lastTravelFrame
-      ? `🚀 ${this.lastTravelFrame.destName} · ${Math.round(this.lastTravelFrame.remainingKm).toLocaleString()} km left · ${
-          this.lastTravelFrame.speedMps * 3.6 >= 3000
-            ? `${Math.round(this.lastTravelFrame.speedKmPerMin).toLocaleString()} km/min`
-            : `${Math.round(this.lastTravelFrame.speedMps * 3.6)} km/h`
-        } · Alt ${Math.round(this.lastTravelFrame.altitudeM).toLocaleString()} m`
+      ? `🚀 ${this.lastTravelFrame.destName} · ${formatDistanceKm(
+          this.lastTravelFrame.remainingKm,
+          units,
+          0
+        )} left · ${formatHighSpeed(this.lastTravelFrame.speedMps, units)} · Alt ${formatAltitude(
+          this.lastTravelFrame.altitudeM,
+          units
+        )}`
       : '';
     const banner = tfBanner || this.fallbackBannerText || ops?.bannerText || course?.lastEventText || '';
     if (banner) {

@@ -357,7 +357,8 @@ html, body {
   gap: 4px;
 }
 
-.cog-views-btns .cam-btn {
+.cog-views-btns .cam-btn,
+.cog-views-btns .unit-btn {
   padding: 3px 9px;
   font-size: 11px;
 }
@@ -525,7 +526,8 @@ button:active {
   pointer-events: auto;
 }
 
-.cam-btn {
+.cam-btn,
+.unit-btn {
   background: rgba(15, 23, 42, 0.72);
   color: #cbd5e1;
   border: 1px solid rgba(148, 163, 184, 0.28);
@@ -534,12 +536,14 @@ button:active {
   border-radius: 999px;
 }
 
-.cam-btn:hover {
+.cam-btn:hover,
+.unit-btn:hover {
   border-color: var(--accent);
   color: #fff;
 }
 
-.cam-btn.active {
+.cam-btn.active,
+.unit-btn.active {
   background: rgba(14, 165, 233, 0.28);
   border-color: var(--accent);
   color: #e0f2fe;

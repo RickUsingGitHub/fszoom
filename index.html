@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
-    <title>Fszoom v1.5.4 — Flight Simulator Zoom (VR &amp; Desktop)</title>
+    <title>Fszoom v1.5.5 — Flight Simulator Zoom (VR &amp; Desktop)</title>
     <link
       rel="icon"
       type="image/svg+xml"
@@ -21,7 +21,7 @@
     <div id="hud-overlay" class="hidden">
       <div class="hud-card hud-telemetry">
         <div class="hud-title-row">
-          <span id="hud-version-badge" class="badge badge-muted">v1.5.4</span>
+          <span id="hud-version-badge" class="badge badge-muted">v1.5.5</span>
           <span id="hud-aircraft-name" class="badge">CESSNA 172</span>
           <span id="hud-mode-badge" class="badge badge-accent">COCKPIT · FORGIVING</span>
           <span id="hud-scenery-badge" class="badge badge-muted">PROCEDURAL BAY</span>
@@ -29,10 +29,10 @@
           <span id="hud-traffic-badge" class="badge badge-muted">AIR TRAFFIC</span>
         </div>
         <div class="telemetry-grid">
-          <div class="tel-item"><span class="tel-label">IAS</span><span id="hud-ias" class="tel-val">0 kt</span></div>
-          <div class="tel-item"><span class="tel-label">ALT</span><span id="hud-alt" class="tel-val">0 ft</span></div>
+          <div class="tel-item"><span class="tel-label">IAS</span><span id="hud-ias" class="tel-val">0 km/h</span></div>
+          <div class="tel-item"><span class="tel-label">ALT</span><span id="hud-alt" class="tel-val">0 m</span></div>
           <div class="tel-item"><span class="tel-label">HDG</span><span id="hud-hdg" class="tel-val">000°</span></div>
-          <div class="tel-item"><span class="tel-label">VSI</span><span id="hud-vsi" class="tel-val">0 fpm</span></div>
+          <div class="tel-item"><span class="tel-label">VSI</span><span id="hud-vsi" class="tel-val">+0.0 m/s</span></div>
           <div class="tel-item"><span class="tel-label">THR</span><span id="hud-thr" class="tel-val">0%</span></div>
           <div class="tel-item"><span class="tel-label">G / AoA</span><span id="hud-g" class="tel-val">1.0G · 0°</span></div>
         </div>
@@ -152,6 +152,15 @@
             </div>
           </div>
 
+          <div class="cog-control-row" data-tip="Display Units — Metric (km/h, m, m/s, °C), Aviation (kt, ft, fpm, °C), or Imperial (mph, ft, fpm, °F)">
+            <span class="seat-pill-label">Units</span>
+            <div class="cog-views-btns" id="cog-units-btns">
+              <button class="unit-btn active" type="button" data-units="metric" data-tip="Metric: km/h, m, m/s, °C">Met</button>
+              <button class="unit-btn" type="button" data-units="aviation" data-tip="Aviation: kt, ft, fpm, °C">Avn</button>
+              <button class="unit-btn" type="button" data-units="imperial" data-tip="Imperial: mph, ft, fpm, °F">Imp</button>
+            </div>
+          </div>
+
           <div class="cog-control-row" data-tip="Engine Volume (ANC Headset) — lower engine roar to hear ATC clearly">
             <button id="btn-eng-mute" class="seat-step-btn" type="button" data-tip="Mute / Unmute Engine">🔊</button>
             <span class="seat-pill-label">Eng</span>
@@ -219,7 +228,7 @@
       <div class="modal-shell">
         <header class="modal-header">
           <div class="header-title-wrap">
-            <h1>Fszoom <span id="app-version-label" class="ver-tag">v1.5.4</span></h1>
+            <h1>Fszoom <span id="app-version-label" class="ver-tag">v1.5.5</span></h1>
             <p class="subtitle">Flight Simulator Zoom · WebXR &amp; Desktop</p>
             <span id="menu-status" class="menu-status-inline hidden"></span>
           </div>
