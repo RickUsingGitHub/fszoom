@@ -2782,11 +2782,6 @@ class FszoomApp {
     this.travelSolarAccum = 1;
     // Hide AI air traffic while Super-Supermanning so planes never follow you across continents!
     this.airTraffic.setEnabled(false);
-    this.camera.near = Math.max(0.08, this.physics.state.position.y >= 600 ? 1.5 : 0.08);
-    this.camera.far = 420000;
-    if (!inVr) {
-      this.camera.updateProjectionMatrix();
-    }
 
     this.audio.init();
     if (startInfo.totalKm >= 40) {
@@ -2847,7 +2842,6 @@ class FszoomApp {
     // Zero-quota globe recenter at destination!
     this.world.recenterGoogleOrigin(lat, lon, dest.baseElevationM);
     this.world.resetGroundSample();
-    this.interactor.resetDesktopLook();
 
     const s = this.physics.state;
     s.position.set(0, arrivalAltM, 0);
@@ -2863,11 +2857,6 @@ class FszoomApp {
     s.verticalSpeedFpm = 0;
     s.mach = arrivalSpeedMps / 340.3;
 
-    this.camera.near = this.settings.hideAircraft ? 0.15 : 0.12;
-    this.camera.far = 200000;
-    if (!inVr) {
-      this.camera.updateProjectionMatrix();
-    }
     this.postTravelGroundGuardTimer = 4.0;
     this.postTravelTargetAglM = Math.max(120, arrivalAltM);
 
@@ -3041,13 +3030,6 @@ class FszoomApp {
           const tf = this.superTravel.update(dt);
           this.lastTravelFrame = tf;
           this.world.recenterGoogleOrigin(tf.lat, tf.lon, tf.baseElevationM);
-          if (!this.renderer.xr.isPresenting) {
-            const wantNear = tf.altitudeM >= 600 ? 1.5 : 0.08;
-            if (Math.abs(this.camera.near - wantNear) > 0.01) {
-              this.camera.near = wantNear;
-              this.camera.updateProjectionMatrix();
-            }
-          }
 
           const s = this.physics.state;
           const prevAlt = s.position.y;
@@ -3060,7 +3042,7 @@ class FszoomApp {
           s.airspeedKts = tf.speedMps * 1.943844;
           s.altitudeM = tf.altitudeM;
           s.altitudeFt = tf.altitudeM * 3.28084;
-          s.aglM = Math.max(0, tf.altitudeM - tf.baseElevationM);
+          s.aglM = Math.max(0, tf.altitudeM);
           s.headingDeg = tf.bearingDeg;
           s.verticalSpeedFpm = ((tf.altitudeM - prevAlt) / Math.max(0.001, dt)) * 196.8504;
           s.mach = tf.speedMps / 340.3;
