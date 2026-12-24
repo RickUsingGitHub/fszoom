@@ -77,6 +77,11 @@ export class CockpitInteractor {
   private mouseArmsPitch = 0;
   private mouseArmsRoll = 0;
   private vrPanelRoot: THREE.Object3D | null = null;
+  private vrEyePosInRig = new THREE.Vector3(0, 1.2, 0);
+  private vrLiveHeadYaw = 0;
+  private vrPanelCustomHorizDist = 0.60;
+  private vrPanelCustomUpOffset = 0.60;
+  private readonly _headFwd = new THREE.Vector3();
   private onVrPanelShrinkToggle?: () => void;
   private onCameraPresetChanged?: (preset: DesktopCameraPreset) => void;
   private onSeatHeightDelta?: (deltaM: number) => void;
@@ -218,10 +223,33 @@ export class CockpitInteractor {
     this.onPinHover = onHover;
   }
 
+  public getVrHeadRigPose(): {
+    eyePos: THREE.Vector3;
+    yaw: number;
+    draggingPanel: boolean;
+    panelHorizDist: number;
+    panelUpOffset: number;
+  } {
+    let draggingPanel = false;
+    for (const grab of this.activeGrabs.values()) {
+      if (grab.control.kind === 'draggable_panel') {
+        draggingPanel = true;
+        break;
+      }
+    }
+    return {
+      eyePos: this.vrEyePosInRig,
+      yaw: this.vrLiveHeadYaw,
+      draggingPanel,
+      panelHorizDist: this.vrPanelCustomHorizDist,
+      panelUpOffset: this.vrPanelCustomUpOffset
+    };
+  }
+
   private raycastLandmarkPinFromCamera(): number {
     if (!this.onPinRaycast) return -1;
     this.raycaster.setFromCamera(this.pointerNdc, this.camera);
-    this.raycaster.far = 25000;
+    this.raycaster.far = 180000;
     return this.onPinRaycast(this.raycaster);
   }
 
@@ -237,6 +265,7 @@ export class CockpitInteractor {
     this.targetLookPitch = this.lookPitch;
     this.vrSeatCalibrated = false;
     this.vrLiveHeadRelYaw = 0;
+    this.vrLiveHeadYaw = 0;
     this.clearTransientInputs();
   }
 
@@ -333,6 +362,15 @@ export class CockpitInteractor {
       this.seatEyeOffset.y + this.seatHeightOffsetM + clampedY - this._rotPos.y,
       this.seatEyeOffset.z + clampedZ - this._rotPos.z
     );
+    this.vrEyePosInRig.set(
+      this.seatEyeOffset.x + clampedX,
+      this.seatEyeOffset.y + this.seatHeightOffsetM + clampedY,
+      this.seatEyeOffset.z + clampedZ
+    );
+    this._headFwd.set(0, 0, -1).applyQuaternion(this._rawQuat).applyAxisAngle(this._yAxis, -this.vrCalibYaw);
+    if (Math.hypot(this._headFwd.x, this._headFwd.z) > 0.25) {
+      this.vrLiveHeadYaw = Math.atan2(-this._headFwd.x, -this._headFwd.z);
+    }
     // Sync live HMD eye pose onto camera so 3d-tiles-renderer streams FULL-DETAIL tiles
     // along the exact direction your head is looking (down, left, right, straight ahead)!
     this.camera.position.copy(this._rawPos);
@@ -786,7 +824,7 @@ export class CockpitInteractor {
         this._tempMatrix.identity().extractRotation(ctrl.matrixWorld);
         this.raycaster.ray.origin.setFromMatrixPosition(ctrl.matrixWorld);
         this.raycaster.ray.direction.set(0, 0, -1).applyMatrix4(this._tempMatrix);
-        this.raycaster.far = 25000;
+        this.raycaster.far = 180000;
         this.raycaster.camera = this.camera;
         const pinIdx = this.onPinRaycast(this.raycaster);
         if (pinIdx >= 0) {
@@ -1024,16 +1062,26 @@ export class CockpitInteractor {
     for (const grab of this.activeGrabs.values()) {
       if (grab.control.kind === 'draggable_panel' && grab.handIndex >= 0 && this.vrPanelRoot && grab.startPanelPos) {
         const ctrl = this.controllers[grab.handIndex];
+        const eye = this.vrEyePosInRig;
         this._v1.copy(ctrl.position).sub(grab.startHandPos).applyAxisAngle(this._yAxis, -this.vrCalibYaw);
         this.vrPanelRoot.position.copy(grab.startPanelPos).add(this._v1);
-        this.vrPanelRoot.position.x = THREE.MathUtils.clamp(this.vrPanelRoot.position.x, -0.85, 0.85);
-        this.vrPanelRoot.position.y = THREE.MathUtils.clamp(this.vrPanelRoot.position.y, -0.15, 1.45);
-        this.vrPanelRoot.position.z = THREE.MathUtils.clamp(this.vrPanelRoot.position.z, -1.15, -0.24);
-        this.vrPanelRoot.lookAt(
-          this.seatEyeOffset.x,
-          this.seatEyeOffset.y + this.seatHeightOffsetM,
-          this.seatEyeOffset.z
-        );
+        let dx = this.vrPanelRoot.position.x - eye.x;
+        let dy = THREE.MathUtils.clamp(this.vrPanelRoot.position.y - eye.y, -0.15, 1.15);
+        let dz = this.vrPanelRoot.position.z - eye.z;
+        let horiz = Math.hypot(dx, dz);
+        if (horiz < 0.01) {
+          dx = -Math.sin(this.vrLiveHeadYaw) * 0.6;
+          dz = -Math.cos(this.vrLiveHeadYaw) * 0.6;
+          horiz = 0.6;
+        }
+        const clampedHoriz = THREE.MathUtils.clamp(horiz, 0.35, 1.15);
+        dx = (dx / horiz) * clampedHoriz;
+        dz = (dz / horiz) * clampedHoriz;
+        this.vrPanelRoot.position.set(eye.x + dx, eye.y + dy, eye.z + dz);
+        this.vrPanelCustomHorizDist = clampedHoriz;
+        this.vrPanelCustomUpOffset = dy;
+        this.vrPanelRoot.rotation.order = 'YXZ';
+        this.vrPanelRoot.rotation.set(Math.atan2(dy, clampedHoriz), Math.atan2(-dx, -dz), 0);
       }
     }
 
@@ -1485,9 +1533,9 @@ export class CockpitInteractor {
       const panelInteracting = !pureMapView && (this.activeGrabs.size > 0 || this.hoveredControl !== null);
       let triggerVal = 0;
       let leftStickX = 0;
-      let leftStickY = 0;
+      let leftStickYRaw = 0;
       let rightStickX = 0;
-      let rightStickY = 0;
+      let rightStickYRaw = 0;
       const xrSession = this.renderer.xr.getSession();
       if (xrSession) {
         for (const src of xrSession.inputSources) {
@@ -1498,13 +1546,12 @@ export class CockpitInteractor {
           }
           if (gp.axes.length >= 4) {
             const axX = Math.abs(gp.axes[2]) > 0.14 ? gp.axes[2] : 0;
-            const axY = Math.abs(gp.axes[3]) > 0.14 ? gp.axes[3] : 0;
             if (src.handedness === 'left') {
               leftStickX = axX;
-              leftStickY = axY;
+              leftStickYRaw = gp.axes[3];
             } else if (src.handedness === 'right') {
               rightStickX = axX;
-              rightStickY = axY;
+              rightStickYRaw = gp.axes[3];
             }
           }
         }
@@ -1597,9 +1644,20 @@ export class CockpitInteractor {
         boostNorm = Math.max(triggerVal, micEnabled ? micThrottle : 0);
         targetSpeedMps = THREE.MathUtils.lerp(GLIDE_CRUISE_MPS, GLIDE_BOOST_MPS, boostNorm);
       } else {
+        const curveStick = (raw: number, deadzone = 0.12, power = 1.85): number => {
+          const mag = Math.abs(raw);
+          if (mag <= deadzone) return 0;
+          const norm = THREE.MathUtils.clamp((mag - deadzone) / (1 - deadzone), 0, 1);
+          return Math.sign(raw) * Math.pow(norm, power);
+        };
+        const JOYSTICK_MAX_MPS = 500 / 3.6;   // 500 km/h forward/back
+        const JOYSTICK_CLIMB_MPS = 360 / 3.6; // 360 km/h vertical climb/descend
         targetSpeedMps = 0;
-        hoverClimbMps = -leftStickY * 18;
-        hoverDriftForwardMps = -rightStickY * 16;
+        hoverClimbMps = curveStick(-leftStickYRaw) * JOYSTICK_CLIMB_MPS;
+        const fwdSpeedMps = curveStick(-rightStickYRaw) * JOYSTICK_MAX_MPS;
+        // Move forward/back along the direction your VR head is facing horizontally!
+        hoverDriftForwardMps = Math.cos(this.vrLiveHeadYaw) * fwdSpeedMps;
+        hoverDriftRightMps = -Math.sin(this.vrLiveHeadYaw) * fwdSpeedMps;
         hoverTurnRate = rightStickX !== 0 ? rightStickX : leftStickX;
       }
 

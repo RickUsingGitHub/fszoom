@@ -269,7 +269,9 @@ class VrStatusPlaque {
       const machStr = kmh >= 1225 ? ` (M${(kmh / 1225).toFixed(1)})` : '';
       const poseLine =
         supermanInfo.pose === 'hover'
-          ? `FLOAT IN PLACE · ${kmh} km/h`
+          ? kmh >= 5
+            ? `JOYSTICK · ${kmh} km/h`
+            : `FLOAT IN PLACE · ${kmh} km/h`
           : supermanInfo.pose === 'glide'
           ? `EAGLE GLIDE · ${kmh} km/h`
           : isBoost
@@ -535,6 +537,8 @@ class FszoomApp {
   private pureMapView = false;
   private enteringVr = false;
   private exitingVr = false;
+  private vrHudFollowYaw = 0;
+  private vrHudFollowInitialized = false;
   private readonly _vSpeedDir = new THREE.Vector3();
   private readonly _invRigQuat = new THREE.Quaternion();
   private readonly _zNeg = new THREE.Vector3(0, 0, -1);
@@ -678,8 +682,8 @@ class FszoomApp {
     this.camera = new THREE.PerspectiveCamera(
       72,
       window.innerWidth / window.innerHeight,
-      0.08,
-      25000
+      0.12,
+      180000
     );
 
     this.audio = new FlightAudio();
@@ -773,7 +777,7 @@ class FszoomApp {
       depthWrite: false,
       side: THREE.BackSide
     });
-    this.vrVignetteMesh = new THREE.Mesh(new THREE.SphereGeometry(0.16, 12, 8), this.vrVignetteMat);
+    this.vrVignetteMesh = new THREE.Mesh(new THREE.SphereGeometry(0.24, 12, 8), this.vrVignetteMat);
     this.vrVignetteMesh.renderOrder = 999;
     this.vrVignetteMesh.visible = false;
     this.camera.add(this.vrVignetteMesh);
@@ -1699,6 +1703,8 @@ class FszoomApp {
         envBlendMode: session.environmentBlendMode
       });
       this.xrFrameCount = 0;
+      this.vrHudFollowInitialized = false;
+      this.vrHudFollowYaw = 0;
       this.camera.rotation.set(0, 0, 0);
       this.interactor.requestSeatRecenter();
       // Never carry a continuous desktop SpeechRecognition loop into Quest VR (causes ping-pong chimes!)
@@ -1725,6 +1731,8 @@ class FszoomApp {
       session.addEventListener('end', () => {
         Scheduler.setXRSession(null as unknown as XRSession);
         this.exitingVr = false;
+        this.vrHudFollowInitialized = false;
+        this.vrHudFollowYaw = 0;
         this.interactor.onExitVr();
         this.camera.position.set(0, 0, 0);
         this.camera.aspect = window.innerWidth / window.innerHeight;
@@ -2368,22 +2376,48 @@ class FszoomApp {
     );
   }
 
-  private positionVrOverheadCards(cfg = AIRCRAFT_CONFIGS[this.settings.aircraftId]): void {
-    const eyeX = cfg.eyeOffset[0];
-    const eyeY = cfg.eyeOffset[1] + this.settings.seatHeightOffsetM;
-    const eyeZ = cfg.eyeOffset[2];
+  private orientVrOverheadCards(
+    eyeX: number,
+    eyeY: number,
+    eyeZ: number,
+    yaw: number,
+    plaqueHoriz = 0.60,
+    plaqueUp = 0.60,
+    skipPlaque = false
+  ): void {
+    const dirX = -Math.sin(yaw);
+    const dirZ = -Math.cos(yaw);
     if (this.vrGuideCard.active) {
-      // Prime 45° overhead spot facing 45° down for the active Fact / Where-Am-I card
-      this.vrGuideCard.root.position.set(eyeX, eyeY + 0.60, eyeZ - 0.60);
-      this.vrGuideCard.root.lookAt(eyeX, eyeY, eyeZ);
-      // Tuck the status plaque neatly just above so both sit cleanly in upper sky with zero overlap
-      this.vrPlaque.root.position.set(eyeX, eyeY + 0.80, eyeZ - 0.42);
-      this.vrPlaque.root.lookAt(eyeX, eyeY, eyeZ);
-    } else {
-      // Default Info Card floating 45° overhead facing 45° down (out of the way of scenery!)
-      this.vrPlaque.root.position.set(eyeX, eyeY + 0.60, eyeZ - 0.60);
-      this.vrPlaque.root.lookAt(eyeX, eyeY, eyeZ);
+      const gHoriz = 0.60;
+      const gUp = 0.60;
+      this.vrGuideCard.root.position.set(eyeX + dirX * gHoriz, eyeY + gUp, eyeZ + dirZ * gHoriz);
+      this.vrGuideCard.root.rotation.order = 'YXZ';
+      this.vrGuideCard.root.rotation.set(Math.atan2(gUp, gHoriz), yaw, 0);
+      if (!skipPlaque) {
+        const pHoriz = 0.42;
+        const pUp = 0.80;
+        this.vrPlaque.root.position.set(eyeX + dirX * pHoriz, eyeY + pUp, eyeZ + dirZ * pHoriz);
+        this.vrPlaque.root.rotation.order = 'YXZ';
+        this.vrPlaque.root.rotation.set(Math.atan2(pUp, pHoriz), yaw, 0);
+      }
+    } else if (!skipPlaque) {
+      this.vrPlaque.root.position.set(
+        eyeX + dirX * plaqueHoriz,
+        eyeY + plaqueUp,
+        eyeZ + dirZ * plaqueHoriz
+      );
+      this.vrPlaque.root.rotation.order = 'YXZ';
+      this.vrPlaque.root.rotation.set(Math.atan2(plaqueUp, plaqueHoriz), yaw, 0);
     }
+  }
+
+  private positionVrOverheadCards(cfg = AIRCRAFT_CONFIGS[this.settings.aircraftId]): void {
+    this.orientVrOverheadCards(
+      cfg.eyeOffset[0],
+      cfg.eyeOffset[1] + this.settings.seatHeightOffsetM,
+      cfg.eyeOffset[2],
+      this.vrHudFollowYaw
+    );
   }
 
   private clearGuideAndPins(): void {
@@ -3109,6 +3143,24 @@ class FszoomApp {
         this.vrPlaque.root.visible = inVr && !this.pureMapView;
         this.vrGuideCard.root.visible = inVr && !this.pureMapView && this.vrGuideCard.active;
         if (inVr && !this.pureMapView) {
+          const headPose = this.interactor.getVrHeadRigPose();
+          if (!this.vrHudFollowInitialized) {
+            this.vrHudFollowYaw = headPose.yaw;
+            this.vrHudFollowInitialized = true;
+          } else {
+            let yawDiff = headPose.yaw - this.vrHudFollowYaw;
+            yawDiff = Math.atan2(Math.sin(yawDiff), Math.cos(yawDiff));
+            this.vrHudFollowYaw += yawDiff * (1 - Math.exp(-dt * 6.5));
+          }
+          this.orientVrOverheadCards(
+            headPose.eyePos.x,
+            headPose.eyePos.y,
+            headPose.eyePos.z,
+            this.vrHudFollowYaw,
+            headPose.panelHorizDist,
+            headPose.panelUpOffset,
+            headPose.draggingPanel
+          );
           const tInfo = this.world.getTilesLoadProgress();
           const courseHint =
             this.lastCourseTel?.active && !this.lastCourseTel.finished
@@ -3184,6 +3236,17 @@ class FszoomApp {
         this.world.getOriginCoords(),
         (x, z) => this.world.sampleSurfaceAt(x, z)
       );
+      const altM = Math.max(0, this.physics.state.position.y);
+      const desiredFar = Math.min(
+        360000,
+        Math.max(180000, Math.ceil((180000 + altM * 25) / 20000) * 20000)
+      );
+      const desiredNear = this.settings.hideAircraft ? 0.15 : 0.12;
+      if (this.camera.far !== desiredFar || this.camera.near !== desiredNear) {
+        this.camera.near = desiredNear;
+        this.camera.far = desiredFar;
+        this.camera.updateProjectionMatrix();
+      }
       this.world.update(
         dt,
         this.physics.state.position,

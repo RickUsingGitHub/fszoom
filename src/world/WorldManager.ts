@@ -104,7 +104,7 @@ export class WorldManager {
   private hemiLight: THREE.HemisphereLight | null = null;
   private sunLight: THREE.DirectionalLight | null = null;
   private sceneFog: THREE.FogExp2 | null = null;
-  private baseFogDensity = 0.000048;
+  private baseFogDensity = 0.000014;
   private cloudsMesh: THREE.InstancedMesh | null = null;
   private cloudUniforms: {
     uCloudTex: { value: THREE.Texture };
@@ -202,7 +202,7 @@ export class WorldManager {
     };
 
     // Dynamic atmospheric Rayleigh + Mie scatter sky dome with sunrise/sunset, twilight, moon, cirrus & storm flashes
-    const skyGeo = new THREE.SphereGeometry(18000, 32, 20);
+    const skyGeo = new THREE.SphereGeometry(80000, 32, 20);
     const skyMat = new THREE.ShaderMaterial({
       side: THREE.BackSide,
       depthWrite: false,
@@ -279,7 +279,7 @@ export class WorldManager {
     for (let i = 0; i < starCount; i++) {
       const theta = srand() * Math.PI * 2;
       const phi = Math.acos(0.06 + srand() * 0.94); // Upper hemisphere above horizon
-      const rad = 16500;
+      const rad = 75000;
       starPos[i * 3] = rad * Math.sin(phi) * Math.cos(theta);
       starPos[i * 3 + 1] = rad * Math.cos(phi);
       starPos[i * 3 + 2] = rad * Math.sin(phi) * Math.sin(theta);
@@ -288,7 +288,7 @@ export class WorldManager {
     starGeo.setAttribute('position', new THREE.BufferAttribute(starPos, 3));
     this.starMat = new THREE.PointsMaterial({
       color: 0xe2eeff,
-      size: 38,
+      size: 165,
       sizeAttenuation: true,
       transparent: true,
       opacity: 0,
@@ -308,7 +308,7 @@ export class WorldManager {
     this.sunLight.position.copy(sunDir).multiplyScalar(900);
     this.scene.add(this.sunLight);
 
-    this.sceneFog = new THREE.FogExp2(0xadd6f6, 0.000048);
+    this.sceneFog = new THREE.FogExp2(0xadd6f6, 0.000014);
     this.scene.fog = this.sceneFog;
   }
 
@@ -335,7 +335,7 @@ export class WorldManager {
       uSunDir: { value: new THREE.Vector3(0.45, 0.48, -0.75).normalize() },
       uCloudCover: { value: 0.48 },
       uOvercast: { value: 0.0 },
-      uFogDensity: { value: 0.000048 },
+      uFogDensity: { value: 0.000014 },
       uLightning: { value: 0.0 },
       uCloudScroll: { value: new THREE.Vector2(0, 0) },
       uCloudCenter: { value: new THREE.Vector2(0, 0) }
@@ -1057,7 +1057,7 @@ export class WorldManager {
       uSkyReflectColor: { value: new THREE.Color(0x8ec5f0) },
       uSunSpecColor: { value: new THREE.Color(0xfff0cc) },
       uFogColor: { value: new THREE.Color(0xadd6f6) },
-      uFogDensity: { value: 0.000048 }
+      uFogDensity: { value: 0.000014 }
     };
     const oceanMat = new THREE.ShaderMaterial({
       uniforms: this.oceanUniforms,
@@ -1483,7 +1483,7 @@ export class WorldManager {
 
     // Thin atmospheric fog with altitude so Earth stays crisp at 6,500 m instead of fogging out!
     const altFogScale =
-      aircraftPos.y > 700 ? THREE.MathUtils.clamp(700 / aircraftPos.y, 0.035, 1.0) : 1.0;
+      aircraftPos.y > 400 ? THREE.MathUtils.clamp(400 / aircraftPos.y, 0.04, 1.0) : 1.0;
     const effFogDensity = this.baseFogDensity * altFogScale;
     if (this.sceneFog) {
       this.sceneFog.density = effFogDensity;
