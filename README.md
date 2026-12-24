@@ -1,7 +1,7 @@
 # Fszoom — Flight Simulator Zoom (VR & Desktop)
 
 **Live Demo:** https://rickusinggithub.github.io/fszoom/  
-**Current Release:** `v1.7.0`
+**Current Release:** `v1.7.1`
 
 A Meta Quest 1 / 2 / 3 WebXR and Desktop / Mac flight & superhero simulator powered by **Three.js** and **Google Maps Photorealistic 3D Tiles** (`3d-tiles-renderer`). Fly three fully modeled 3D cockpits or ditch the plane to soar across a curved Earth up to **100 km** high — with an automatic built-in 3D **Procedural Coastal Bay** fallback when flying offline or when an API quota runs out.
 
@@ -39,7 +39,7 @@ A Meta Quest 1 / 2 / 3 WebXR and Desktop / Mac flight & superhero simulator powe
 - **Metric / Aviation / Imperial Units** — Defaults to **Metric** (`km/h`, `m`, `m/s`, `°C`, `km`) with a live `Met / Avn / Imp` switcher in the **`⚙` Cog** menu.
 - **Neural VHF ATC Radio & Air Traffic** — Area-aware Australian, British, and US neural voices (callsign: **Zoom One**), AM VHF radio DSP filtering, ANC engine volume slider, separate **Guide & Travel Voice** toggle, and live OpenSky ADS-B / regional AI air traffic (automatically hidden during Super-Superman travel).
 - **Scenario-Gated Special Ops** — Clean **Just in the air (Free Flight)** default, plus:
-  - **🔥 Bushfire Season (Water-Bomber):** Australian aerial firefighting across 5 terrain-snapped firelines with rising downwind smoke plumes, flickering flame fronts & night glow. Drop **Water + Wetting Agent** or **Phos-Chek Pink Fire Retardant** (1.45× knockdown + 35 s barrier) using the ground **CCIP drop reticle** (`Z` / `Space` in cockpit / VR Left Trigger / voice *"Drop water"* or *"Drop retardant"*, `C` to switch). Aircraft-scaled tank sizes (`2,000 L` Carbon Cub · `3,000 L` Cessna 172 · `12,000 L` F/A-18 LAT · `6,000 L` Superman), low-level water skimming & portable **RFS Refill Zone**, plus wave outbreaks!
+  - **🔥 Bushfire Season (Water-Bomber):** Australian aerial firefighting across **~100 real-world green bushland, national park & historic NSW bushfire GPS sites** (plus live OpenStreetMap Overpass forest discovery anywhere on Earth — never in harbours or open water!). Rising downwind smoke plumes, flickering flame fronts & night glow. Drop **Water + Wetting Agent** or **Phos-Chek Pink Fire Retardant** (1.45× knockdown + 35 s barrier) using the ground **CCIP drop reticle** (`Z` / `Space` in cockpit / VR Left Trigger / voice *"Drop water"* or *"Drop retardant"*, `C` to switch). Aircraft-scaled tank sizes (`2,000 L` Carbon Cub · `3,000 L` Cessna 172 · `12,000 L` F/A-18 LAT · `6,000 L` Superman), low-level water skimming & curated open-water **RFS Refill Zones**, plus wave outbreaks!
   - **Sky-Rings** air-race course, **USS Fszoom** aircraft carrier (catapult + 4-wire trap + Fresnel Meatball), **STOL gravel bush strip**, and solid **Runway 36**.
 
 ---

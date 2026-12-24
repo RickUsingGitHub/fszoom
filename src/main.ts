@@ -2384,7 +2384,13 @@ class FszoomApp {
         baseElevationM: coords.baseElevationM
       };
       this.skyCourse.buildForLocation(locConfig);
-      this.bushfire.configureForLocation({ isGoogleTiles: isGoogle });
+      this.bushfire.configureForLocation({
+        isGoogleTiles: isGoogle,
+        originLat: coords.lat,
+        originLon: coords.lon,
+        baseElevationM: coords.baseElevationM,
+        getProceduralHeight: (x, z) => this.world.proceduralTerrainHeight(x, z, false)
+      });
       this.specialOps.configureForLocation(locConfig);
       this.airTraffic.configureForLocation(locConfig);
       this.airTraffic.setEnabled(this.settings.enableAirTraffic);
@@ -2977,11 +2983,20 @@ class FszoomApp {
       baseElevationM: dest.baseElevationM
     };
     this.skyCourse.buildForLocation(locConfig);
-    this.bushfire.configureForLocation({ isGoogleTiles: this.world.isUsingGoogleTiles });
+    this.bushfire.configureForLocation({
+      isGoogleTiles: this.world.isUsingGoogleTiles,
+      originLat: lat,
+      originLon: lon,
+      baseElevationM: dest.baseElevationM,
+      getProceduralHeight: (x, z) => this.world.proceduralTerrainHeight(x, z, false)
+    });
     this.specialOps.configureForLocation(locConfig);
     this.airTraffic.configureForLocation(locConfig);
     this.airTraffic.setEnabled(!this.pureMapView && this.settings.enableAirTraffic);
     this.syncScenarioWorldObjects();
+    if (this.settings.launchScenario === 'bushfire') {
+      this.bushfire.resetMission(s.position, s.headingDeg, (x, z) => this.world.sampleSurfaceAt(x, z));
+    }
     this.refreshEnvironment(true);
 
     if (!aborted) {
@@ -3076,11 +3091,22 @@ class FszoomApp {
     this.specialOps.resetOpsState();
     this.bushfire.setAircraftCapacity(this.settings.aircraftId, this.isSupermanActive());
     if (scenario === 'bushfire') {
+      this.bushfire.configureForLocation({
+        isGoogleTiles: this.world.isUsingGoogleTiles,
+        originLat: coords.lat,
+        originLon: coords.lon,
+        baseElevationM: coords.baseElevationM,
+        getProceduralHeight: (x, z) => this.world.proceduralTerrainHeight(x, z, false)
+      });
       this.bushfire.resetMission(
         startPos,
         headingDeg,
         (x, z) => this.world.sampleSurfaceAt(x, z)
       );
+      const firstFireBearing = this.bushfire.getFirstFireBearingDeg();
+      if (firstFireBearing !== null) {
+        headingDeg = firstFireBearing;
+      }
       this.lastFireTel = null;
     } else {
       this.lastFireTel = null;

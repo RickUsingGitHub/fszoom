@@ -245,6 +245,45 @@ export const LOCATION_PRESETS: Record<string, LocationPreset> = {
     startAltM: 580,
     headingDeg: 350
   },
+  gospers_mountain: {
+    id: 'gospers_mountain',
+    region: 'nsw',
+    name: 'Gospers Mountain (Wollemi)',
+    subtitle: '2019 Mega-Fire · Deep Eucalypt Wilderness',
+    atcName: 'Wollemi',
+    isAustralia: true,
+    lat: -33.0906,
+    lon: 150.3703,
+    baseElevationM: 720,
+    startAltM: 460,
+    headingDeg: 130
+  },
+  royal_national_park: {
+    id: 'royal_national_park',
+    region: 'nsw',
+    name: 'Royal National Park',
+    subtitle: 'Audley Valley & Coastal Bushland',
+    atcName: 'Sutherland',
+    isAustralia: true,
+    lat: -34.0920,
+    lon: 151.0760,
+    baseElevationM: 90,
+    startAltM: 380,
+    headingDeg: 205
+  },
+  currowan: {
+    id: 'currowan',
+    region: 'nsw',
+    name: 'Currowan & Budawang',
+    subtitle: '2019 South Coast Forest Complex',
+    atcName: 'Moruya',
+    isAustralia: true,
+    lat: -35.5699,
+    lon: 150.0586,
+    baseElevationM: 280,
+    startAltM: 420,
+    headingDeg: 45
+  },
 
   // ==================== VICTORIA (VIC) ====================
   melbourne: {

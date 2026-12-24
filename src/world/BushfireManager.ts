@@ -1,4 +1,9 @@
 import * as THREE from 'three';
+import {
+  fetchNearbyForestSites,
+  pickNearestRefillSite,
+  selectCuratedFireSites
+} from './BushfireSites';
 
 export type FirePayloadType = 'water' | 'retardant';
 
@@ -258,6 +263,12 @@ export class BushfireManager {
   private readonly callbacks: BushfireEventCallbacks;
   private enabled = false;
   private isGoogleTiles = false;
+  private originLat = -33.8445;
+  private originLon = 151.2215;
+  private baseElevationM = 22;
+  private getProceduralHeight?: (x: number, z: number) => number;
+  private spawnSeq = 0;
+  private firstFireBearingDeg: number | null = null;
 
   // Shared reusable textures & geometries
   private readonly smokeTex = makeSmokeTexture();
@@ -448,8 +459,31 @@ export class BushfireManager {
     }
   }
 
-  public configureForLocation(opts: { isGoogleTiles: boolean }): void {
+  public configureForLocation(opts: {
+    isGoogleTiles: boolean;
+    originLat: number;
+    originLon: number;
+    baseElevationM: number;
+    getProceduralHeight?: (x: number, z: number) => number;
+  }): void {
     this.isGoogleTiles = opts.isGoogleTiles;
+    this.originLat = opts.originLat;
+    this.originLon = opts.originLon;
+    this.baseElevationM = opts.baseElevationM;
+    this.getProceduralHeight = opts.getProceduralHeight;
+  }
+
+  public getFirstFireBearingDeg(): number | null {
+    return this.firstFireBearingDeg;
+  }
+
+  private latLonToLocalXZ(lat: number, lon: number): { x: number; z: number } {
+    const mPerLat = 111320;
+    const mPerLon = 111320 * Math.cos(THREE.MathUtils.degToRad(this.originLat));
+    return {
+      x: (lon - this.originLon) * mPerLon,
+      z: -(lat - this.originLat) * mPerLat
+    };
   }
 
   public setAircraftCapacity(aircraftId: string, supermanActive: boolean): void {
@@ -575,39 +609,154 @@ export class BushfireManager {
     headingDeg: number,
     sampleSurfaceAt?: (x: number, z: number) => number | null
   ): void {
+    const seq = ++this.spawnSeq;
     this.clearFires();
-    const names = WAVE_NAMES[(this.waveNumber - 1) % WAVE_NAMES.length];
+    const fallbackNames = WAVE_NAMES[(this.waveNumber - 1) % WAVE_NAMES.length];
     const hdgRad = THREE.MathUtils.degToRad(headingDeg);
+    const fallbackIndices: number[] = [];
 
-    // Fire #1 spawns directly ahead (slightly offset) so smoke & flames greet the player immediately!
-    const offsets: Array<{ dist: number; relDeg: number }> = [
-      { dist: 1080, relDeg: 10 },
-      { dist: 1620, relDeg: -42 },
-      { dist: 2150, relDeg: 58 },
-      { dist: 2680, relDeg: -108 },
-      { dist: 3120, relDeg: 132 }
-    ];
+    if (this.isGoogleTiles) {
+      const curated = selectCuratedFireSites(this.originLat, this.originLon, this.waveNumber, 5, 22);
+      for (let i = 0; i < curated.length; i++) {
+        const site = curated[i];
+        const pt = this.latLonToLocalXZ(site.lat, site.lon);
+        const sampled = sampleSurfaceAt ? sampleSurfaceAt(pt.x, pt.z) : null;
+        const surfaceY = sampled !== null ? sampled : 18;
+        const f = this.createFireEntity(
+          site.name,
+          pt.x,
+          pt.z,
+          surfaceY,
+          i === 0 ? 0.90 : 0.74 + (i % 3) * 0.09
+        );
+        this.fires.push(f);
+        this.group.add(f.group);
+      }
 
-    for (let i = 0; i < offsets.length; i++) {
-      const spec = offsets[i];
-      const ang = hdgRad + THREE.MathUtils.degToRad(spec.relDeg);
-      const x = originPos.x + Math.sin(ang) * spec.dist;
-      const z = originPos.z - Math.cos(ang) * spec.dist;
-      const sampled = sampleSurfaceAt ? sampleSurfaceAt(x, z) : null;
-      const surfaceY = sampled !== null ? sampled : this.isGoogleTiles ? 12 : 4;
-      const f = this.createFireEntity(names[i], x, z, surfaceY, i === 0 ? 0.88 : 0.72 + (i % 3) * 0.1);
-      this.fires.push(f);
-      this.group.add(f.group);
+      // If fewer than 5 curated sites exist near a random global town, place temporary slots
+      // and asynchronously upgrade them to real forested OSM polygons via Overpass!
+      if (curated.length < 5) {
+        const tempSpecs: Array<{ dist: number; relDeg: number }> = [
+          { dist: 1450, relDeg: 18 },
+          { dist: 1950, relDeg: -48 },
+          { dist: 2450, relDeg: 72 },
+          { dist: 2850, relDeg: -115 },
+          { dist: 3250, relDeg: 142 }
+        ];
+        for (let i = curated.length; i < 5; i++) {
+          const spec = tempSpecs[i];
+          const ang = hdgRad + THREE.MathUtils.degToRad(spec.relDeg);
+          const x = originPos.x + Math.sin(ang) * spec.dist;
+          const z = originPos.z - Math.cos(ang) * spec.dist;
+          const sampled = sampleSurfaceAt ? sampleSurfaceAt(x, z) : null;
+          const surfaceY = sampled !== null ? sampled : 18;
+          const f = this.createFireEntity(
+            fallbackNames[i],
+            x,
+            z,
+            surfaceY,
+            i === 0 ? 0.88 : 0.74 + (i % 3) * 0.08
+          );
+          fallbackIndices.push(this.fires.length);
+          this.fires.push(f);
+          this.group.add(f.group);
+        }
+
+        void fetchNearbyForestSites(this.originLat, this.originLon, 10).then((forests) => {
+          if (seq !== this.spawnSeq || !this.enabled || forests.length === 0) return;
+          let fCursor = 0;
+          for (const fireIdx of fallbackIndices) {
+            const target = this.fires[fireIdx];
+            if (!target) continue;
+            while (fCursor < forests.length) {
+              const cand = forests[fCursor++];
+              const pt = this.latLonToLocalXZ(cand.lat, cand.lon);
+              const overlaps = this.fires.some(
+                (other, oi) => oi !== fireIdx && Math.hypot(other.x - pt.x, other.z - pt.z) < 420
+              );
+              if (overlaps) continue;
+              const surf = sampleSurfaceAt ? sampleSurfaceAt(pt.x, pt.z) : null;
+              target.name = cand.name;
+              target.x = pt.x;
+              target.z = pt.z;
+              target.surfaceY = surf !== null ? surf : Math.max(12, target.surfaceY);
+              target.group.position.set(target.x, target.surfaceY, target.z);
+              target.lastLabelKey = '';
+              this.updateFireLabel(target);
+              if (fireIdx === 0) {
+                this.firstFireBearingDeg = bearingToDeg(
+                  target.x - originPos.x,
+                  target.z - originPos.z
+                );
+              }
+              break;
+            }
+          }
+        });
+      }
+
+      // Place RFS Water Refill Zone over a real nearby harbour/lake/river if curated
+      const refillSite = pickNearestRefillSite(this.originLat, this.originLon, 16);
+      if (refillSite) {
+        const rp = this.latLonToLocalXZ(refillSite.lat, refillSite.lon);
+        this.refillX = rp.x;
+        this.refillZ = rp.z;
+        this.refillY = 2;
+      } else {
+        const refillAng = hdgRad + THREE.MathUtils.degToRad(-58);
+        this.refillX = originPos.x + Math.sin(refillAng) * 920;
+        this.refillZ = originPos.z - Math.cos(refillAng) * 920;
+        const rSurf = sampleSurfaceAt ? sampleSurfaceAt(this.refillX, this.refillZ) : null;
+        this.refillY = rSurf !== null ? rSurf : 6;
+      }
+    } else {
+      // Procedural Coastal Bay: explicitly reject bay water (< 22 m) so every fire sits on green ridges!
+      const placed: Array<{ x: number; z: number }> = [];
+      let angDeg = headingDeg;
+      for (let attempt = 0; attempt < 90 && placed.length < 5; attempt++) {
+        const dist = 1050 + ((attempt * 370) % 2100);
+        const rad = THREE.MathUtils.degToRad(angDeg);
+        const x = originPos.x + Math.sin(rad) * dist;
+        const z = originPos.z - Math.cos(rad) * dist;
+        angDeg += 37;
+        const elev = this.getProceduralHeight ? this.getProceduralHeight(x, z) : 45;
+        if (elev < 22) continue;
+        if (placed.some((p) => Math.hypot(p.x - x, p.z - z) < 520)) continue;
+        placed.push({ x, z });
+        const f = this.createFireEntity(
+          fallbackNames[placed.length - 1],
+          x,
+          z,
+          elev,
+          placed.length === 1 ? 0.90 : 0.74 + (placed.length % 3) * 0.08
+        );
+        this.fires.push(f);
+        this.group.add(f.group);
+      }
+      // Put RFS Water Refill Zone squarely in the procedural coastal bay water
+      this.refillX = -120;
+      this.refillZ = -700;
+      this.refillY = 2;
     }
 
-    // Place portable RFS Refill Zone on a clean flank bearing ~880 m from launch
-    const refillAng = hdgRad + THREE.MathUtils.degToRad(-58);
-    this.refillX = originPos.x + Math.sin(refillAng) * 880;
-    this.refillZ = originPos.z - Math.cos(refillAng) * 880;
-    const refillSample = sampleSurfaceAt ? sampleSurfaceAt(this.refillX, this.refillZ) : null;
-    this.refillY = refillSample !== null ? refillSample : this.isGoogleTiles ? 6 : 2;
     this.refillGroup.position.set(this.refillX, this.refillY, this.refillZ);
     this.groundPollIdx = 0;
+
+    if (this.fires.length > 0) {
+      let closest = this.fires[0];
+      let bestDist = Math.hypot(closest.x - originPos.x, closest.z - originPos.z);
+      for (let i = 1; i < this.fires.length; i++) {
+        const d = Math.hypot(this.fires[i].x - originPos.x, this.fires[i].z - originPos.z);
+        if (d < bestDist) {
+          bestDist = d;
+          closest = this.fires[i];
+        }
+      }
+      this.firstFireBearingDeg = bearingToDeg(closest.x - originPos.x, closest.z - originPos.z);
+    } else {
+      this.firstFireBearingDeg = null;
+    }
+    void this.baseElevationM;
   }
 
   private createFireEntity(
@@ -706,7 +855,7 @@ export class BushfireManager {
         fog: true
       });
       const sprite = new THREE.Sprite(mat);
-      const life = 7.5 + (s % 3) * 1.4;
+      const life = 8.5 + (s % 3) * 1.4;
       group.add(sprite);
       smokePuffs.push({
         sprite,
@@ -715,9 +864,9 @@ export class BushfireManager {
         life,
         offsetX: (s - SMOKE_PER_FIRE * 0.5) * 4.5,
         offsetZ: ((s * 37) % 10 - 5) * 3.5,
-        riseSpeed: 38 + (s % 4) * 7,
+        riseSpeed: 46 + (s % 4) * 8,
         swirlPhase: s * 1.37,
-        baseScale: 42 + (s % 3) * 12
+        baseScale: 52 + (s % 3) * 13
       });
     }
 
@@ -1134,9 +1283,12 @@ export class BushfireManager {
         }
       }
 
-      // Label distance fade (clean horizon)
-      f.labelSprite.visible = dist < 4200;
+      // Label distance fade (visible across Sydney Harbour & surrounding bushland up to 10.5 km!)
+      f.labelSprite.visible = dist < 10500;
       if (f.labelSprite.visible) {
+        const lScale = THREE.MathUtils.clamp(dist / 1200, 1.0, 2.6);
+        f.labelSprite.scale.set(170 * lScale, 32 * lScale, 1);
+        f.labelSprite.position.y = 128 + (lScale - 1) * 48;
         this.updateFireLabel(f);
       }
     }
