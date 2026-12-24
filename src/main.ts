@@ -87,9 +87,14 @@ const STORAGE_KEY = 'fszoom_settings_v1';
 const LEGACY_STORAGE_KEY = 'skyquest_vr_settings_v1';
 
 function formatSpeed(mps: number, units: UnitSystem): string {
-  if (units === 'aviation') return `${Math.round(mps * 1.94384)} kt`;
-  if (units === 'imperial') return `${Math.round(mps * 2.23694)} mph`;
-  return `${Math.round(mps * 3.6)} km/h`;
+  if (units === 'aviation') return `${Math.round(mps * 1.94384).toLocaleString()} kt`;
+  if (units === 'imperial') return `${Math.round(mps * 2.23694).toLocaleString()} mph`;
+  return `${Math.round(mps * 3.6).toLocaleString()} km/h`;
+}
+
+function supermanSpeedBarFrac(kmh: number): number {
+  if (kmh <= 2000) return THREE.MathUtils.clamp((kmh / 2000) * 0.5, 0, 0.5);
+  return THREE.MathUtils.clamp(0.5 + 0.5 * (Math.log(kmh / 2000) / Math.log(25)), 0.5, 1);
 }
 
 function formatHighSpeed(mps: number, units: UnitSystem): string {
@@ -288,8 +293,11 @@ class VrStatusPlaque {
     const ctx = this.ctx;
     ctx.clearRect(0, 0, 1024, 300);
     ctx.fillStyle = 'rgba(7, 17, 30, 0.90)';
+    const smHyper = Boolean(supermanInfo?.active && supermanInfo.speedKmh >= 6000);
     ctx.strokeStyle = warning
       ? '#ef4444'
+      : smHyper
+      ? '#e879f9'
       : supermanInfo?.active && supermanInfo.boostNorm > 0.65
       ? '#fbbf24'
       : '#38bdf8';
@@ -325,6 +333,7 @@ class VrStatusPlaque {
     if (supermanInfo?.active) {
       const kmh = Math.round(supermanInfo.speedKmh);
       const speedText = formatSpeed(supermanInfo.speedKmh / 3.6, smUnits);
+      const isHyper = supermanInfo.pose === 'superman' && kmh >= 6000;
       const isBoost = supermanInfo.pose === 'superman' && supermanInfo.boostNorm > 0.65;
       const machStr = kmh >= 1225 ? ` (M${(kmh / 1225).toFixed(1)})` : '';
       const poseLine =
@@ -334,10 +343,12 @@ class VrStatusPlaque {
             : `FLOAT IN PLACE · ${speedText}`
           : supermanInfo.pose === 'glide'
           ? `EAGLE GLIDE · ${speedText}`
+          : isHyper
+          ? `HYPERSONIC · ${speedText}${machStr}`
           : isBoost
           ? `SUPERSONIC · ${speedText}${machStr}`
           : `SUPERMAN · ${speedText}${machStr}`;
-      ctx.fillStyle = isBoost ? '#fef08a' : '#f1f5f9';
+      ctx.fillStyle = isHyper ? '#f5d0fe' : isBoost ? '#fef08a' : '#f1f5f9';
       ctx.font = 'bold 36px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, monospace';
       ctx.fillText(poseLine, 36, 132);
       const isTileStat = hint.startsWith('3D:') || hint.startsWith('Procedural');
@@ -353,12 +364,14 @@ class VrStatusPlaque {
       ctx.fillStyle =
         supermanInfo.pose === 'hover'
           ? '#34d399'
+          : isHyper
+          ? '#e879f9'
           : isBoost
           ? '#f59e0b'
           : supermanInfo.pose === 'glide'
           ? '#818cf8'
           : '#38bdf8';
-      ctx.fillRect(36, 158, 952 * THREE.MathUtils.clamp(kmh / 2000, 0, 1), 46);
+      ctx.fillRect(36, 158, 952 * supermanSpeedBarFrac(kmh), 46);
       if (hint && !isTileStat) {
         ctx.fillStyle = '#fde68a';
         ctx.font = 'bold 26px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
@@ -366,7 +379,7 @@ class VrStatusPlaque {
       } else {
         ctx.fillStyle = '#cbd5e1';
         ctx.font = '26px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
-        ctx.fillText('Fists: 1000 · Trig: 2000 · Grip: Voice · A: Map · B: Exit', 36, 256);
+        ctx.fillText('Fists: 1000 · Hold Trig: 2k→50k · Grip: Voice · A: Map · B: Exit', 36, 256);
       }
     } else if (mode === 'arms_out') {
       ctx.fillStyle = '#f1f5f9';
@@ -3109,6 +3122,26 @@ class FszoomApp {
 
         this.physics.step(dt, this.controls, groundY, armsInput, rawDt, this.currentWeather);
 
+        // Seamless zero-quota floating-origin globe recentering every 20 km flown horizontally!
+        if (
+          this.world.isUsingGoogleTiles &&
+          !this.lastTravelFrame &&
+          Math.hypot(this.physics.state.position.x, this.physics.state.position.z) > 20000
+        ) {
+          const curGeo = this.getCurrentWorldLatLon();
+          const lat = THREE.MathUtils.clamp(curGeo.lat, -85, 85);
+          const lon = ((((curGeo.lon + 180) % 360) + 360) % 360) - 180;
+          this.world.recenterGoogleOrigin(lat, lon, curGeo.baseElevationM);
+          this.world.shiftCloudScroll(this.physics.state.position.x, this.physics.state.position.z);
+          this.physics.state.position.x = 0;
+          this.physics.state.position.z = 0;
+          this.world.resetGroundSample();
+          if (this.settings.lightingMode === 'live') {
+            this.currentSolar = computeSolarState(lat, lon, 'live', this.settings.customTimeHour);
+            this.world.applyEnvironment(this.currentSolar, this.currentWeather);
+          }
+        }
+
         const sm = armsInput?.superman;
         const smBoostNorm = supermanActive && sm ? sm.boostNorm : 0;
         const smBoostActive = supermanActive && smBoostNorm > 0.65;
@@ -3351,7 +3384,8 @@ class FszoomApp {
         this.physics.state.position,
         this.physics.state.velocity,
         Boolean(this.lastTravelFrame?.highAltCruise),
-        this.lastTravelFrame ? this.lastTravelFrame.speedMps : 0
+        this.lastTravelFrame ? this.lastTravelFrame.speedMps : 0,
+        this.isSupermanActive() ? this.physics.state.airspeedMps : 0
       );
       if (!inVr) {
         this.hudAccum += dt;
@@ -3423,12 +3457,17 @@ class FszoomApp {
       this.hudIas.textContent = formatHighSpeed(tf.speedMps, units);
       this.hudThr.textContent = tf.phase.toUpperCase();
     } else if (superman) {
+      const kmh = Math.round(s.airspeedMps * 3.6);
       this.hudIas.textContent = formatSpeed(s.airspeedMps, units);
       this.hudThr.textContent =
         this.lastSupermanPose === 'hover'
           ? 'HOVER'
           : this.lastSupermanBoost
-          ? '2000 BOOST'
+          ? kmh >= 45000
+            ? 'WARP 50K'
+            : kmh >= 6000
+            ? 'HYPERSONIC'
+            : 'BOOST RAMP'
           : this.lastSupermanPose === 'glide'
           ? 'GLIDE'
           : '1000 CRUISE';
@@ -3471,9 +3510,11 @@ class FszoomApp {
           : this.lastSupermanPose === 'glide'
           ? `EAGLE GLIDE · ${speedText}`
           : this.lastSupermanBoost
-          ? `SUPERSONIC · ${speedText}${machStr}`
+          ? kmh >= 6000
+            ? `HYPERSONIC · ${speedText}${machStr}`
+            : `SUPERSONIC · ${speedText}${machStr}`
           : `SUPERMAN · ${speedText}${machStr}`) + zoomTag;
-      const pct = this.voiceMic.enabled ? micLevel : THREE.MathUtils.clamp(kmh / 2000, 0, 1);
+      const pct = this.voiceMic.enabled ? micLevel : supermanSpeedBarFrac(kmh);
       this.micBarFill.style.width = `${Math.round(pct * 100)}%`;
     } else if (this.settings.flightMode === 'arms_out') {
       this.micBarFill.style.width = `${Math.round(micLevel * 100)}%`;

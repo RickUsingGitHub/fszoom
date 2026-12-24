@@ -1599,12 +1599,21 @@ export class WorldManager {
     }
   }
 
+  public shiftCloudScroll(dx: number, dz: number): void {
+    if (!this.cloudUniforms) return;
+    const sc = this.cloudUniforms.uCloudScroll.value;
+    const wrapSpan = 19000;
+    sc.x = (((sc.x - dx) % wrapSpan) + wrapSpan) % wrapSpan;
+    sc.y = (((sc.y - dz) % wrapSpan) + wrapSpan) % wrapSpan;
+  }
+
   public update(
     dt: number,
     aircraftPos: THREE.Vector3,
     aircraftVel?: THREE.Vector3,
     superCruiseHighAlt = false,
-    superSpeedMps = 0
+    superSpeedMps = 0,
+    manualFlightSpeedMps = 0
   ): void {
     this.elapsedTime += dt;
 
@@ -1776,19 +1785,20 @@ export class WorldManager {
         this.camera.matrixWorldInverse.copy(this.camera.matrixWorld).invert();
 
         const baseTarget = this.getErrorTarget(this.currentQuality, inVr);
-        if (superSpeedMps <= 800) {
+        const tileSpeedMps = Math.max(superSpeedMps, manualFlightSpeedMps);
+        if (tileSpeedMps <= 800) {
           this.tilesRenderer.maxDepth = Infinity;
           this.tilesRenderer.errorTarget = baseTarget;
-        } else if (superSpeedMps <= 6000) {
-          const t = (superSpeedMps - 800) / 5200;
+        } else if (tileSpeedMps <= 6000) {
+          const t = (tileSpeedMps - 800) / 5200;
           this.tilesRenderer.maxDepth = Math.round(THREE.MathUtils.lerp(20, 14, t));
           this.tilesRenderer.errorTarget = THREE.MathUtils.lerp(baseTarget, 22, t);
-        } else if (superSpeedMps <= 50000) {
-          const t = (superSpeedMps - 6000) / 44000;
+        } else if (tileSpeedMps <= 50000) {
+          const t = (tileSpeedMps - 6000) / 44000;
           this.tilesRenderer.maxDepth = Math.round(THREE.MathUtils.lerp(14, 11, t));
           this.tilesRenderer.errorTarget = THREE.MathUtils.lerp(22, 42, t);
         } else {
-          const t = THREE.MathUtils.clamp((superSpeedMps - 50000) / 320000, 0, 1);
+          const t = THREE.MathUtils.clamp((tileSpeedMps - 50000) / 320000, 0, 1);
           this.tilesRenderer.maxDepth = Math.round(THREE.MathUtils.lerp(11, 9, t));
           this.tilesRenderer.errorTarget = THREE.MathUtils.lerp(42, 66, t);
         }

@@ -103,6 +103,7 @@ export class CockpitInteractor {
 
   // Superman mode state
   private supermanPose: SupermanPose = 'hover';
+  private supermanBoostHoldSec = 0;
   private desktopCruiseLocked = false;
   private desktopSupermanActive = false;
   private superTravelActive = false;
@@ -400,6 +401,7 @@ export class CockpitInteractor {
     this.mouseArmsRoll = 0;
     this.desktopCruiseLocked = false;
     this.supermanPose = 'hover';
+    this.supermanBoostHoldSec = 0;
     this.lastBoostActive = false;
   }
 
@@ -418,6 +420,7 @@ export class CockpitInteractor {
     this.targetLookPitch = 0;
     this.pendingSteerYaw = 0;
     this.pendingSteerPitch = 0;
+    this.supermanBoostHoldSec = 0;
     this.leftDownPinIdx = -1;
     if (this.lastHoveredPinIdx !== -1) {
       this.lastHoveredPinIdx = -1;
@@ -437,6 +440,7 @@ export class CockpitInteractor {
     this.mouseMiddleDown = false;
     this.pendingSteerYaw = 0;
     this.pendingSteerPitch = 0;
+    this.supermanBoostHoldSec = 0;
     this.leftDownPinIdx = -1;
     if (this.lastHoveredPinIdx !== -1) {
       this.lastHoveredPinIdx = -1;
@@ -1014,6 +1018,7 @@ export class CockpitInteractor {
         this.mouseMiddleDown = false;
         this.pendingSteerYaw = 0;
         this.pendingSteerPitch = 0;
+        this.supermanBoostHoldSec = 0;
         if (!inVr && !this.hideAircraftDesktop && (this.camera.fov < 48 || this.camera.fov > 94)) {
           this.camera.fov = THREE.MathUtils.clamp(this.camera.fov, 48, 94);
           this.camera.updateProjectionMatrix();
@@ -1515,9 +1520,24 @@ export class CockpitInteractor {
     pureMapView = false
   ): ArmsOutInput {
     const SUPERMAN_CRUISE_MPS = 1000 / 3.6;
-    const SUPERMAN_BOOST_MPS = 2000 / 3.6;
+    const SUPERMAN_BOOST_BASE_MPS = 2000 / 3.6;
+    const SUPERMAN_BOOST_MAX_MPS = 50000 / 3.6; // Mach 40.8 after 20s sustained boost
+    const BOOST_RAMP_SEC = 20;
     const GLIDE_CRUISE_MPS = 220 / 3.6;
     const GLIDE_BOOST_MPS = 500 / 3.6;
+
+    const computeRampedBoostMps = (boostActive: boolean, norm: number): number => {
+      if (boostActive) {
+        this.supermanBoostHoldSec = Math.min(BOOST_RAMP_SEC, this.supermanBoostHoldSec + dt);
+      } else {
+        this.supermanBoostHoldSec = Math.max(0, this.supermanBoostHoldSec - dt * 5.0);
+      }
+      const rampT = this.supermanBoostHoldSec / BOOST_RAMP_SEC;
+      const dynamicMaxMps =
+        SUPERMAN_BOOST_BASE_MPS *
+        Math.pow(SUPERMAN_BOOST_MAX_MPS / SUPERMAN_BOOST_BASE_MPS, rampT);
+      return THREE.MathUtils.lerp(SUPERMAN_CRUISE_MPS, dynamicMaxMps, norm);
+    };
 
     let pose: SupermanPose = this.supermanPose;
     let pitch = 0;
@@ -1643,13 +1663,15 @@ export class CockpitInteractor {
 
       if (pose === 'superman') {
         boostNorm = Math.max(triggerVal, micBoost);
-        targetSpeedMps = THREE.MathUtils.lerp(SUPERMAN_CRUISE_MPS, SUPERMAN_BOOST_MPS, boostNorm);
+        targetSpeedMps = computeRampedBoostMps(boostNorm > 0.65, boostNorm);
         // Allow intentional thumbstick rotation while flying straight with hands together
         hoverTurnRate = rightStickX !== 0 ? rightStickX : leftStickX;
       } else if (pose === 'glide') {
+        this.supermanBoostHoldSec = 0;
         boostNorm = Math.max(triggerVal, micEnabled ? micThrottle : 0);
         targetSpeedMps = THREE.MathUtils.lerp(GLIDE_CRUISE_MPS, GLIDE_BOOST_MPS, boostNorm);
       } else {
+        this.supermanBoostHoldSec = 0;
         const curveStick = (raw: number, deadzone = 0.12, power = 1.85): number => {
           const mag = Math.abs(raw);
           if (mag <= deadzone) return 0;
@@ -1703,6 +1725,7 @@ export class CockpitInteractor {
         mouseCruise || mouseBoost || shiftHeld || this.desktopCruiseLocked || (micEnabled && micBoost > 0.15);
 
       if (!isFlying) {
+        this.supermanBoostHoldSec = 0;
         pose = 'hover';
         targetSpeedMps = 0;
         hoverClimbMps = (this.keysPressed.has('KeyR') ? 22 : 0) - (this.keysPressed.has('KeyF') ? 22 : 0);
@@ -1737,13 +1760,13 @@ export class CockpitInteractor {
           (shiftHeld && (ctrlHeld || spaceHeld)) ||
           (this.desktopCruiseLocked && (ctrlHeld || spaceHeld));
         boostNorm = boostHeld ? 1 : micBoost;
-        targetSpeedMps = THREE.MathUtils.lerp(SUPERMAN_CRUISE_MPS, SUPERMAN_BOOST_MPS, boostNorm);
+        targetSpeedMps = computeRampedBoostMps(boostNorm > 0.65, boostNorm);
       }
       this.lastBoostActive = pose === 'superman' && boostNorm > 0.65;
     }
 
     this.supermanPose = pose;
-    const throttle = THREE.MathUtils.clamp(targetSpeedMps / SUPERMAN_BOOST_MPS, 0, 1);
+    const throttle = THREE.MathUtils.clamp(targetSpeedMps / SUPERMAN_BOOST_BASE_MPS, 0, 1);
 
     return {
       pitch,
