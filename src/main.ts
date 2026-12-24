@@ -874,7 +874,7 @@ class FszoomApp {
       flightMode: 'cockpit_forgiving',
       launchScenario: 'free_flight',
       coldAndDark: false,
-      armsMicAutoEnable: true,
+      armsMicAutoEnable: false,
       enableSkyRings: true,
       enableAirTraffic: true,
       enableAtcRadio: true,
@@ -896,6 +896,7 @@ class FszoomApp {
     };
     const auDefaultFlagKey = 'fszoom_au_default_v1';
     const freeFlightDefaultFlagKey = 'fszoom_free_flight_default_v1';
+    const micDefaultOffFlagKey = 'fszoom_mic_default_off_v1';
     try {
       const saved = localStorage.getItem(STORAGE_KEY) || localStorage.getItem(LEGACY_STORAGE_KEY);
       if (saved) {
@@ -934,9 +935,18 @@ class FszoomApp {
         } else {
           localStorage.setItem(freeFlightDefaultFlagKey, '1');
         }
+        let loadedArmsMic =
+          typeof parsed.armsMicAutoEnable === 'boolean'
+            ? parsed.armsMicAutoEnable
+            : defaults.armsMicAutoEnable;
+        if (!localStorage.getItem(micDefaultOffFlagKey)) {
+          localStorage.setItem(micDefaultOffFlagKey, '1');
+          loadedArmsMic = false;
+        }
         return {
           ...defaults,
           ...parsed,
+          armsMicAutoEnable: loadedArmsMic,
           launchScenario: loadedScenario,
           locationId: loadedLocationId,
           googleMapsApiKey: savedUserKey
@@ -944,6 +954,7 @@ class FszoomApp {
       }
       localStorage.setItem(auDefaultFlagKey, '1');
       localStorage.setItem(freeFlightDefaultFlagKey, '1');
+      localStorage.setItem(micDefaultOffFlagKey, '1');
     } catch {
       // ignore storage errors
     }
@@ -1668,7 +1679,7 @@ class FszoomApp {
     if (this.settings.flightMode === 'arms_out' && this.settings.armsMicAutoEnable) {
       const ok = await this.voiceMic.enable();
       this.btnMicToggle.textContent = ok ? 'Mic Active' : 'Enable Mic';
-    } else if (this.settings.flightMode !== 'arms_out') {
+    } else {
       this.voiceMic.disable();
       this.btnMicToggle.textContent = 'Enable Mic';
     }
