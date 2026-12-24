@@ -103,48 +103,49 @@ class VrStatusPlaque {
 
   constructor() {
     this.canvas = document.createElement('canvas');
-    this.canvas.width = 512;
-    this.canvas.height = 160;
+    this.canvas.width = 1024;
+    this.canvas.height = 300;
     this.ctx = this.canvas.getContext('2d')!;
     this.tex = new THREE.CanvasTexture(this.canvas);
     this.tex.colorSpace = THREE.SRGBColorSpace;
+    this.tex.anisotropy = 4;
 
-    // Compact, unobtrusive default size (0.26m x 0.082m)
+    // Crisp overhead size (0.56m x 0.165m) — easy to read at 45° overhead (~0.85m away)
     this.bodyMesh = new THREE.Mesh(
-      new THREE.PlaneGeometry(0.26, 0.082),
+      new THREE.PlaneGeometry(0.56, 0.165),
       new THREE.MeshBasicMaterial({ map: this.tex, transparent: true })
     );
     this.root.add(this.bodyMesh);
 
     // Sleek drag handle bar along top-left edge (grab in VR to move anywhere!)
     this.dragBarMesh = new THREE.Mesh(
-      new THREE.BoxGeometry(0.128, 0.022, 0.014),
+      new THREE.BoxGeometry(0.28, 0.036, 0.016),
       new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.4, metalness: 0.3 })
     );
-    this.dragBarMesh.position.set(-0.064, 0.046, 0.002);
+    this.dragBarMesh.position.set(-0.135, 0.104, 0.004);
     this.root.add(this.dragBarMesh);
 
     // Tactile VR Seat Down & Seat Up buttons right along the top bar!
     this.seatDownBtnMesh = new THREE.Mesh(
-      new THREE.BoxGeometry(0.034, 0.024, 0.016),
+      new THREE.BoxGeometry(0.072, 0.038, 0.018),
       new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.35, metalness: 0.2 })
     );
-    this.seatDownBtnMesh.position.set(0.022, 0.046, 0.003);
+    this.seatDownBtnMesh.position.set(0.056, 0.104, 0.005);
     this.root.add(this.seatDownBtnMesh);
 
     this.seatUpBtnMesh = new THREE.Mesh(
-      new THREE.BoxGeometry(0.034, 0.024, 0.016),
+      new THREE.BoxGeometry(0.072, 0.038, 0.018),
       new THREE.MeshStandardMaterial({ color: 0x10b981, roughness: 0.35, metalness: 0.2 })
     );
-    this.seatUpBtnMesh.position.set(0.060, 0.046, 0.003);
+    this.seatUpBtnMesh.position.set(0.136, 0.104, 0.005);
     this.root.add(this.seatUpBtnMesh);
 
     // Shrink / Expand button in top-right corner of the VR panel
     this.shrinkBtnMesh = new THREE.Mesh(
-      new THREE.BoxGeometry(0.044, 0.024, 0.016),
+      new THREE.BoxGeometry(0.092, 0.038, 0.018),
       new THREE.MeshStandardMaterial({ color: 0x0ea5e9, roughness: 0.35, metalness: 0.2 })
     );
-    this.shrinkBtnMesh.position.set(0.104, 0.046, 0.003);
+    this.shrinkBtnMesh.position.set(0.228, 0.104, 0.005);
     this.root.add(this.shrinkBtnMesh);
 
     this.controls.push(
@@ -189,13 +190,13 @@ class VrStatusPlaque {
     this.seatUpBtnMesh.visible = !this.shrunk;
     this.seatDownBtnMesh.visible = !this.shrunk;
     if (this.shrunk) {
-      this.dragBarMesh.scale.set(0.65, 1.0, 1);
-      this.dragBarMesh.position.set(-0.022, 0, 0.002);
-      this.shrinkBtnMesh.position.set(0.048, 0, 0.003);
+      this.dragBarMesh.scale.set(0.6, 1.0, 1);
+      this.dragBarMesh.position.set(-0.048, 0, 0.004);
+      this.shrinkBtnMesh.position.set(0.105, 0, 0.005);
     } else {
       this.dragBarMesh.scale.set(1, 1, 1);
-      this.dragBarMesh.position.set(-0.064, 0.046, 0.002);
-      this.shrinkBtnMesh.position.set(0.104, 0.046, 0.003);
+      this.dragBarMesh.position.set(-0.135, 0.104, 0.004);
+      this.shrinkBtnMesh.position.set(0.228, 0.104, 0.005);
     }
     this.accum = 1;
   }
@@ -226,18 +227,18 @@ class VrStatusPlaque {
     this.lastSignature = sig;
 
     const ctx = this.ctx;
-    ctx.clearRect(0, 0, 512, 160);
-    ctx.fillStyle = 'rgba(7, 17, 30, 0.86)';
+    ctx.clearRect(0, 0, 1024, 300);
+    ctx.fillStyle = 'rgba(7, 17, 30, 0.90)';
     ctx.strokeStyle = warning
       ? '#ef4444'
       : supermanInfo?.active && supermanInfo.boostNorm > 0.65
       ? '#fbbf24'
       : '#38bdf8';
-    ctx.lineWidth = 4;
-    ctx.fillRect(4, 4, 504, 152);
-    ctx.strokeRect(4, 4, 504, 152);
+    ctx.lineWidth = 8;
+    ctx.fillRect(6, 6, 1012, 288);
+    ctx.strokeRect(6, 6, 1012, 288);
 
-    ctx.font = 'bold 20px monospace';
+    ctx.font = 'bold 40px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, monospace';
     ctx.textAlign = 'left';
     ctx.fillStyle = supermanInfo?.active && supermanInfo.boostNorm > 0.65 ? '#fde047' : '#7dd3fc';
     const modeTitle = supermanInfo?.active
@@ -247,18 +248,18 @@ class VrStatusPlaque {
       : mode === 'cockpit_strict'
       ? `STRICT · v${APP_VERSION}`
       : `FORGIVING · v${APP_VERSION}`;
-    ctx.fillText(modeTitle, 18, 34);
+    ctx.fillText(modeTitle, 36, 66);
 
     if (warning) {
       ctx.fillStyle = '#f87171';
       ctx.textAlign = 'right';
-      ctx.fillText(warning, 492, 34);
+      ctx.fillText(warning, 988, 66);
       ctx.textAlign = 'left';
     } else {
       ctx.fillStyle = '#a7f3d0';
-      ctx.font = 'bold 16px monospace';
+      ctx.font = 'bold 32px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, monospace';
       ctx.textAlign = 'right';
-      ctx.fillText(`SEAT ${seatCm >= 0 ? '+' : ''}${seatCm}cm`, 492, 34);
+      ctx.fillText(`SEAT ${seatCm >= 0 ? '+' : ''}${seatCm}cm`, 988, 64);
       ctx.textAlign = 'left';
     }
 
@@ -274,11 +275,11 @@ class VrStatusPlaque {
           : isBoost
           ? `SUPERSONIC · ${kmh} km/h${machStr}`
           : `SUPERMAN · ${kmh} km/h${machStr}`;
-      ctx.fillStyle = isBoost ? '#fef08a' : '#e2e8f0';
-      ctx.font = 'bold 18px monospace';
-      ctx.fillText(poseLine, 18, 70);
+      ctx.fillStyle = isBoost ? '#fef08a' : '#f1f5f9';
+      ctx.font = 'bold 36px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, monospace';
+      ctx.fillText(poseLine, 36, 132);
       ctx.fillStyle = '#1e293b';
-      ctx.fillRect(18, 84, 476, 26);
+      ctx.fillRect(36, 158, 952, 46);
       ctx.fillStyle =
         supermanInfo.pose === 'hover'
           ? '#34d399'
@@ -287,35 +288,196 @@ class VrStatusPlaque {
           : supermanInfo.pose === 'glide'
           ? '#818cf8'
           : '#38bdf8';
-      ctx.fillRect(18, 84, 476 * THREE.MathUtils.clamp(kmh / 2000, 0, 1), 26);
-      ctx.fillStyle = '#94a3b8';
-      ctx.font = '13px monospace';
-      ctx.fillText('Touch Fists:1000 · Trig:2000 · A:Pure Map · B:Exit VR', 18, 136);
+      ctx.fillRect(36, 158, 952 * THREE.MathUtils.clamp(kmh / 2000, 0, 1), 46);
+      ctx.fillStyle = '#cbd5e1';
+      ctx.font = '26px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+      ctx.fillText('Touch Fists: 1000 · Trigger: 2000 · A: Pure Map · B: Exit VR', 36, 256);
     } else if (mode === 'arms_out') {
-      ctx.fillStyle = '#e2e8f0';
-      ctx.font = '17px monospace';
+      ctx.fillStyle = '#f1f5f9';
+      ctx.font = 'bold 34px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
       ctx.fillText(
         micEnabled ? 'MIC ENGINE THRUST: ACTIVE' : 'SPREAD ARMS · TRIGGER = BOOST',
-        18,
-        70
+        36,
+        132
       );
       ctx.fillStyle = '#1e293b';
-      ctx.fillRect(18, 84, 476, 26);
+      ctx.fillRect(36, 158, 952, 46);
       ctx.fillStyle = micLevel > 0.7 ? '#f59e0b' : '#10b981';
-      ctx.fillRect(18, 84, 476 * THREE.MathUtils.clamp(micLevel, 0, 1), 26);
-      ctx.fillStyle = '#94a3b8';
-      ctx.font = '14px monospace';
-      ctx.fillText(`${envLabel} · Top Btns = Seat −/+`, 18, 136);
+      ctx.fillRect(36, 158, 952 * THREE.MathUtils.clamp(micLevel, 0, 1), 46);
+      ctx.fillStyle = '#cbd5e1';
+      ctx.font = '26px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+      ctx.fillText(`${envLabel} · Top Btns = Seat −/+`, 36, 256);
     } else {
       ctx.fillStyle = '#f8fafc';
-      ctx.font = '18px monospace';
-      ctx.fillText(hint ? hint.slice(0, 44) : 'Grab Controls · Top Bar: Move / Seat / Shrink', 18, 82);
-      ctx.fillStyle = '#94a3b8';
-      ctx.font = '15px monospace';
-      ctx.fillText(`A:Pure Map · B:Exit VR · X:Plane · Y/Stick:Recenter`, 18, 130);
+      ctx.font = 'bold 34px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+      ctx.fillText(hint ? hint.slice(0, 48) : 'Grab Controls · Top Bar: Move / Seat / Shrink', 36, 156);
+      ctx.fillStyle = '#cbd5e1';
+      ctx.font = '28px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+      ctx.fillText('A: Pure Map · B: Exit VR · X: Plane · Y/Stick: Recenter', 36, 248);
     }
 
     this.tex.needsUpdate = true;
+  }
+}
+
+class VrGuideCard {
+  public readonly root = new THREE.Group();
+  public readonly controls: InteractiveControl[] = [];
+  public active = false;
+
+  private canvas: HTMLCanvasElement;
+  private ctx: CanvasRenderingContext2D;
+  private tex: THREE.CanvasTexture;
+  private nextBtnMesh: THREE.Mesh;
+  private closeBtnMesh: THREE.Mesh;
+
+  constructor() {
+    this.canvas = document.createElement('canvas');
+    this.canvas.width = 1024;
+    this.canvas.height = 460;
+    this.ctx = this.canvas.getContext('2d')!;
+    this.tex = new THREE.CanvasTexture(this.canvas);
+    this.tex.colorSpace = THREE.SRGBColorSpace;
+    this.tex.anisotropy = 4;
+
+    const bodyMesh = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.62, 0.28),
+      new THREE.MeshBasicMaterial({ map: this.tex, transparent: true })
+    );
+    this.root.add(bodyMesh);
+
+    // Tactile 3D VR buttons neatly along bottom edge of the 45° overhead fact card
+    this.nextBtnMesh = new THREE.Mesh(
+      new THREE.BoxGeometry(0.22, 0.042, 0.018),
+      new THREE.MeshStandardMaterial({
+        color: 0xd97706,
+        emissive: 0x78350f,
+        roughness: 0.35,
+        metalness: 0.2
+      })
+    );
+    this.nextBtnMesh.position.set(-0.14, -0.168, 0.005);
+    this.root.add(this.nextBtnMesh);
+
+    this.closeBtnMesh = new THREE.Mesh(
+      new THREE.BoxGeometry(0.16, 0.042, 0.018),
+      new THREE.MeshStandardMaterial({
+        color: 0x475569,
+        emissive: 0x1e293b,
+        roughness: 0.35,
+        metalness: 0.2
+      })
+    );
+    this.closeBtnMesh.position.set(0.17, -0.168, 0.005);
+    this.root.add(this.closeBtnMesh);
+
+    this.controls.push(
+      {
+        id: 'vr_guide_next',
+        label: 'Next Fact / Facts Here',
+        kind: 'toggle',
+        mesh: this.nextBtnMesh,
+        highlightMeshes: [this.nextBtnMesh],
+        getStatus: () => 'Tap for next landmark fact'
+      },
+      {
+        id: 'vr_guide_close',
+        label: 'Close Fact Card & Pins',
+        kind: 'toggle',
+        mesh: this.closeBtnMesh,
+        highlightMeshes: [this.closeBtnMesh],
+        getStatus: () => 'Tap to close card and clear pins'
+      }
+    );
+
+    this.root.visible = false;
+  }
+
+  private drawWrapped(
+    ctx: CanvasRenderingContext2D,
+    text: string,
+    x: number,
+    y: number,
+    maxWidth: number,
+    lineHeight: number,
+    maxLines: number
+  ): void {
+    const words = text.replace(/\s+/g, ' ').trim().split(' ');
+    let line = '';
+    let drawn = 0;
+    for (let i = 0; i < words.length; i++) {
+      const test = line ? `${line} ${words[i]}` : words[i];
+      if (ctx.measureText(test).width > maxWidth && line) {
+        drawn++;
+        if (drawn === maxLines) {
+          ctx.fillText(`${line}…`, x, y);
+          return;
+        }
+        ctx.fillText(line, x, y);
+        y += lineHeight;
+        line = words[i];
+      } else {
+        line = test;
+      }
+    }
+    if (line && drawn < maxLines) {
+      ctx.fillText(line, x, y);
+    }
+  }
+
+  public show(badge: string, title: string, meta: string, text: string, showNext: boolean, nextLabel = 'NEXT FACT ▶'): void {
+    this.active = true;
+    this.nextBtnMesh.visible = showNext;
+
+    const ctx = this.ctx;
+    ctx.clearRect(0, 0, 1024, 460);
+    ctx.fillStyle = 'rgba(7, 17, 30, 0.92)';
+    ctx.strokeStyle = '#fbbf24';
+    ctx.lineWidth = 8;
+    ctx.fillRect(6, 6, 1012, 448);
+    ctx.strokeRect(6, 6, 1012, 448);
+
+    ctx.textAlign = 'left';
+    ctx.font = 'bold 28px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+    ctx.fillStyle = '#fde047';
+    ctx.fillText(badge, 36, 56);
+
+    if (meta) {
+      ctx.textAlign = 'right';
+      ctx.fillStyle = '#7dd3fc';
+      ctx.font = 'bold 26px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+      ctx.fillText(meta.slice(0, 32), 988, 56);
+      ctx.textAlign = 'left';
+    }
+
+    ctx.font = '800 42px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+    ctx.fillStyle = '#f8fafc';
+    const cleanTitle = title.length > 34 ? `${title.slice(0, 33)}…` : title;
+    ctx.fillText(cleanTitle, 36, 114);
+
+    ctx.font = '29px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+    ctx.fillStyle = '#e2e8f0';
+    this.drawWrapped(ctx, text, 36, 172, 952, 40, 5);
+
+    // Clear bottom footer legend directly above the 3D buttons
+    ctx.fillStyle = 'rgba(30, 41, 59, 0.85)';
+    ctx.fillRect(24, 392, 976, 48);
+    ctx.font = 'bold 26px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+    if (showNext) {
+      ctx.fillStyle = '#fde68a';
+      ctx.textAlign = 'left';
+      ctx.fillText(`◀ AMBER BTN: ${nextLabel}`, 44, 425);
+    }
+    ctx.fillStyle = '#cbd5e1';
+    ctx.textAlign = 'right';
+    ctx.fillText('GREY BTN: ✕ CLOSE & CLEAR PINS ▶', 980, 425);
+
+    this.tex.needsUpdate = true;
+  }
+
+  public hide(): void {
+    this.active = false;
+    this.root.visible = false;
   }
 }
 
@@ -345,6 +507,7 @@ class FszoomApp {
 
   private aircraftRig: AircraftRig | null = null;
   private vrPlaque: VrStatusPlaque;
+  private vrGuideCard: VrGuideCard;
   private speedLines: SpeedLinesEffect;
   private vrVignetteMesh: THREE.Mesh;
   private vrVignetteMat: THREE.MeshBasicMaterial;
@@ -602,6 +765,7 @@ class FszoomApp {
     this.camera.add(this.vrVignetteMesh);
 
     this.vrPlaque = new VrStatusPlaque();
+    this.vrGuideCard = new VrGuideCard();
     this.speedLines = new SpeedLinesEffect();
     this.interactor.xrRig.add(this.speedLines.root);
     this.interactor.setVrActionHooks({
@@ -609,7 +773,9 @@ class FszoomApp {
       onTogglePureMapView: () => this.setPureMapView(!this.pureMapView),
       onExitVrSession: () => {
         void this.exitVrToScreen();
-      }
+      },
+      onVrGuideNext: () => this.advanceFactOrFetch(),
+      onVrGuideClose: () => this.clearGuideAndPins()
     });
     this.interactor.setLandmarkPinHooks(
       (raycaster) => this.landmarkPins.raycast(raycaster),
@@ -1365,6 +1531,7 @@ class FszoomApp {
     if (slider) slider.value = String(seatCm);
     this.labelSeatHeight.textContent = `${seatCm >= 0 ? '+' : ''}${seatCm} cm`;
     this.hudSeatVal.textContent = `${seatCm >= 0 ? '+' : ''}${seatCm}cm`;
+    this.positionVrOverheadCards(AIRCRAFT_CONFIGS[this.settings.aircraftId]);
     this.saveSettings();
   }
 
@@ -1885,8 +2052,9 @@ class FszoomApp {
   private rebuildAircraft(): void {
     if (this.aircraftRig) {
       this.aircraftRig.root.remove(this.interactor.xrRig);
-      // Detach reusable vrPlaque BEFORE disposing the old aircraft so its geometry/material stay alive!
+      // Detach reusable vrPlaque & vrGuideCard BEFORE disposing the old aircraft so their geometries/textures stay alive!
       this.aircraftRig.root.remove(this.vrPlaque.root);
+      this.aircraftRig.root.remove(this.vrGuideCard.root);
       this.scene.remove(this.aircraftRig.root);
       this.aircraftRig.dispose();
     }
@@ -1898,21 +2066,17 @@ class FszoomApp {
 
     // Mount XR camera & controllers inside the aircraft cockpit seat!
     this.interactor.setSeatOffset(cfg.eyeOffset, this.settings.flightMode);
-    this.interactor.setInteractiveControls([...this.aircraftRig.controls, ...this.vrPlaque.controls]);
+    this.interactor.setInteractiveControls([
+      ...this.aircraftRig.controls,
+      ...this.vrPlaque.controls,
+      ...this.vrGuideCard.controls
+    ]);
     this.aircraftRig.root.add(this.interactor.xrRig);
 
-    // Mount compact, moveable & shrinkable VR info panel neatly at lower-left glareshield edge
-    this.vrPlaque.root.position.set(
-      cfg.eyeOffset[0] - 0.25,
-      cfg.eyeOffset[1] + this.settings.seatHeightOffsetM + 0.04,
-      -0.54
-    );
-    this.vrPlaque.root.lookAt(
-      cfg.eyeOffset[0],
-      cfg.eyeOffset[1] + this.settings.seatHeightOffsetM,
-      cfg.eyeOffset[2]
-    );
+    // Mount VR Info Panel & Guide Card 45° overhead facing 45° down (out of the scenery!)
+    this.positionVrOverheadCards(cfg);
     this.aircraftRig.root.add(this.vrPlaque.root);
+    this.aircraftRig.root.add(this.vrGuideCard.root);
 
     this.physics.setAircraftAndMode(cfg, this.settings.flightMode);
     this.audio.configureAircraft(cfg);
@@ -2163,6 +2327,24 @@ class FszoomApp {
     );
   }
 
+  private positionVrOverheadCards(cfg = AIRCRAFT_CONFIGS[this.settings.aircraftId]): void {
+    const eyeX = cfg.eyeOffset[0];
+    const eyeY = cfg.eyeOffset[1] + this.settings.seatHeightOffsetM;
+    const eyeZ = cfg.eyeOffset[2];
+    if (this.vrGuideCard.active) {
+      // Prime 45° overhead spot facing 45° down for the active Fact / Where-Am-I card
+      this.vrGuideCard.root.position.set(eyeX, eyeY + 0.60, eyeZ - 0.60);
+      this.vrGuideCard.root.lookAt(eyeX, eyeY, eyeZ);
+      // Tuck the status plaque neatly just above so both sit cleanly in upper sky with zero overlap
+      this.vrPlaque.root.position.set(eyeX, eyeY + 0.80, eyeZ - 0.42);
+      this.vrPlaque.root.lookAt(eyeX, eyeY, eyeZ);
+    } else {
+      // Default Info Card floating 45° overhead facing 45° down (out of the way of scenery!)
+      this.vrPlaque.root.position.set(eyeX, eyeY + 0.60, eyeZ - 0.60);
+      this.vrPlaque.root.lookAt(eyeX, eyeY, eyeZ);
+    }
+  }
+
   private clearGuideAndPins(): void {
     this.guideRequestSeq++;
     this.audio.stopTourGuide();
@@ -2175,6 +2357,8 @@ class FszoomApp {
     this.guideBannerHint = '';
     this.landmarkPins.clear();
     this.guideCard.classList.add('hidden');
+    this.vrGuideCard.hide();
+    this.positionVrOverheadCards();
   }
 
   private async handleWhereAmI(): Promise<void> {
@@ -2223,6 +2407,16 @@ class FszoomApp {
       this.linkGuideWiki.classList.add('hidden');
       this.btnGuideClearPins.classList.toggle('hidden', result.landmarks.length === 0);
       this.guideCard.classList.remove('hidden');
+    } else if (!this.pureMapView) {
+      this.vrGuideCard.show(
+        '📍 WHERE AM I',
+        result.shortPlace,
+        locLine,
+        result.spokenSummary,
+        result.landmarks.length > 0,
+        'FACTS HERE ▶'
+      );
+      this.positionVrOverheadCards();
     }
 
     this.speakGuideText(result.spokenSummary);
@@ -2257,6 +2451,9 @@ class FszoomApp {
         this.guideMeta.textContent = '';
         this.guideText.textContent = msg;
         this.guideCard.classList.remove('hidden');
+      } else if (!this.pureMapView) {
+        this.vrGuideCard.show('💡 FACTS', result.areaName, '', msg, false);
+        this.positionVrOverheadCards();
       }
       this.speakGuideText(msg);
       return;
@@ -2347,6 +2544,16 @@ class FszoomApp {
       }
       this.btnGuideClearPins.classList.remove('hidden');
       this.guideCard.classList.remove('hidden');
+    } else if (!this.pureMapView) {
+      this.vrGuideCard.show(
+        `💡 FACT ${idx + 1} / ${total}`,
+        lm.title,
+        distPart,
+        lm.summary || lm.description || 'Pinned on the 3D map below.',
+        total > 1,
+        'NEXT FACT ▶'
+      );
+      this.positionVrOverheadCards();
     }
 
     const spokenLoc = lm.distM >= 40 ? `, ${formatDistance(lm.distM)} to the ${lm.cardinal}` : ', right below you';
@@ -2857,6 +3064,7 @@ class FszoomApp {
         );
 
         this.vrPlaque.root.visible = inVr && !this.pureMapView;
+        this.vrGuideCard.root.visible = inVr && !this.pureMapView && this.vrGuideCard.active;
         if (inVr && !this.pureMapView) {
           const tInfo = this.world.getTilesLoadProgress();
           const courseHint =

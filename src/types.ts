@@ -148,7 +148,9 @@ export interface InteractiveControl {
     | 'vr_panel_drag'
     | 'vr_panel_shrink'
     | 'vr_seat_up'
-    | 'vr_seat_down';
+    | 'vr_seat_down'
+    | 'vr_guide_next'
+    | 'vr_guide_close';
   label: string;
   kind: InteractiveControlKind;
   mesh: THREE.Object3D;

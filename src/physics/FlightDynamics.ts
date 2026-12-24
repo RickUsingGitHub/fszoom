@@ -15,6 +15,7 @@ export interface SupermanInput {
   inVr: boolean;
   targetSpeedMps: number;       // 0 (hover), 55.56 (200 km/h), up to 138.89 (500 km/h), or glide
   aimDirLocal: THREE.Vector3;   // Normalized desired flight direction in body frame (+X right, +Y up, -Z forward)
+  aimDirWorld?: THREE.Vector3;  // Exact 3D world-space hand aim vector for VR Superman (zero calibration/yaw drift!)
   hoverTurnRate: number;        // -1..1 yaw turn rate while hovering (thumbstick X / Q,E)
   hoverClimbMps: number;        // Vertical float m/s while hovering (thumbstick Y / R,F)
   hoverDriftForwardMps: number; // Gentle horizontal drift while hovering (right stick Y / W,S)
@@ -377,15 +378,19 @@ export class FlightDynamics {
       const orientLerp = 1 - Math.exp(-dt * 5.6);
 
       if (sm.inVr) {
-        // 1. Exact, undistorted 3D world-space hand aim vector (zero X-attenuation, zero Z-clamp!)
-        this._vWorldAim.copy(aim).applyQuaternion(s.quaternion);
-        if (this._vWorldAim.lengthSq() > 0.0001) {
-          this._vWorldAim.normalize();
+        // 1. Exact, undistorted 3D world-space hand aim vector directly from xrRig -> world space!
+        if (sm.aimDirWorld && sm.aimDirWorld.lengthSq() > 0.0001) {
+          this._vWorldAim.copy(sm.aimDirWorld).normalize();
         } else {
-          this._vWorldAim.set(0, 0, -1).applyQuaternion(s.quaternion);
+          this._vWorldAim.copy(aim).applyQuaternion(s.quaternion);
+          if (this._vWorldAim.lengthSq() > 0.0001) {
+            this._vWorldAim.normalize();
+          } else {
+            this._vWorldAim.set(0, 0, -1).applyQuaternion(s.quaternion);
+          }
         }
 
-        // 2. Separate crisp direction tracking from smooth speed acceleration (eliminates ~19° turn lag!)
+        // 2. Separate crisp direction tracking from smooth speed acceleration so flight goes EXACTLY where hands point
         const curSpeed = s.velocity.length();
         const nextSpeed = THREE.MathUtils.lerp(curSpeed, sm.targetSpeedMps, 1 - Math.exp(-dt * 3.2));
         if (curSpeed < 2.0) {
@@ -398,17 +403,11 @@ export class FlightDynamics {
         }
         s.velocity.copy(this._vCurDir).multiplyScalar(nextSpeed);
 
-        // 3. VR comfort rig orientation: stay rock-steady within ±20°, gently yaw only for wide turns
-        const rawAimYaw = Math.atan2(aim.x, Math.max(0.12, -aim.z));
-        const turnYaw =
-          Math.abs(rawAimYaw) < 0.35
-            ? 0
-            : THREE.MathUtils.clamp(rawAimYaw - Math.sign(rawAimYaw) * 0.35, -1.2, 1.2);
-        newYaw = this._euler.y - turnYaw * 0.95 * dt;
+        // 3. ZERO phantom auto-turning! Rotate heading ONLY when player intentionally pushes a thumbstick.
+        newYaw = this._euler.y - sm.hoverTurnRate * 1.35 * dt;
         newPitch = THREE.MathUtils.lerp(this._euler.x, 0, orientLerp);
-        const comfortRoll = THREE.MathUtils.clamp(-turnYaw * 0.22, -0.18, 0.18);
-        newRoll = THREE.MathUtils.lerp(this._euler.z, comfortRoll, orientLerp);
-        gApprox = 1.0 / Math.max(0.7, Math.cos(newRoll));
+        newRoll = THREE.MathUtils.lerp(this._euler.z, 0, orientLerp);
+        gApprox = 1.0;
       } else {
         // Direct-look Desktop / Mac steering: unlimited 360° yaw, where you look = where you go!
         const totalYawDelta = -arms.roll * 1.65 * dt + (sm.steerDeltaYaw ?? 0);

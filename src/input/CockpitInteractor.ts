@@ -83,6 +83,8 @@ export class CockpitInteractor {
   private onToggleHideAircraft?: () => void;
   private onTogglePureMapView?: () => void;
   private onExitVrSession?: () => void;
+  private onVrGuideNext?: () => void;
+  private onVrGuideClose?: () => void;
   private onPinRaycast?: (raycaster: THREE.Raycaster) => number;
   private onPinClick?: (index: number) => void;
   private onPinHover?: (index: number) => void;
@@ -111,7 +113,9 @@ export class CockpitInteractor {
   private readonly _v2 = new THREE.Vector3();
   private readonly _v3 = new THREE.Vector3();
   private readonly _v4 = new THREE.Vector3();
+  private readonly _v5 = new THREE.Vector3();
   private readonly _aimDir = new THREE.Vector3(0, 0, -1);
+  private readonly _aimDirWorld = new THREE.Vector3(0, 0, -1);
   private readonly _q1 = new THREE.Quaternion();
   private readonly _e1 = new THREE.Euler(0, 0, 0, 'YXZ');
 
@@ -148,7 +152,9 @@ export class CockpitInteractor {
         c.id === 'vr_panel_drag' ||
         c.id === 'vr_panel_shrink' ||
         c.id === 'vr_seat_up' ||
-        c.id === 'vr_seat_down';
+        c.id === 'vr_seat_down' ||
+        c.id === 'vr_guide_next' ||
+        c.id === 'vr_guide_close';
       if (isVrPanel) {
         this.vrPanelOnlyMeshes.push(c.mesh);
       } else {
@@ -185,10 +191,14 @@ export class CockpitInteractor {
     onToggleHideAircraft?: () => void;
     onTogglePureMapView?: () => void;
     onExitVrSession?: () => void;
+    onVrGuideNext?: () => void;
+    onVrGuideClose?: () => void;
   }): void {
     if (hooks.onToggleHideAircraft) this.onToggleHideAircraft = hooks.onToggleHideAircraft;
     if (hooks.onTogglePureMapView) this.onTogglePureMapView = hooks.onTogglePureMapView;
     if (hooks.onExitVrSession) this.onExitVrSession = hooks.onExitVrSession;
+    if (hooks.onVrGuideNext) this.onVrGuideNext = hooks.onVrGuideNext;
+    if (hooks.onVrGuideClose) this.onVrGuideClose = hooks.onVrGuideClose;
   }
 
   public setLandmarkPinHooks(
@@ -316,6 +326,7 @@ export class CockpitInteractor {
       this.seatEyeOffset.y + this.seatHeightOffsetM + clampedY - this._rotPos.y,
       this.seatEyeOffset.z + clampedZ - this._rotPos.z
     );
+    this.xrRig.updateMatrixWorld(true);
 
     return justRecentered;
   }
@@ -810,6 +821,18 @@ export class CockpitInteractor {
       if (handIndex >= 0) this.pulseHaptics(handIndex, 0.4, 22);
       return;
     }
+    if (control.id === 'vr_guide_next') {
+      this.onVrGuideNext?.();
+      this.onControlClickAudio?.('switch');
+      if (handIndex >= 0) this.pulseHaptics(handIndex, 0.45, 24);
+      return;
+    }
+    if (control.id === 'vr_guide_close') {
+      this.onVrGuideClose?.();
+      this.onControlClickAudio?.('switch');
+      if (handIndex >= 0) this.pulseHaptics(handIndex, 0.45, 24);
+      return;
+    }
 
     if (control.kind === 'toggle' || control.kind === 'detent') {
       this.pendingActions.push({ control, phase: 'click' });
@@ -967,9 +990,9 @@ export class CockpitInteractor {
         const ctrl = this.controllers[grab.handIndex];
         this._v1.copy(ctrl.position).sub(grab.startHandPos).applyAxisAngle(this._yAxis, -this.vrCalibYaw);
         this.vrPanelRoot.position.copy(grab.startPanelPos).add(this._v1);
-        this.vrPanelRoot.position.x = THREE.MathUtils.clamp(this.vrPanelRoot.position.x, -0.58, 0.58);
-        this.vrPanelRoot.position.y = THREE.MathUtils.clamp(this.vrPanelRoot.position.y, -0.15, 0.72);
-        this.vrPanelRoot.position.z = THREE.MathUtils.clamp(this.vrPanelRoot.position.z, -0.78, -0.24);
+        this.vrPanelRoot.position.x = THREE.MathUtils.clamp(this.vrPanelRoot.position.x, -0.85, 0.85);
+        this.vrPanelRoot.position.y = THREE.MathUtils.clamp(this.vrPanelRoot.position.y, -0.15, 1.45);
+        this.vrPanelRoot.position.z = THREE.MathUtils.clamp(this.vrPanelRoot.position.z, -1.15, -0.24);
         this.vrPanelRoot.lookAt(
           this.seatEyeOffset.x,
           this.seatEyeOffset.y + this.seatHeightOffsetM,
@@ -987,7 +1010,7 @@ export class CockpitInteractor {
         this.wingGuides[i].visible = false;
         this.controllerRays[i].visible = false;
       } else {
-        this.controllerRays[i].visible = inVr && mode !== 'arms_out';
+        this.controllerRays[i].visible = inVr && (mode !== 'arms_out' || this.hoveredControl !== null);
         this.handMeshes[i].visible = true;
         if (!inSupermanVr) {
           this.wingGuides[i].visible = inVr && mode === 'arms_out';
@@ -1464,6 +1487,15 @@ export class CockpitInteractor {
       if (!has0 || !has1) {
         pose = 'hover';
       } else {
+        // Compute exact raw xrRig-space hand aim vector BEFORE rotating by -vrCalibYaw!
+        const rawMidX = (this._v1.x + this._v2.x) * 0.5;
+        const rawMidY = (this._v1.y + this._v2.y) * 0.5;
+        const rawMidZ = (this._v1.z + this._v2.z) * 0.5;
+        const origX = this.vrSeatCalibrated ? this._rawPos.x : 0;
+        const origY = (this.vrSeatCalibrated ? this._rawPos.y : this.camera.position.y) - 0.15;
+        const origZ = this.vrSeatCalibrated ? this._rawPos.z : 0;
+        this._v5.set(rawMidX - origX, rawMidY - origY, rawMidZ - origZ);
+
         this._v1.applyAxisAngle(this._yAxis, -this.vrCalibYaw);
         this._v2.applyAxisAngle(this._yAxis, -this.vrCalibYaw);
 
@@ -1500,6 +1532,12 @@ export class CockpitInteractor {
           this._aimDir.set(midX, midY, midZ);
           if (this._aimDir.lengthSq() > 0.0001) this._aimDir.normalize();
           else this._aimDir.set(0, 0, -1);
+
+          // Exact 3D world-space hand aim vector via live xrRig world quaternion!
+          this.xrRig.getWorldQuaternion(this._q1);
+          this._aimDirWorld.copy(this._v5).applyQuaternion(this._q1);
+          if (this._aimDirWorld.lengthSq() > 0.0001) this._aimDirWorld.normalize();
+          else this._aimDirWorld.set(0, 0, -1).applyQuaternion(this._q1);
         } else if (glideMatch) {
           pose = 'glide';
           const l = this._v1.x <= this._v2.x ? this._v1 : this._v2;
@@ -1517,6 +1555,8 @@ export class CockpitInteractor {
       if (pose === 'superman') {
         boostNorm = Math.max(triggerVal, micBoost);
         targetSpeedMps = THREE.MathUtils.lerp(SUPERMAN_CRUISE_MPS, SUPERMAN_BOOST_MPS, boostNorm);
+        // Allow intentional thumbstick rotation while flying straight with hands together
+        hoverTurnRate = rightStickX !== 0 ? rightStickX : leftStickX;
       } else if (pose === 'glide') {
         boostNorm = Math.max(triggerVal, micEnabled ? micThrottle : 0);
         targetSpeedMps = THREE.MathUtils.lerp(GLIDE_CRUISE_MPS, GLIDE_BOOST_MPS, boostNorm);
@@ -1616,6 +1656,7 @@ export class CockpitInteractor {
         inVr,
         targetSpeedMps,
         aimDirLocal: this._aimDir.clone(),
+        aimDirWorld: inVr && pose === 'superman' ? this._aimDirWorld.clone() : undefined,
         hoverTurnRate,
         hoverClimbMps,
         hoverDriftForwardMps,
