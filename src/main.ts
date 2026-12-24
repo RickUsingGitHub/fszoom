@@ -31,6 +31,7 @@ import {
   SolarState
 } from './world/LiveEnvironment';
 import { LandmarkPinsManager } from './world/LandmarkPinsManager';
+import { PlaceLabelsManager } from './world/PlaceLabelsManager';
 import { formatDistance, NearbyLandmark, PlaceGuideService } from './world/PlaceGuideService';
 import { CourseTelemetry, SkyCourseManager } from './world/SkyCourseManager';
 import { OpsEventStatus, SpecialOpsManager } from './world/SpecialOpsManager';
@@ -144,14 +145,9 @@ function formatDistanceKm(km: number, units: UnitSystem, decimals = 1): string {
 
 class VrStatusPlaque {
   public readonly root = new THREE.Group();
-  public shrunk = false;
   public readonly controls: InteractiveControl[] = [];
 
   private bodyMesh: THREE.Mesh;
-  private shrinkBtnMesh: THREE.Mesh;
-  private seatUpBtnMesh: THREE.Mesh;
-  private seatDownBtnMesh: THREE.Mesh;
-  private dragBarMesh: THREE.Mesh;
   private canvas: HTMLCanvasElement;
   private ctx: CanvasRenderingContext2D;
   private tex: THREE.CanvasTexture;
@@ -167,95 +163,12 @@ class VrStatusPlaque {
     this.tex.colorSpace = THREE.SRGBColorSpace;
     this.tex.anisotropy = 4;
 
-    // Crisp overhead size (0.56m x 0.165m) — easy to read at 45° overhead (~0.85m away)
+    // Clean, buttonless frameless glass card (0.56m x 0.165m) floating 45° overhead facing 45° down
     this.bodyMesh = new THREE.Mesh(
       new THREE.PlaneGeometry(0.56, 0.165),
       new THREE.MeshBasicMaterial({ map: this.tex, transparent: true })
     );
     this.root.add(this.bodyMesh);
-
-    // Sleek drag handle bar along top-left edge (grab in VR to move anywhere!)
-    this.dragBarMesh = new THREE.Mesh(
-      new THREE.BoxGeometry(0.28, 0.036, 0.016),
-      new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.4, metalness: 0.3 })
-    );
-    this.dragBarMesh.position.set(-0.135, 0.104, 0.004);
-    this.root.add(this.dragBarMesh);
-
-    // Tactile VR Seat Down & Seat Up buttons right along the top bar!
-    this.seatDownBtnMesh = new THREE.Mesh(
-      new THREE.BoxGeometry(0.072, 0.038, 0.018),
-      new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.35, metalness: 0.2 })
-    );
-    this.seatDownBtnMesh.position.set(0.056, 0.104, 0.005);
-    this.root.add(this.seatDownBtnMesh);
-
-    this.seatUpBtnMesh = new THREE.Mesh(
-      new THREE.BoxGeometry(0.072, 0.038, 0.018),
-      new THREE.MeshStandardMaterial({ color: 0x10b981, roughness: 0.35, metalness: 0.2 })
-    );
-    this.seatUpBtnMesh.position.set(0.136, 0.104, 0.005);
-    this.root.add(this.seatUpBtnMesh);
-
-    // Shrink / Expand button in top-right corner of the VR panel
-    this.shrinkBtnMesh = new THREE.Mesh(
-      new THREE.BoxGeometry(0.092, 0.038, 0.018),
-      new THREE.MeshStandardMaterial({ color: 0x0ea5e9, roughness: 0.35, metalness: 0.2 })
-    );
-    this.shrinkBtnMesh.position.set(0.228, 0.104, 0.005);
-    this.root.add(this.shrinkBtnMesh);
-
-    this.controls.push(
-      {
-        id: 'vr_panel_drag',
-        label: 'VR Info Panel (Grab & Move)',
-        kind: 'draggable_panel',
-        mesh: this.dragBarMesh,
-        highlightMeshes: [this.dragBarMesh],
-        getStatus: () => 'Drag to reposition VR panel'
-      },
-      {
-        id: 'vr_seat_down',
-        label: 'Lower Pilot Seat (-3 cm)',
-        kind: 'toggle',
-        mesh: this.seatDownBtnMesh,
-        highlightMeshes: [this.seatDownBtnMesh],
-        getStatus: () => 'Tap to lower seat height'
-      },
-      {
-        id: 'vr_seat_up',
-        label: 'Raise Pilot Seat (+3 cm)',
-        kind: 'toggle',
-        mesh: this.seatUpBtnMesh,
-        highlightMeshes: [this.seatUpBtnMesh],
-        getStatus: () => 'Tap to raise seat height'
-      },
-      {
-        id: 'vr_panel_shrink',
-        label: 'Shrink / Expand VR Panel',
-        kind: 'toggle',
-        mesh: this.shrinkBtnMesh,
-        highlightMeshes: [this.shrinkBtnMesh],
-        getStatus: () => (this.shrunk ? 'Tap to Expand Panel' : 'Tap to Shrink Panel')
-      }
-    );
-  }
-
-  public toggleShrink(): void {
-    this.shrunk = !this.shrunk;
-    this.bodyMesh.visible = !this.shrunk;
-    this.seatUpBtnMesh.visible = !this.shrunk;
-    this.seatDownBtnMesh.visible = !this.shrunk;
-    if (this.shrunk) {
-      this.dragBarMesh.scale.set(0.6, 1.0, 1);
-      this.dragBarMesh.position.set(-0.048, 0, 0.004);
-      this.shrinkBtnMesh.position.set(0.105, 0, 0.005);
-    } else {
-      this.dragBarMesh.scale.set(1, 1, 1);
-      this.dragBarMesh.position.set(-0.135, 0.104, 0.004);
-      this.shrinkBtnMesh.position.set(0.228, 0.104, 0.005);
-    }
-    this.accum = 1;
   }
 
   public update(
@@ -278,7 +191,6 @@ class VrStatusPlaque {
       verticalSpeedMps?: number;
     }
   ): void {
-    if (this.shrunk) return;
     this.accum += dt;
     if (this.accum < 0.08) return;
     this.accum = 0;
@@ -403,7 +315,7 @@ class VrStatusPlaque {
 
       ctx.fillStyle = '#cbd5e1';
       ctx.font = '24px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
-      ctx.fillText('Fists: 1000 · Hold Trig: 2k→100k · Grip: Voice · A: Map · B: Exit', 36, 268);
+      ctx.fillText('Fists: 1000 · R-Grip: Voice · L-Grip: Names · A: Map · B: Exit', 36, 268);
     } else if (mode === 'arms_out') {
       ctx.fillStyle = '#f1f5f9';
       ctx.font = 'bold 34px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
@@ -417,14 +329,14 @@ class VrStatusPlaque {
       ctx.fillStyle = micLevel > 0.7 ? '#f59e0b' : '#10b981';
       ctx.fillRect(36, 158, 952 * THREE.MathUtils.clamp(micLevel, 0, 1), 46);
       ctx.fillStyle = '#cbd5e1';
-      ctx.font = '26px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
-      ctx.fillText(`${envLabel} · Top Btns = Seat −/+`, 36, 256);
+      ctx.font = '24px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+      ctx.fillText(`${envLabel} · L-Grip: Map Names · R-Grip: Voice`, 36, 256);
     } else {
       ctx.fillStyle = '#f8fafc';
       ctx.font = 'bold 34px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
-      ctx.fillText(hint ? hint.slice(0, 48) : 'Grab Controls · Top Bar: Move / Seat / Shrink', 36, 156);
+      ctx.fillText(hint ? hint.slice(0, 48) : 'Side-Wall Btns: Seat −/+ · L-Grip: Names', 36, 156);
       ctx.fillStyle = '#cbd5e1';
-      ctx.font = '28px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+      ctx.font = '26px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
       ctx.fillText('A: Pure Map · B: Exit VR · X: Plane · Y/Stick: Recenter', 36, 248);
     }
 
@@ -610,6 +522,7 @@ class FszoomApp {
   private superTravel: SuperTravelController;
   private placeGuide = new PlaceGuideService();
   private landmarkPins = new LandmarkPinsManager();
+  private placeLabels = new PlaceLabelsManager();
   private activeGuideLandmarks: NearbyLandmark[] = [];
   private activeGuideIndex = 0;
   private activeGuideSpokenText = '';
@@ -656,6 +569,8 @@ class FszoomApp {
   private lastTravelFrame: SuperTravelFrame | null = null;
   private travelSolarAccum = 0;
   private travelSeq = 0;
+  private postTravelGroundGuardTimer = 0;
+  private postTravelTargetAglM = 280;
   private readonly _travelEuler = new THREE.Euler(0, 0, 0, 'YXZ');
   private readonly _travelFwd = new THREE.Vector3();
 
@@ -674,6 +589,7 @@ class FszoomApp {
   private chkPureMap = document.getElementById('chk-pure-map') as HTMLInputElement;
   private chkCogAtcRadio = document.getElementById('chk-cog-atc-radio') as HTMLInputElement;
   private chkCogGuideVoice = document.getElementById('chk-cog-guide-voice') as HTMLInputElement;
+  private chkCogPlaceLabels = document.getElementById('chk-cog-place-labels') as HTMLInputElement;
   private cogPinned = false;
   private cogCloseTimer: number | null = null;
   private cameraViewsBar = document.getElementById('camera-views-bar')!;
@@ -826,6 +742,8 @@ class FszoomApp {
     this.syncVoiceNavUi(false, this.voiceNav.statusText);
     this.world = new WorldManager(this.scene, this.camera, this.renderer);
     this.scene.add(this.landmarkPins.root);
+    this.scene.add(this.placeLabels.root);
+    this.placeLabels.setEnabled(this.settings.enablePlaceLabels);
     this.world.setOnLightning(() => this.audio.playThunder());
     this.skyCourse = new SkyCourseManager(this.scene, (gateIdx, _total, finished) => {
       this.audio.playGateChime(gateIdx, finished);
@@ -903,6 +821,13 @@ class FszoomApp {
       },
       onVrVoicePttEnd: () => {
         this.voiceNav.stopSingleShot();
+      },
+      onTogglePlaceLabels: () => {
+        this.setPlaceLabelsEnabled(!this.settings.enablePlaceLabels);
+        this.fallbackBannerText = this.settings.enablePlaceLabels
+          ? '🗺️ Place Names: ON'
+          : '🗺️ Place Names: OFF';
+        this.fallbackBannerTimer = 2.0;
       }
     });
     this.interactor.setLandmarkPinHooks(
@@ -915,7 +840,7 @@ class FszoomApp {
     this.interactor.setSeatHeightOffset(this.settings.seatHeightOffsetM);
     this.interactor.setVrPanelHooks(
       this.vrPlaque.root,
-      () => this.vrPlaque.toggleShrink(),
+      () => {},
       (preset) => {
         document.querySelectorAll('.cam-btn').forEach((btn) => {
           btn.classList.toggle('active', (btn as HTMLElement).dataset.cam === preset);
@@ -975,6 +900,7 @@ class FszoomApp {
       enableAirTraffic: true,
       enableAtcRadio: true,
       enableGuideVoice: true,
+      enablePlaceLabels: false,
       hide2dHud: false,
       hideAircraft: false,
       engineVolume: 0.45,
@@ -1179,6 +1105,10 @@ class FszoomApp {
     });
     this.chkCogGuideVoice.addEventListener('change', () => {
       this.setGuideVoiceEnabled(this.chkCogGuideVoice.checked);
+    });
+    this.chkCogPlaceLabels.addEventListener('change', () => {
+      if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+      this.setPlaceLabelsEnabled(this.chkCogPlaceLabels.checked);
     });
 
     this.btnCatapult.addEventListener('click', () => {
@@ -1592,6 +1522,18 @@ class FszoomApp {
         ) {
           this.setHideAircraft(!this.settings.hideAircraft);
         }
+      } else if (e.code === 'KeyN' && !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey) {
+        if (
+          this.simRunning &&
+          this.menuModal.classList.contains('hidden') &&
+          this.helpModal.classList.contains('hidden')
+        ) {
+          this.setPlaceLabelsEnabled(!this.settings.enablePlaceLabels);
+          this.fallbackBannerText = this.settings.enablePlaceLabels
+            ? '🗺️ Place Names: ON'
+            : '🗺️ Place Names: OFF';
+          this.fallbackBannerTimer = 2.0;
+        }
       }
     });
   }
@@ -1613,6 +1555,7 @@ class FszoomApp {
     this.chkCogAtcRadio.checked = this.settings.enableAtcRadio;
     (document.getElementById('chk-guide-voice') as HTMLInputElement).checked = this.settings.enableGuideVoice;
     this.chkCogGuideVoice.checked = this.settings.enableGuideVoice;
+    this.chkCogPlaceLabels.checked = this.settings.enablePlaceLabels;
     this.chkHide2dHud.checked = this.settings.hide2dHud;
     this.chkHideAircraft.checked = this.settings.hideAircraft;
     this.interactor.setHideAircraft(this.settings.hideAircraft);
@@ -2095,12 +2038,20 @@ class FszoomApp {
     }
   }
 
+  private setPlaceLabelsEnabled(enabled: boolean): void {
+    this.settings.enablePlaceLabels = enabled;
+    this.chkCogPlaceLabels.checked = enabled;
+    this.placeLabels.setEnabled(!this.pureMapView && enabled);
+    this.saveSettings();
+  }
+
   private setPureMapView(enabled: boolean): void {
     this.pureMapView = enabled;
     this.chkPureMap.checked = enabled;
     this.aircraftRig?.setAircraftVisible(!enabled && !this.settings.hideAircraft);
     this.airTraffic.setEnabled(!enabled && this.settings.enableAirTraffic);
     this.landmarkPins.setVisible(!enabled);
+    this.placeLabels.setEnabled(!enabled && this.settings.enablePlaceLabels);
     if (enabled) {
       this.guideCard.classList.add('hidden');
       this.skyCourse.setEnabled(false);
@@ -2811,10 +2762,15 @@ class FszoomApp {
 
     const curGeo = this.getCurrentWorldLatLon();
     const inVr = this.renderer.xr.isPresenting;
+    const startAglM = THREE.MathUtils.clamp(
+      this.physics.state.aglM > 15 ? this.physics.state.aglM : this.physics.state.position.y,
+      120,
+      2000
+    );
     const startInfo = this.superTravel.start({
       fromLat: curGeo.lat,
       fromLon: curGeo.lon,
-      fromAltM: Math.max(40, this.physics.state.position.y),
+      fromAltM: startAglM,
       fromSpeedMps: this.physics.state.airspeedMps,
       fromHeadingDeg: this.physics.state.headingDeg,
       fromBaseElevM: curGeo.baseElevationM,
@@ -2907,11 +2863,13 @@ class FszoomApp {
     s.verticalSpeedFpm = 0;
     s.mach = arrivalSpeedMps / 340.3;
 
-    this.camera.near = 0.08;
-    this.camera.far = 25000;
+    this.camera.near = this.settings.hideAircraft ? 0.15 : 0.12;
+    this.camera.far = 200000;
     if (!inVr) {
       this.camera.updateProjectionMatrix();
     }
+    this.postTravelGroundGuardTimer = 4.0;
+    this.postTravelTargetAglM = Math.max(120, arrivalAltM);
 
     const preset = this.settings.locationId !== 'custom' ? LOCATION_PRESETS[this.settings.locationId] : undefined;
     const isAustralia = Boolean(preset?.isAustralia);
@@ -3178,6 +3136,29 @@ class FszoomApp {
 
         this.physics.step(dt, this.controls, groundY, armsInput, rawDt, this.currentWeather);
 
+        // Live 3D-Tiles ground guard after Super-Superman arrival so sharp peaks (e.g. Yakushima) never clip underground
+        if (this.postTravelGroundGuardTimer > 0) {
+          this.postTravelGroundGuardTimer = Math.max(0, this.postTravelGroundGuardTimer - dt);
+          const surfY = this.world.sampleSurfaceAt(
+            this.physics.state.position.x,
+            this.physics.state.position.z
+          );
+          if (
+            surfY !== null &&
+            this.physics.state.position.y < surfY + Math.max(80, this.postTravelTargetAglM * 0.45)
+          ) {
+            const safeY = surfY + this.postTravelTargetAglM;
+            this.physics.state.position.y = THREE.MathUtils.lerp(
+              this.physics.state.position.y,
+              safeY,
+              1 - Math.exp(-dt * 8)
+            );
+            if (this.physics.state.velocity.y < 0) {
+              this.physics.state.velocity.y = 0;
+            }
+          }
+        }
+
         // Seamless zero-quota floating-origin globe recentering every 20 km flown horizontally!
         if (
           this.world.isUsingGoogleTiles &&
@@ -3418,6 +3399,12 @@ class FszoomApp {
         this.physics.state.position,
         this.world.getOriginCoords(),
         (x, z) => this.world.sampleSurfaceAt(x, z)
+      );
+      this.placeLabels.update(
+        dt,
+        this.camera,
+        this.world.getOriginCoords(),
+        this.physics.state.position
       );
       const earthR = 6371000;
       const altM = Math.max(0, this.physics.state.position.y);

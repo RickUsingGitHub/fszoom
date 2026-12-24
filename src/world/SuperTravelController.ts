@@ -73,6 +73,25 @@ const PRESET_ALIASES: Record<string, string> = {
   'tokyo tower': 'tokyo'
 };
 
+async function fetchTerrainElevationM(lat: number, lon: number): Promise<number> {
+  const controller = new AbortController();
+  const timeout = window.setTimeout(() => controller.abort(), 2500);
+  try {
+    const res = await fetch(
+      `https://api.open-meteo.com/v1/elevation?latitude=${lat.toFixed(5)}&longitude=${lon.toFixed(5)}`,
+      { signal: controller.signal }
+    );
+    if (!res.ok) return 0;
+    const json = (await res.json()) as { elevation?: number[] };
+    const val = Array.isArray(json.elevation) ? Number(json.elevation[0]) : NaN;
+    return Number.isFinite(val) ? Math.max(0, Math.round(val)) : 0;
+  } catch {
+    return 0;
+  } finally {
+    window.clearTimeout(timeout);
+  }
+}
+
 export async function resolveDestination(rawQuery: string): Promise<ResolvedDestination | null> {
   const cleaned = rawQuery
     .trim()
@@ -160,11 +179,12 @@ export async function resolveDestination(rawQuery: string): Promise<ResolvedDest
           .slice(0, 2)
           .join(', ')
       : item.name || cleaned;
+    const baseElevationM = await fetchTerrainElevationM(lat, lon);
     return {
       name: shortName,
       lat,
       lon,
-      baseElevationM: 0
+      baseElevationM
     };
   } catch {
     return null;
@@ -278,7 +298,7 @@ export class SuperTravelController {
     this.fromBaseElevM = fromBaseElevM;
     this.inVr = inVr;
 
-    this.targetAltM = Math.max(this.fromAltM, dest.baseElevationM + 120, 120);
+    this.targetAltM = THREE.MathUtils.clamp(this.fromAltM, 120, 2000);
     latLonToUnitVec(fromLat, fromLon, this.uStart);
     latLonToUnitVec(dest.lat, dest.lon, this.uEnd);
     const dot = THREE.MathUtils.clamp(this.uStart.dot(this.uEnd), -1, 1);

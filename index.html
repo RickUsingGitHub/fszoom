@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
-    <title>Fszoom v1.5.8 — Flight Simulator Zoom (VR &amp; Desktop)</title>
+    <title>Fszoom v1.5.9 — Flight Simulator Zoom (VR &amp; Desktop)</title>
     <link
       rel="icon"
       type="image/svg+xml"
@@ -21,7 +21,7 @@
     <div id="hud-overlay" class="hidden">
       <div class="hud-card hud-telemetry">
         <div class="hud-title-row">
-          <span id="hud-version-badge" class="badge badge-muted">v1.5.8</span>
+          <span id="hud-version-badge" class="badge badge-muted">v1.5.9</span>
           <span id="hud-aircraft-name" class="badge">CESSNA 172</span>
           <span id="hud-mode-badge" class="badge badge-accent">COCKPIT · FORGIVING</span>
           <span id="hud-scenery-badge" class="badge badge-muted">PROCEDURAL BAY</span>
@@ -123,6 +123,13 @@
           >
             <span>Guide &amp; Travel Voice</span>
             <input type="checkbox" id="chk-cog-guide-voice" checked />
+          </label>
+          <label
+            class="cog-toggle-row"
+            data-tip="Google-style altitude-adaptive place names overlay: Continents/Countries high up, Regions/Cities mid-altitude, Suburbs/Landmarks near ground! Shortcut: N · VR Left Grip."
+          >
+            <span>Map Place Names (N)</span>
+            <input type="checkbox" id="chk-cog-place-labels" />
           </label>
 
           <div class="cog-divider"></div>
@@ -228,7 +235,7 @@
       <div class="modal-shell">
         <header class="modal-header">
           <div class="header-title-wrap">
-            <h1>Fszoom <span id="app-version-label" class="ver-tag">v1.5.8</span></h1>
+            <h1>Fszoom <span id="app-version-label" class="ver-tag">v1.5.9</span></h1>
             <p class="subtitle">Flight Simulator Zoom · WebXR &amp; Desktop</p>
             <span id="menu-status" class="menu-status-inline hidden"></span>
           </div>
@@ -605,11 +612,12 @@
             <h2>🥽 Meta Quest 2 VR Controls</h2>
             <dl class="key-list">
               <div><dt>Trigger (Reach or Ray)</dt><dd>Grab Yoke/Stick, drag Throttle/Mixture/Trim, flip switches &amp; click 3D pins</dd></div>
-              <div><dt>Middle-Finger Grip (Hold)</dt><dd>Push-to-Talk Voice (&quot;Go to London&quot;, &quot;Where am I?&quot;, &quot;Facts&quot;) — zero chime loop!</dd></div>
+              <div><dt>Right Grip (Hold)</dt><dd>Push-to-Talk Voice (&quot;Go to London&quot;, &quot;Where am I?&quot;, &quot;Facts&quot;) — zero chime loop!</dd></div>
+              <div><dt>Left Grip (Tap)</dt><dd>Toggle Google-style Map Place Names overlay (scales with altitude!)</dd></div>
               <div><dt>Left / Right Thumbsticks</dt><dd>Backup Rudder &amp; Throttle (L) · Backup Pitch &amp; Roll (R)</dd></div>
               <div><dt>Right <kbd>A</kbd> · Right <kbd>B</kbd></dt><dd>Toggle Pure Map-Only View · Exit VR back to Screen</dd></div>
               <div><dt>Left <kbd>X</kbd> · Left <kbd>Y</kbd> / Stick Click</dt><dd>Toggle Plane / Superman · Recenter seated view</dd></div>
-              <div><dt>Floating VR Panel Top Bar</dt><dd>Grab dark bar to move · Grey/Green = Seat −/+ · Blue = Shrink</dd></div>
+              <div><dt>Cockpit Side-Wall Buttons</dt><dd>Adjust Seat Height −/+ (floating VR card stays clean &amp; buttonless!)</dd></div>
             </dl>
 
             <h2 style="margin-top: 14px;">🙌 Arms-Out &amp; 🦸 Superman Mode</h2>

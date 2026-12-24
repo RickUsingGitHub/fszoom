@@ -92,6 +92,8 @@ export class CockpitInteractor {
   private onVrGuideClose?: () => void;
   private onVrVoicePttStart?: () => void;
   private onVrVoicePttEnd?: () => void;
+  private onTogglePlaceLabels?: () => void;
+  private controllerHandedness: Array<'left' | 'right' | 'none'> = ['none', 'none'];
   private voicePttHand: number | null = null;
   private onPinRaycast?: (raycaster: THREE.Raycaster) => number;
   private onPinClick?: (index: number) => void;
@@ -204,6 +206,7 @@ export class CockpitInteractor {
     onVrGuideClose?: () => void;
     onVrVoicePttStart?: () => void;
     onVrVoicePttEnd?: () => void;
+    onTogglePlaceLabels?: () => void;
   }): void {
     if (hooks.onToggleHideAircraft) this.onToggleHideAircraft = hooks.onToggleHideAircraft;
     if (hooks.onTogglePureMapView) this.onTogglePureMapView = hooks.onTogglePureMapView;
@@ -212,6 +215,7 @@ export class CockpitInteractor {
     if (hooks.onVrGuideClose) this.onVrGuideClose = hooks.onVrGuideClose;
     if (hooks.onVrVoicePttStart) this.onVrVoicePttStart = hooks.onVrVoicePttStart;
     if (hooks.onVrVoicePttEnd) this.onVrVoicePttEnd = hooks.onVrVoicePttEnd;
+    if (hooks.onTogglePlaceLabels) this.onTogglePlaceLabels = hooks.onTogglePlaceLabels;
   }
 
   public setLandmarkPinHooks(
@@ -509,6 +513,13 @@ export class CockpitInteractor {
       controller.add(wingGuide);
 
       const handIndex = i;
+      controller.addEventListener('connected', (ev: unknown) => {
+        const handed = (ev as { data?: { handedness?: 'left' | 'right' | 'none' } })?.data?.handedness;
+        this.controllerHandedness[handIndex] = handed === 'left' || handed === 'right' ? handed : 'none';
+      });
+      controller.addEventListener('disconnected', () => {
+        this.controllerHandedness[handIndex] = 'none';
+      });
       controller.addEventListener('selectstart', () => this.onVrGrabStart(handIndex));
       controller.addEventListener('selectend', () => this.onVrGrabEnd(handIndex));
       controller.addEventListener('squeezestart', () => this.onVrSqueezeStart(handIndex));
@@ -858,7 +869,28 @@ export class CockpitInteractor {
         return;
       }
     }
-    // Otherwise Middle-Finger Grip = Push-To-Talk Voice Command!
+    // Left Grip = Toggle Google-style Map Place Names | Right Grip = Push-To-Talk Voice Command!
+    let handed = this.controllerHandedness[handIndex];
+    if (handed === 'none') {
+      const xrSession = this.renderer.xr.getSession();
+      if (xrSession) {
+        let idx = 0;
+        for (const src of xrSession.inputSources) {
+          if (idx === handIndex) {
+            if (src.handedness === 'left' || src.handedness === 'right') {
+              handed = src.handedness;
+            }
+            break;
+          }
+          idx++;
+        }
+      }
+    }
+    if (handed === 'left' && this.onTogglePlaceLabels) {
+      this.pulseHaptics(handIndex, 0.35, 22);
+      this.onTogglePlaceLabels();
+      return;
+    }
     this.voicePttHand = handIndex;
     this.pulseHaptics(handIndex, 0.36, 28);
     this.onVrVoicePttStart?.();

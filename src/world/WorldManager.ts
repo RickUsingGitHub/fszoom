@@ -1670,13 +1670,14 @@ export class WorldManager {
     const altM = Math.max(0, aircraftPos.y);
     const horizonDist = Math.sqrt(altM * altM + 2 * earthR * altM);
 
-    // Thin atmospheric fog with altitude, while keeping a smooth limb-blending floor so
-    // rectangular 3D tile edges dissolve seamlessly into horizonColor at the curved Earth limb!
+    // Keep high-altitude views looking down crystal clear (space-grade satellite clarity!)
     const altFogScale =
-      altM > 400 ? THREE.MathUtils.clamp(400 / altM, 0.04, 1.0) : 1.0;
+      altM > 250
+        ? THREE.MathUtils.clamp(Math.pow(250 / altM, 1.35), 0.0025, 1.0)
+        : 1.0;
     const effFogDensity = Math.max(
       this.baseFogDensity * altFogScale,
-      1.15 / Math.max(240000, horizonDist)
+      0.65 / Math.max(350000, horizonDist)
     );
     if (this.sceneFog) {
       this.sceneFog.density = effFogDensity;
