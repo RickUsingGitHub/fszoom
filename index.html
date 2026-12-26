@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
-    <title>Fszoom v1.8.0 — Flight Simulator Zoom (VR &amp; Desktop)</title>
+    <title>Fszoom v1.8.1 — Flight Simulator Zoom (VR &amp; Desktop)</title>
     <link
       rel="icon"
       type="image/svg+xml"
@@ -94,8 +94,9 @@
         <div class="pathway-action-row">
           <button id="btn-ap-pause" class="btn-mini" type="button" data-tip="Pause / Resume Autopilot">⏸ Pause</button>
           <button id="btn-ap-reverse" class="btn-mini" type="button" data-tip="Fly pathway in reverse direction">⇄ Reverse</button>
-          <select id="hud-select-pathway" class="pathway-hud-select" aria-label="Switch Famous Pathway"></select>
+          <button id="btn-open-pathway-builder-hud" class="btn-mini" type="button" data-tip="Create, edit, or manage your saved custom autopilot pathways">✏️ Custom</button>
         </div>
+        <select id="hud-select-pathway" class="pathway-hud-select" aria-label="Switch Famous Pathway"></select>
       </div>
 
       <!-- Cockpit Control Quick Status & Interaction Tooltip -->
@@ -269,7 +270,7 @@
       <div class="modal-shell">
         <header class="modal-header">
           <div class="header-title-wrap">
-            <h1>Fszoom <span id="app-version-label" class="ver-tag">v1.8.0</span></h1>
+            <h1>Fszoom <span id="app-version-label" class="ver-tag">v1.8.1</span></h1>
             <p class="subtitle">Flight Simulator Zoom · WebXR &amp; Desktop</p>
             <span id="menu-status" class="menu-status-inline hidden"></span>
           </div>
@@ -461,7 +462,10 @@
                 </div>
               </div>
               <div id="pathway-picker-wrap" class="field-group hidden" style="margin-top: 8px; margin-bottom: 4px;">
-                <label for="select-pathway">Choose Famous Pathway (21 Routes)</label>
+                <div class="pathway-picker-header">
+                  <label for="select-pathway" style="margin-bottom: 0;">Choose Pathway (21 Built-in + Custom)</label>
+                  <button id="btn-open-pathway-builder-menu" class="btn-mini" type="button" data-tip="Build, name, and save your own Start → Waypoints → End autopilot routes locally">+ Custom / Manage</button>
+                </div>
                 <select id="select-pathway"></select>
                 <div id="pathway-desc" class="pathway-desc"></div>
               </div>
@@ -692,7 +696,7 @@
             <h2 style="margin-top: 14px;">🚀 Cold &amp; Dark, Carrier &amp; Bush Ops</h2>
             <ul class="help-bullets">
               <li><strong>Cold &amp; Dark Start (Strict):</strong> Flip <strong>Master (<kbd>M</kbd>)</strong> → <strong>Avionics (<kbd>V</kbd>)</strong> → push <strong>Mixture Rich (<kbd>U</kbd>)</strong> on props → tap/hold <strong>Starter (<kbd>I</kbd>)</strong> → release <strong>Park Brake (<kbd>P</kbd>)</strong>!</li>
-              <li><strong>🗺️ Famous Pathways (Autopilot):</strong> Pick any of 21 iconic routes (Great Wall, Silk Road, Kokoda Track, Great Ocean Road, Milford Track, Inca Trail, Amalfi Coast &amp; more). Use the HUD steppers or keys <kbd>,</kbd>/<kbd>.</kbd> (Speed) and <kbd>;</kbd>/<kbd>'</kbd> (Height AGL). Free-look anytime — or steer off the trail to explore and autopilot will smoothly guide you back onto the path when you let go! Voice: <em>"Fly the Great Wall"</em>, <em>"Fly faster"</em>, <em>"Fly higher"</em>, <em>"Pause autopilot"</em>.</li>
+              <li><strong>🗺️ Famous Pathways (Autopilot):</strong> Pick any of 21 iconic routes (Great Wall, Silk Road, Kokoda Track, Great Ocean Road, Milford Track, Inca Trail, Amalfi Coast &amp; more) — or click <strong>+ Custom / Manage</strong> (or <strong>✏️ Custom</strong> in-flight) to build, name &amp; save your own Start → Waypoints → End routes locally! Use the HUD steppers or keys <kbd>,</kbd>/<kbd>.</kbd> (Speed) and <kbd>;</kbd>/<kbd>'</kbd> (Height AGL). Free-look anytime — or steer off the trail to explore and autopilot will smoothly guide you back onto the path when you let go! Voice: <em>"Fly the Great Wall"</em>, <em>"Fly faster"</em>, <em>"Fly higher"</em>, <em>"Pause autopilot"</em>.</li>
               <li><strong>🔥 Bushfire Season (Water-Bomber):</strong> Hunt rising smoke plumes across 5 firelines! Line up the glowing ground CCIP reticle and press <kbd>Z</kbd> (or <kbd>Space</kbd> in cockpit / VR Left Trigger / voice <em>"Drop water"</em>) to release a salvo. Press <kbd>C</kbd> (or voice <em>"Switch to retardant"</em>) to toggle between <strong>Water + Wetting Agent</strong> and <strong>Phos-Chek Pink Fire Retardant</strong> (1.45× knockdown + 35s barrier). Skim low over water or fly through the glowing cyan <strong>RFS Refill Zone</strong> to reload!</li>
               <li><strong>USS Fszoom Carrier:</strong> Push full throttle (&gt;85%) or press <kbd>C</kbd> / click <em>Catapult Launch</em>. On landing, follow the glowing port-side <strong>Fresnel "Meatball"</strong> and touch down across the 4 stern wires to trap!</li>
               <li><strong>STOL Bush Strip:</strong> Extend full Flaps (<kbd>]</kbd>) in the Carbon Cub, touch down slow (~35 kt), and brake short to score your rollout distance in feet.</li>
@@ -766,6 +770,67 @@
           <div class="footer-status">Already have a key? Paste it straight into the Hangar — Fszoom never uploads your key anywhere except Google.</div>
           <div class="footer-buttons">
             <button id="btn-api-key-close-bottom" class="btn-primary" type="button">Got It — Close Guide</button>
+          </div>
+        </footer>
+      </div>
+    </div>
+
+    <!-- Custom Autopilot Pathway Builder Modal -->
+    <div id="pathway-builder-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="pw-builder-title">
+      <div class="modal-shell pw-builder-shell">
+        <header class="modal-header">
+          <div>
+            <h1 id="pw-builder-title">🗺️ Custom Autopilot Pathways</h1>
+            <p class="subtitle">Create, name, reorder &amp; save your own Start → Waypoints → End routes locally in your browser.</p>
+          </div>
+          <button id="btn-pw-builder-close-top" class="btn-ghost" type="button">✕ Close (Esc)</button>
+        </header>
+
+        <div class="pw-builder-body">
+          <section class="panel pw-builder-col">
+            <h2 style="margin-bottom: 2px;">Create / Edit Pathway</h2>
+            <div class="field-group" style="margin-bottom: 0;">
+              <label for="input-pw-name">Route Name</label>
+              <input id="input-pw-name" type="text" placeholder="e.g. Sydney Coast Run" autocomplete="off" />
+            </div>
+            <div class="pw-two-col">
+              <div class="field-group" style="margin-bottom: 0;">
+                <label for="input-pw-speed">Cruise Speed (km/h)</label>
+                <input id="input-pw-speed" type="number" min="50" max="1200" step="10" value="180" />
+              </div>
+              <div class="field-group" style="margin-bottom: 0;">
+                <label for="input-pw-agl">Height Above Ground (m)</label>
+                <input id="input-pw-agl" type="number" min="40" max="1500" step="10" value="180" />
+              </div>
+            </div>
+
+            <div class="field-group" style="margin-bottom: 0;">
+              <label for="input-pw-stop-query">Add Stop (Start → Waypoints → End)</label>
+              <div class="pw-add-row">
+                <input id="input-pw-stop-query" type="text" placeholder="Place, address, or lat, lng (e.g. Manly Beach)" autocomplete="off" />
+                <button id="btn-pw-add-stop" class="btn-mini" type="button">+ Add</button>
+                <button id="btn-pw-add-here" class="btn-mini" type="button" data-tip="Add your aircraft's current live GPS coordinates">📍 Here</button>
+              </div>
+              <div id="pw-stop-status" class="pw-stop-status"></div>
+            </div>
+
+            <div id="pw-stops-list" class="pw-stops-list"></div>
+            <div id="pw-builder-summary" class="pw-builder-summary">Add at least 2 stops (Start &amp; End).</div>
+          </section>
+
+          <section class="panel pw-builder-col">
+            <h2 style="margin-bottom: 2px;">Saved Custom Pathways</h2>
+            <div id="pw-saved-list" class="pw-saved-list"></div>
+          </section>
+        </div>
+
+        <footer class="modal-footer">
+          <div class="footer-status">Stored locally in this browser only (no account needed). Say <em>"Fly &lt;your route name&gt;"</em> anytime!</div>
+          <div class="footer-buttons">
+            <button id="btn-pw-new" class="btn-ghost" type="button">+ New Blank</button>
+            <button id="btn-pw-save" class="btn-ghost" type="button">💾 Save</button>
+            <button id="btn-pw-save-fly" class="btn-primary" type="button">🚀 Save &amp; Fly</button>
+            <button id="btn-pw-builder-close" class="btn-ghost" type="button">Close</button>
           </div>
         </footer>
       </div>

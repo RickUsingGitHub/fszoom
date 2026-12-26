@@ -6,6 +6,7 @@ export interface PathwayWaypoint {
 }
 
 export type PathwayGroup =
+  | 'My Saved Pathways'
   | 'Australia & NZ'
   | 'Asia & Silk Road'
   | 'Europe'
@@ -21,7 +22,10 @@ export interface FamousPathway {
   defaultAglM: number;
   baseElevationM: number;
   waypoints: PathwayWaypoint[];
+  isCustom?: boolean;
 }
+
+export const CUSTOM_PATHWAYS_STORAGE_KEY = 'fszoom_custom_pathways_v1';
 
 export const PATHWAY_GROUPS: PathwayGroup[] = [
   'Australia & NZ',
@@ -470,13 +474,157 @@ export const FAMOUS_PATHWAYS: FamousPathway[] = [
   }
 ];
 
+function haversineKmPath(lat1: number, lon1: number, lat2: number, lon2: number): number {
+  const dLat = ((lat2 - lat1) * Math.PI) / 180;
+  const dLon = ((lon2 - lon1) * Math.PI) / 180;
+  const p1 = (lat1 * Math.PI) / 180;
+  const p2 = (lat2 * Math.PI) / 180;
+  const a =
+    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+    Math.cos(p1) * Math.cos(p2) * Math.sin(dLon / 2) * Math.sin(dLon / 2);
+  return 2 * 6371 * Math.atan2(Math.sqrt(a), Math.sqrt(Math.max(0, 1 - a)));
+}
+
+export function computePathwayDistanceKm(waypoints: PathwayWaypoint[]): number {
+  let km = 0;
+  for (let i = 1; i < waypoints.length; i++) {
+    km += haversineKmPath(
+      waypoints[i - 1].lat,
+      waypoints[i - 1].lon,
+      waypoints[i].lat,
+      waypoints[i].lon
+    );
+  }
+  return Math.round(km * 10) / 10;
+}
+
+export function loadCustomPathways(): FamousPathway[] {
+  try {
+    const raw = localStorage.getItem(CUSTOM_PATHWAYS_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    const valid: FamousPathway[] = [];
+    for (const item of parsed) {
+      if (!item || typeof item.id !== 'string' || typeof item.name !== 'string') continue;
+      if (!Array.isArray(item.waypoints) || item.waypoints.length < 2) continue;
+      const wps: PathwayWaypoint[] = [];
+      for (const wp of item.waypoints) {
+        const lat = Number(wp?.lat);
+        const lon = Number(wp?.lon);
+        const elevM = Number(wp?.elevM ?? 0);
+        if (!Number.isFinite(lat) || !Number.isFinite(lon)) continue;
+        if (Math.abs(lat) > 90 || Math.abs(lon) > 180) continue;
+        wps.push({
+          lat,
+          lon,
+          elevM: Number.isFinite(elevM) ? Math.max(0, Math.round(elevM)) : 0,
+          label: typeof wp?.label === 'string' && wp.label.trim() ? wp.label.trim() : undefined
+        });
+      }
+      if (wps.length < 2) continue;
+      const speed = Math.min(1200, Math.max(50, Math.round(Number(item.defaultSpeedKmh) || 180)));
+      const agl = Math.min(1500, Math.max(40, Math.round(Number(item.defaultAglM) || 180)));
+      const km = computePathwayDistanceKm(wps);
+      const startLbl = wps[0].label || 'Start';
+      const endLbl = wps[wps.length - 1].label || 'End';
+      valid.push({
+        id: item.id,
+        name: item.name.trim() || `${startLbl} → ${endLbl}`,
+        country: 'Saved Locally',
+        group: 'My Saved Pathways',
+        description:
+          typeof item.description === 'string' && item.description.trim()
+            ? item.description.trim()
+            : `${startLbl} → ${endLbl} (${wps.length} stops · ${km} km)`,
+        defaultSpeedKmh: speed,
+        defaultAglM: agl,
+        baseElevationM: wps[0].elevM,
+        waypoints: wps,
+        isCustom: true
+      });
+    }
+    return valid;
+  } catch {
+    return [];
+  }
+}
+
+export function saveCustomPathway(input: {
+  id?: string | null;
+  name: string;
+  defaultSpeedKmh: number;
+  defaultAglM: number;
+  waypoints: PathwayWaypoint[];
+}): FamousPathway {
+  const existing = loadCustomPathways();
+  const cleanWps = input.waypoints.map((wp, idx) => ({
+    lat: Math.round(wp.lat * 100000) / 100000,
+    lon: Math.round(wp.lon * 100000) / 100000,
+    elevM: Math.max(0, Math.round(wp.elevM || 0)),
+    label:
+      (wp.label || '').trim() ||
+      (idx === 0 ? 'Start' : idx === input.waypoints.length - 1 ? 'End' : `WP ${idx + 1}`)
+  }));
+  const startLbl = cleanWps[0].label || 'Start';
+  const endLbl = cleanWps[cleanWps.length - 1].label || 'End';
+  const km = computePathwayDistanceKm(cleanWps);
+  const id = input.id && input.id.startsWith('custom_') ? input.id : `custom_${Date.now()}`;
+  const saved: FamousPathway = {
+    id,
+    name: input.name.trim() || `${startLbl} → ${endLbl}`,
+    country: 'Saved Locally',
+    group: 'My Saved Pathways',
+    description: `${startLbl} → ${endLbl} (${cleanWps.length} stops · ${km} km)`,
+    defaultSpeedKmh: Math.min(1200, Math.max(50, Math.round(input.defaultSpeedKmh || 180))),
+    defaultAglM: Math.min(1500, Math.max(40, Math.round(input.defaultAglM || 180))),
+    baseElevationM: cleanWps[0].elevM,
+    waypoints: cleanWps,
+    isCustom: true
+  };
+
+  const idx = existing.findIndex((p) => p.id === id);
+  if (idx >= 0) existing[idx] = saved;
+  else existing.unshift(saved);
+
+  try {
+    localStorage.setItem(CUSTOM_PATHWAYS_STORAGE_KEY, JSON.stringify(existing));
+  } catch {
+    // ignore storage quota errors
+  }
+  return saved;
+}
+
+export function deleteCustomPathway(id: string): boolean {
+  const existing = loadCustomPathways();
+  const next = existing.filter((p) => p.id !== id);
+  if (next.length === existing.length) return false;
+  try {
+    localStorage.setItem(CUSTOM_PATHWAYS_STORAGE_KEY, JSON.stringify(next));
+  } catch {
+    // ignore storage errors
+  }
+  return true;
+}
+
+export function getAllPathways(): FamousPathway[] {
+  return [...loadCustomPathways(), ...FAMOUS_PATHWAYS];
+}
+
 export function getPathwayById(id: string): FamousPathway {
-  return FAMOUS_PATHWAYS.find((p) => p.id === id) || FAMOUS_PATHWAYS[0];
+  return getAllPathways().find((p) => p.id === id) || FAMOUS_PATHWAYS[0];
 }
 
 export function matchPathwayByQuery(rawQuery: string): FamousPathway | null {
   const q = rawQuery.toLowerCase().replace(/[^a-z0-9\s]/g, ' ').replace(/\s+/g, ' ').trim();
   if (!q) return null;
+
+  // Check user-saved custom pathways first so personal routes always take priority
+  const customMatch = loadCustomPathways().find((p) => {
+    const n = p.name.toLowerCase().replace(/[^a-z0-9\s]/g, ' ').replace(/\s+/g, ' ').trim();
+    return n === q || n.includes(q) || (n.length >= 4 && q.includes(n));
+  });
+  if (customMatch) return customMatch;
 
   const aliases: Record<string, string> = {
     'great wall': 'great_wall',

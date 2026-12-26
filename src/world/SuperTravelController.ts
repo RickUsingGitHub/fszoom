@@ -73,7 +73,7 @@ const PRESET_ALIASES: Record<string, string> = {
   'tokyo tower': 'tokyo'
 };
 
-async function fetchTerrainElevationM(lat: number, lon: number): Promise<number> {
+export async function fetchTerrainElevationM(lat: number, lon: number): Promise<number> {
   const controller = new AbortController();
   const timeout = window.setTimeout(() => controller.abort(), 2500);
   try {

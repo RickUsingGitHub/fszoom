@@ -25,10 +25,15 @@ import { APP_VERSION } from './version';
 import { AirTrafficManager, TrafficSummary } from './world/AirTrafficManager';
 import { BushfireManager, BushfireTelemetry } from './world/BushfireManager';
 import {
+  computePathwayDistanceKm,
+  deleteCustomPathway,
   FAMOUS_PATHWAYS,
   getPathwayById,
+  loadCustomPathways,
   matchPathwayByQuery,
-  PATHWAY_GROUPS
+  PATHWAY_GROUPS,
+  PathwayWaypoint,
+  saveCustomPathway
 } from './world/FamousPathways';
 import { PathwayAutopilot, PathwayTelemetry } from './world/PathwayAutopilot';
 import {
@@ -45,6 +50,7 @@ import { CourseTelemetry, SkyCourseManager } from './world/SkyCourseManager';
 import { OpsEventStatus, SpecialOpsManager } from './world/SpecialOpsManager';
 import { SpeedLinesEffect } from './world/SpeedLinesEffect';
 import {
+  fetchTerrainElevationM,
   ResolvedDestination,
   resolveDestination,
   SuperTravelController,
@@ -592,6 +598,26 @@ class FszoomApp {
   private menuModal = document.getElementById('menu-modal')!;
   private helpModal = document.getElementById('help-modal')!;
   private apiKeyModal = document.getElementById('api-key-modal')!;
+  private pathwayBuilderModal = document.getElementById('pathway-builder-modal')!;
+  private btnOpenPathwayBuilderMenu = document.getElementById('btn-open-pathway-builder-menu') as HTMLButtonElement;
+  private btnOpenPathwayBuilderHud = document.getElementById('btn-open-pathway-builder-hud') as HTMLButtonElement;
+  private btnPwBuilderCloseTop = document.getElementById('btn-pw-builder-close-top') as HTMLButtonElement;
+  private btnPwBuilderClose = document.getElementById('btn-pw-builder-close') as HTMLButtonElement;
+  private inputPwName = document.getElementById('input-pw-name') as HTMLInputElement;
+  private inputPwSpeed = document.getElementById('input-pw-speed') as HTMLInputElement;
+  private inputPwAgl = document.getElementById('input-pw-agl') as HTMLInputElement;
+  private inputPwStopQuery = document.getElementById('input-pw-stop-query') as HTMLInputElement;
+  private btnPwAddStop = document.getElementById('btn-pw-add-stop') as HTMLButtonElement;
+  private btnPwAddHere = document.getElementById('btn-pw-add-here') as HTMLButtonElement;
+  private pwStopStatus = document.getElementById('pw-stop-status')!;
+  private pwStopsList = document.getElementById('pw-stops-list')!;
+  private pwBuilderSummary = document.getElementById('pw-builder-summary')!;
+  private pwSavedList = document.getElementById('pw-saved-list')!;
+  private btnPwNew = document.getElementById('btn-pw-new') as HTMLButtonElement;
+  private btnPwSave = document.getElementById('btn-pw-save') as HTMLButtonElement;
+  private btnPwSaveFly = document.getElementById('btn-pw-save-fly') as HTMLButtonElement;
+  private editingPathwayId: string | null = null;
+  private draftWaypoints: PathwayWaypoint[] = [];
   private hudOverlay = document.getElementById('hud-overlay')!;
   private topbarActions = document.getElementById('topbar-actions')!;
   private cogMenuWrap = document.getElementById('cog-menu-wrap')!;
@@ -1526,6 +1552,40 @@ class FszoomApp {
       if (e.target === this.apiKeyModal) this.closeApiKeyGuide();
     });
 
+    this.btnOpenPathwayBuilderMenu.addEventListener('click', () => {
+      this.openPathwayBuilder();
+    });
+    this.btnOpenPathwayBuilderHud.addEventListener('click', () => {
+      if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+      this.openPathwayBuilder();
+    });
+    this.btnPwBuilderCloseTop.addEventListener('click', () => this.closePathwayBuilder());
+    this.btnPwBuilderClose.addEventListener('click', () => this.closePathwayBuilder());
+    this.pathwayBuilderModal.addEventListener('click', (e) => {
+      if (e.target === this.pathwayBuilderModal) this.closePathwayBuilder();
+    });
+    this.btnPwAddStop.addEventListener('click', () => {
+      void this.addStopFromQuery();
+    });
+    this.inputPwStopQuery.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        void this.addStopFromQuery();
+      }
+    });
+    this.btnPwAddHere.addEventListener('click', () => {
+      void this.addStopFromCurrentPosition();
+    });
+    this.btnPwNew.addEventListener('click', () => {
+      this.resetDraftPathway();
+    });
+    this.btnPwSave.addEventListener('click', () => {
+      this.saveDraftPathway(false);
+    });
+    this.btnPwSaveFly.addEventListener('click', () => {
+      this.saveDraftPathway(true);
+    });
+
     // Mic Toggle inside Arms-Out HUD
     this.btnMicToggle.addEventListener('click', async () => {
       if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
@@ -1639,6 +1699,8 @@ class FszoomApp {
           this.scenarioMenu.classList.add('hidden');
           this.scenarioTrigger.setAttribute('aria-expanded', 'false');
           this.hideTooltip();
+        } else if (!this.pathwayBuilderModal.classList.contains('hidden')) {
+          this.closePathwayBuilder();
         } else if (!this.apiKeyModal.classList.contains('hidden')) {
           this.closeApiKeyGuide();
         } else if (!this.helpModal.classList.contains('hidden')) {
@@ -1654,6 +1716,7 @@ class FszoomApp {
         if (
           this.simRunning &&
           this.menuModal.classList.contains('hidden') &&
+          this.pathwayBuilderModal.classList.contains('hidden') &&
           this.helpModal.classList.contains('hidden')
         ) {
           e.preventDefault();
@@ -1663,11 +1726,13 @@ class FszoomApp {
         if (
           this.simRunning &&
           this.menuModal.classList.contains('hidden') &&
+          this.pathwayBuilderModal.classList.contains('hidden') &&
           this.helpModal.classList.contains('hidden')
         ) {
           toggleVoiceNav();
         }
       } else if (e.code === 'KeyH' && !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey) {
+        if (!this.pathwayBuilderModal.classList.contains('hidden')) return;
         if (this.helpModal.classList.contains('hidden')) {
           this.openHelp();
         } else {
@@ -1677,6 +1742,7 @@ class FszoomApp {
         if (
           this.simRunning &&
           this.menuModal.classList.contains('hidden') &&
+          this.pathwayBuilderModal.classList.contains('hidden') &&
           this.helpModal.classList.contains('hidden')
         ) {
           this.setHide2dHud(!this.settings.hide2dHud);
@@ -1685,6 +1751,7 @@ class FszoomApp {
         if (
           this.simRunning &&
           this.menuModal.classList.contains('hidden') &&
+          this.pathwayBuilderModal.classList.contains('hidden') &&
           this.helpModal.classList.contains('hidden')
         ) {
           this.setHideAircraft(!this.settings.hideAircraft);
@@ -1693,6 +1760,7 @@ class FszoomApp {
         if (
           this.simRunning &&
           this.menuModal.classList.contains('hidden') &&
+          this.pathwayBuilderModal.classList.contains('hidden') &&
           this.helpModal.classList.contains('hidden')
         ) {
           this.setPlaceLabelsEnabled(!this.settings.enablePlaceLabels);
@@ -1705,6 +1773,7 @@ class FszoomApp {
         this.simRunning &&
         this.settings.launchScenario === 'pathway' &&
         this.menuModal.classList.contains('hidden') &&
+        this.pathwayBuilderModal.classList.contains('hidden') &&
         this.helpModal.classList.contains('hidden') &&
         !e.metaKey &&
         !e.ctrlKey &&
@@ -2557,8 +2626,20 @@ class FszoomApp {
   }
 
   private populatePathwaySelects(): void {
+    const customList = loadCustomPathways();
     const fill = (el: HTMLSelectElement) => {
       el.innerHTML = '';
+      if (customList.length > 0) {
+        const og = document.createElement('optgroup');
+        og.label = '⭐ My Saved Pathways';
+        for (const pw of customList) {
+          const opt = document.createElement('option');
+          opt.value = pw.id;
+          opt.textContent = `${pw.name} (${computePathwayDistanceKm(pw.waypoints)} km)`;
+          og.appendChild(opt);
+        }
+        el.appendChild(og);
+      }
       for (const grp of PATHWAY_GROUPS) {
         const og = document.createElement('optgroup');
         og.label = grp;
@@ -2570,10 +2651,350 @@ class FszoomApp {
         }
         el.appendChild(og);
       }
+      const exists =
+        customList.some((p) => p.id === this.settings.pathwayId) ||
+        FAMOUS_PATHWAYS.some((p) => p.id === this.settings.pathwayId);
+      if (!exists) {
+        this.settings.pathwayId = FAMOUS_PATHWAYS[0].id;
+      }
       el.value = this.settings.pathwayId;
     };
     fill(this.selectPathway);
     fill(this.hudSelectPathway);
+  }
+
+  private setPwStopStatus(msg: string, isError = false): void {
+    this.pwStopStatus.textContent = msg;
+    this.pwStopStatus.classList.toggle('error', isError);
+  }
+
+  private resetDraftPathway(): void {
+    this.editingPathwayId = null;
+    this.draftWaypoints = [];
+    this.inputPwName.value = '';
+    this.inputPwSpeed.value = '180';
+    this.inputPwAgl.value = '180';
+    this.inputPwStopQuery.value = '';
+    this.setPwStopStatus('');
+    this.renderDraftStops();
+  }
+
+  private openPathwayBuilder(editId?: string): void {
+    this.interactor.clearTransientInputs();
+    this.pathwayBuilderModal.classList.remove('hidden');
+    this.renderSavedPathwaysList();
+
+    if (editId) {
+      const target = loadCustomPathways().find((p) => p.id === editId);
+      if (target) {
+        this.editingPathwayId = target.id;
+        this.draftWaypoints = target.waypoints.map((w) => ({ ...w }));
+        this.inputPwName.value = target.name;
+        this.inputPwSpeed.value = String(target.defaultSpeedKmh);
+        this.inputPwAgl.value = String(target.defaultAglM);
+        this.setPwStopStatus('');
+        this.renderDraftStops();
+        return;
+      }
+    }
+
+    if (this.draftWaypoints.length === 0 && !this.editingPathwayId) {
+      this.resetDraftPathway();
+    } else {
+      this.renderDraftStops();
+    }
+  }
+
+  private closePathwayBuilder(): void {
+    this.pathwayBuilderModal.classList.add('hidden');
+    this.populatePathwaySelects();
+    this.syncScenarioUi();
+    if (document.activeElement instanceof HTMLElement) {
+      document.activeElement.blur();
+    }
+  }
+
+  private async addStopFromQuery(): Promise<void> {
+    const raw = this.inputPwStopQuery.value.trim();
+    if (!raw) {
+      this.setPwStopStatus('Enter a place name, address, or "lat, lng".', true);
+      return;
+    }
+
+    this.btnPwAddStop.disabled = true;
+    this.setPwStopStatus(`Looking up "${raw}"…`);
+    try {
+      const coordMatch = raw.match(/^(-?\d+(?:\.\d+)?)\s*[, ]\s*(-?\d+(?:\.\d+)?)$/);
+      if (coordMatch) {
+        const lat = parseFloat(coordMatch[1]);
+        const lon = parseFloat(coordMatch[2]);
+        if (!Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) {
+          this.setPwStopStatus('Invalid coordinates — use lat (-90..90), lng (-180..180).', true);
+          return;
+        }
+        const elevM = await fetchTerrainElevationM(lat, lon);
+        this.draftWaypoints.push({
+          lat,
+          lon,
+          elevM,
+          label: `${lat.toFixed(3)}, ${lon.toFixed(3)}`
+        });
+        this.inputPwStopQuery.value = '';
+        this.setPwStopStatus(`Added coordinates (${elevM} m elev).`);
+        this.renderDraftStops();
+        return;
+      }
+
+      const resolved = await resolveDestination(raw);
+      if (!resolved) {
+        this.setPwStopStatus(`Could not find "${raw}". Try a nearby city or "lat, lng".`, true);
+        return;
+      }
+      this.draftWaypoints.push({
+        lat: resolved.lat,
+        lon: resolved.lon,
+        elevM: Math.max(0, Math.round(resolved.baseElevationM || 0)),
+        label: resolved.name
+      });
+      this.inputPwStopQuery.value = '';
+      this.setPwStopStatus(`Added ${resolved.name} (${Math.round(resolved.baseElevationM || 0)} m elev).`);
+      this.renderDraftStops();
+    } finally {
+      this.btnPwAddStop.disabled = false;
+    }
+  }
+
+  private async addStopFromCurrentPosition(): Promise<void> {
+    const geo = this.getCurrentWorldLatLon();
+    const sampled = this.world.sampleSurfaceAt(
+      this.physics.state.position.x,
+      this.physics.state.position.z
+    );
+    let elevM = sampled !== null ? Math.max(0, Math.round(geo.baseElevationM + sampled)) : Math.max(0, Math.round(geo.baseElevationM));
+    if (elevM <= 0) {
+      elevM = await fetchTerrainElevationM(geo.lat, geo.lon);
+    }
+    const idx = this.draftWaypoints.length + 1;
+    this.draftWaypoints.push({
+      lat: geo.lat,
+      lon: geo.lon,
+      elevM,
+      label: `Stop ${idx} (${geo.lat.toFixed(2)}, ${geo.lon.toFixed(2)})`
+    });
+    this.setPwStopStatus(`Added current position (${elevM} m elev).`);
+    this.renderDraftStops();
+  }
+
+  private renderDraftStops(): void {
+    this.pwStopsList.innerHTML = '';
+    const count = this.draftWaypoints.length;
+
+    if (count === 0) {
+      const empty = document.createElement('div');
+      empty.className = 'pw-empty-hint';
+      empty.textContent = 'No stops yet. Add a Start place/coordinate, optional waypoints, and an End stop.';
+      this.pwStopsList.appendChild(empty);
+      this.pwBuilderSummary.textContent = 'Add at least 2 stops (Start & End).';
+      return;
+    }
+
+    this.draftWaypoints.forEach((wp, i) => {
+      const row = document.createElement('div');
+      row.className = 'pw-stop-item';
+
+      const badge = document.createElement('span');
+      badge.className = `pw-role-badge${i === 0 ? ' start' : i === count - 1 ? ' end' : ''}`;
+      badge.textContent = i === 0 ? 'START' : i === count - 1 ? 'END' : `WP ${i + 1}`;
+
+      const main = document.createElement('div');
+      main.className = 'pw-stop-main';
+
+      const labelInput = document.createElement('input');
+      labelInput.type = 'text';
+      labelInput.className = 'pw-stop-label-input';
+      labelInput.value = wp.label || '';
+      labelInput.placeholder = i === 0 ? 'Start label' : i === count - 1 ? 'End label' : `Waypoint ${i + 1}`;
+      labelInput.addEventListener('input', () => {
+        wp.label = labelInput.value;
+      });
+
+      const coords = document.createElement('span');
+      coords.className = 'pw-stop-coords';
+      coords.textContent = `${wp.lat.toFixed(4)}, ${wp.lon.toFixed(4)} · ${Math.round(wp.elevM)} m`;
+
+      main.appendChild(labelInput);
+      main.appendChild(coords);
+
+      const btns = document.createElement('div');
+      btns.className = 'pw-item-btns';
+
+      const upBtn = document.createElement('button');
+      upBtn.type = 'button';
+      upBtn.className = 'seat-step-btn';
+      upBtn.textContent = '▲';
+      upBtn.disabled = i === 0;
+      upBtn.addEventListener('click', () => {
+        const tmp = this.draftWaypoints[i - 1];
+        this.draftWaypoints[i - 1] = this.draftWaypoints[i];
+        this.draftWaypoints[i] = tmp;
+        this.renderDraftStops();
+      });
+
+      const downBtn = document.createElement('button');
+      downBtn.type = 'button';
+      downBtn.className = 'seat-step-btn';
+      downBtn.textContent = '▼';
+      downBtn.disabled = i === count - 1;
+      downBtn.addEventListener('click', () => {
+        const tmp = this.draftWaypoints[i + 1];
+        this.draftWaypoints[i + 1] = this.draftWaypoints[i];
+        this.draftWaypoints[i] = tmp;
+        this.renderDraftStops();
+      });
+
+      const rmBtn = document.createElement('button');
+      rmBtn.type = 'button';
+      rmBtn.className = 'seat-step-btn';
+      rmBtn.textContent = '✕';
+      rmBtn.addEventListener('click', () => {
+        this.draftWaypoints.splice(i, 1);
+        this.renderDraftStops();
+      });
+
+      btns.appendChild(upBtn);
+      btns.appendChild(downBtn);
+      btns.appendChild(rmBtn);
+
+      row.appendChild(badge);
+      row.appendChild(main);
+      row.appendChild(btns);
+      this.pwStopsList.appendChild(row);
+    });
+
+    if (count < 2) {
+      this.pwBuilderSummary.textContent = '1 stop added — add at least 1 more for the End stop.';
+    } else {
+      const km = computePathwayDistanceKm(this.draftWaypoints);
+      this.pwBuilderSummary.textContent = `${count} stops · ${km} km total`;
+    }
+  }
+
+  private renderSavedPathwaysList(): void {
+    this.pwSavedList.innerHTML = '';
+    const saved = loadCustomPathways();
+    if (saved.length === 0) {
+      const empty = document.createElement('div');
+      empty.className = 'pw-empty-hint';
+      empty.textContent = 'No saved custom pathways yet. Build a route on the left and click Save!';
+      this.pwSavedList.appendChild(empty);
+      return;
+    }
+
+    for (const pw of saved) {
+      const item = document.createElement('div');
+      item.className = 'pw-saved-item';
+
+      const main = document.createElement('div');
+      main.className = 'pw-stop-main';
+
+      const title = document.createElement('strong');
+      title.style.fontSize = '12.5px';
+      title.textContent = pw.name;
+
+      const meta = document.createElement('span');
+      meta.className = 'pw-saved-meta';
+      meta.textContent = `${pw.waypoints.length} stops · ${computePathwayDistanceKm(pw.waypoints)} km · ${pw.defaultSpeedKmh} km/h · ${pw.defaultAglM} m AGL`;
+
+      main.appendChild(title);
+      main.appendChild(meta);
+
+      const btns = document.createElement('div');
+      btns.className = 'pw-item-btns';
+
+      const flyBtn = document.createElement('button');
+      flyBtn.type = 'button';
+      flyBtn.className = 'btn-mini';
+      flyBtn.textContent = '🚀 Fly';
+      flyBtn.addEventListener('click', () => {
+        this.closePathwayBuilder();
+        if (this.simRunning) {
+          this.closeMenu();
+          this.launchPathwayById(pw.id);
+        } else {
+          this.settings.pathwayId = pw.id;
+          this.settings.launchScenario = 'pathway';
+          this.pathwayAutopilot.loadPathway(pw.id);
+          this.syncScenarioUi();
+          this.saveSettings();
+          void this.startFlight(false);
+        }
+      });
+
+      const editBtn = document.createElement('button');
+      editBtn.type = 'button';
+      editBtn.className = 'seat-step-btn';
+      editBtn.textContent = '✏️';
+      editBtn.addEventListener('click', () => {
+        this.openPathwayBuilder(pw.id);
+      });
+
+      const delBtn = document.createElement('button');
+      delBtn.type = 'button';
+      delBtn.className = 'seat-step-btn';
+      delBtn.textContent = '🗑️';
+      delBtn.addEventListener('click', () => {
+        deleteCustomPathway(pw.id);
+        if (this.editingPathwayId === pw.id) {
+          this.editingPathwayId = null;
+        }
+        this.populatePathwaySelects();
+        this.syncScenarioUi();
+        this.renderSavedPathwaysList();
+      });
+
+      btns.appendChild(flyBtn);
+      btns.appendChild(editBtn);
+      btns.appendChild(delBtn);
+
+      item.appendChild(main);
+      item.appendChild(btns);
+      this.pwSavedList.appendChild(item);
+    }
+  }
+
+  private saveDraftPathway(launchAfter: boolean): void {
+    if (this.draftWaypoints.length < 2) {
+      this.setPwStopStatus('Add at least 2 stops (Start and End) before saving.', true);
+      return;
+    }
+    const speed = Number(this.inputPwSpeed.value) || 180;
+    const agl = Number(this.inputPwAgl.value) || 180;
+    const saved = saveCustomPathway({
+      id: this.editingPathwayId,
+      name: this.inputPwName.value,
+      defaultSpeedKmh: speed,
+      defaultAglM: agl,
+      waypoints: this.draftWaypoints
+    });
+    this.editingPathwayId = saved.id;
+    this.settings.pathwayId = saved.id;
+    this.settings.launchScenario = 'pathway';
+    this.saveSettings();
+    this.populatePathwaySelects();
+    this.syncScenarioUi();
+    this.renderSavedPathwaysList();
+    this.setPwStopStatus(`✅ Saved "${saved.name}" locally!`);
+
+    if (launchAfter) {
+      this.closePathwayBuilder();
+      if (this.simRunning) {
+        this.closeMenu();
+        this.launchPathwayById(saved.id);
+      } else {
+        this.pathwayAutopilot.loadPathway(saved.id);
+        void this.startFlight(false);
+      }
+    }
   }
 
   private launchPathwayById(pathwayId: string): void {
@@ -3345,6 +3766,7 @@ class FszoomApp {
         this.simRunning &&
         !this.enteringVr &&
         this.menuModal.classList.contains('hidden') &&
+        this.pathwayBuilderModal.classList.contains('hidden') &&
         this.helpModal.classList.contains('hidden')
       ) {
         if (this.superTravel.active) {
