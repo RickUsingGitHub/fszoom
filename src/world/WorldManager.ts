@@ -108,6 +108,10 @@ export class WorldManager {
     uSeaColor: { value: THREE.Color };
     uFogColor: { value: THREE.Color };
     uFogDensity: { value: number };
+    uTime: { value: number };
+    uSunDir: { value: THREE.Vector3 };
+    uSunColor: { value: THREE.Color };
+    uWaterEnabled: { value: number };
   } | null = null;
   private starMesh: THREE.Points | null = null;
   private starMat: THREE.PointsMaterial | null = null;
@@ -149,6 +153,21 @@ export class WorldManager {
   private showProceduralRunway = false;
   private tileBasicMaterials = new Set<THREE.MeshBasicMaterial>();
   private tileTintColor = new THREE.Color(0xffffff);
+  private readonly _waterCamPos = new THREE.Vector3();
+  private readonly waterTileUniforms = {
+    uWaterTime: { value: 0 },
+    uWaterEnabled: { value: 1.0 },
+    uWaterSunDir: { value: new THREE.Vector3(0.45, 0.48, -0.75).normalize() },
+    uWaterSunColor: { value: new THREE.Color(0xfff5de) },
+    uWaterSkyColor: { value: new THREE.Color(0xbfe4ff) },
+    uWaterWindDir: { value: new THREE.Vector2(0.7, 0.7) },
+    uWaterWindSpeed: { value: 6.0 },
+    uSeaLevelY: { value: -22.0 },
+    uWaterCamPos: { value: new THREE.Vector3() },
+    uWaterScrollXZ: { value: new THREE.Vector2(0, 0) },
+    uWaterNight: { value: 0.0 },
+    uWaterAltFade: { value: 1.0 }
+  };
   private currentWeather: LiveWeatherState = getPresetWeather('partly_cloudy');
   private currentNightFactor = 0;
   private lightningCooldown = 5.5;
@@ -379,7 +398,11 @@ export class WorldManager {
       uMaxRadius: { value: 260000 },
       uSeaColor: { value: new THREE.Color(0x2a567a) },
       uFogColor: { value: new THREE.Color(0xadd6f6) },
-      uFogDensity: { value: 0.0000045 }
+      uFogDensity: { value: 0.0000045 },
+      uTime: { value: 0 },
+      uSunDir: { value: new THREE.Vector3(0.45, 0.48, -0.75).normalize() },
+      uSunColor: { value: new THREE.Color(0xfff5de) },
+      uWaterEnabled: { value: 1.0 }
     };
 
     const mat = new THREE.ShaderMaterial({
@@ -394,6 +417,7 @@ export class WorldManager {
         uniform float uMaxRadius;
         varying float vDist;
         varying float vRadialFrac;
+        varying vec3 vWorldPos;
         void main() {
           float t = position.y;
           float r = mix(14000.0, uMaxRadius, t * t);
@@ -404,6 +428,7 @@ export class WorldManager {
           float sphereY = sqrt(max(0.0, R * R - d2)) - R;
           float drop = mix(380.0, 40.0, smoothstep(14000.0, 140000.0, r));
           vec4 worldPos = vec4(wx, sphereY - drop, wz, 1.0);
+          vWorldPos = worldPos.xyz;
           vec4 mvPos = modelViewMatrix * worldPos;
           vDist = length(mvPos.xyz);
           vRadialFrac = t;
@@ -414,12 +439,26 @@ export class WorldManager {
         uniform vec3 uSeaColor;
         uniform vec3 uFogColor;
         uniform float uFogDensity;
+        uniform float uTime;
+        uniform vec3 uSunDir;
+        uniform vec3 uSunColor;
+        uniform float uWaterEnabled;
         varying float vDist;
         varying float vRadialFrac;
+        varying vec3 vWorldPos;
         void main() {
+          vec3 sea = uSeaColor;
+          if (uWaterEnabled > 0.5) {
+            float swell = sin(vWorldPos.x * 0.00055 + uTime * 0.65) * cos(vWorldPos.z * 0.00048 - uTime * 0.48);
+            sea *= (1.0 + swell * 0.045 * (1.0 - vRadialFrac));
+            vec3 viewDir = normalize(cameraPosition - vWorldPos);
+            vec3 refl = reflect(-normalize(uSunDir), vec3(0.0, 1.0, 0.0));
+            float glint = pow(max(dot(refl, viewDir), 0.0), 18.0);
+            sea += uSunColor * glint * 0.22 * (1.0 - vRadialFrac * 0.85);
+          }
           float fogFactor = 1.0 - exp(-pow(vDist * uFogDensity, 2.0));
           float limbBlend = smoothstep(0.84, 0.98, vRadialFrac);
-          vec3 col = mix(uSeaColor, uFogColor, clamp(max(fogFactor, limbBlend), 0.0, 1.0));
+          vec3 col = mix(sea, uFogColor, clamp(max(fogFactor, limbBlend), 0.0, 1.0));
           float innerAlpha = smoothstep(0.0, 0.14, vRadialFrac);
           float outerFade = 1.0 - smoothstep(0.95, 1.0, vRadialFrac);
           gl_FragColor = vec4(col, innerAlpha * outerFade);
@@ -788,11 +827,27 @@ export class WorldManager {
 
     if (this.horizonSkirtUniforms) {
       this.horizonSkirtUniforms.uFogColor.value.copy(horizon);
+      this.horizonSkirtUniforms.uSunDir.value.copy(activeDir);
+      this.horizonSkirtUniforms.uSunColor.value
+        .copy(sunCol)
+        .lerp(new THREE.Color(0x8fb0de), night)
+        .multiplyScalar(1 - overcast * 0.65);
       this.horizonSkirtUniforms.uSeaColor.value
         .setHex(0x234c70)
         .lerp(new THREE.Color(0x2c3c4c), overcast * 0.58)
         .lerp(new THREE.Color(0x071324), night * 0.88);
     }
+
+    const windRad = THREE.MathUtils.degToRad(weather.windDirDeg);
+    this.waterTileUniforms.uWaterSunDir.value.copy(activeDir).normalize();
+    this.waterTileUniforms.uWaterSunColor.value
+      .copy(sunCol)
+      .lerp(new THREE.Color(0x9ab8e8), night)
+      .multiplyScalar(1 - overcast * 0.58);
+    this.waterTileUniforms.uWaterSkyColor.value.copy(horizon);
+    this.waterTileUniforms.uWaterWindDir.value.set(-Math.sin(windRad), Math.cos(windRad)).normalize();
+    this.waterTileUniforms.uWaterWindSpeed.value = Math.max(2.0, weather.windSpeedMps);
+    this.waterTileUniforms.uWaterNight.value = night;
 
     // Google Maps 3D Tiles atmospheric tinting (makes satellite photogrammetry look right at sunset, storm & night!)
     this.tileTintColor
@@ -1043,6 +1098,90 @@ export class WorldManager {
                 side: std.side,
                 fog: true
               });
+              basic.customProgramCacheKey = () => 'fszoom_tile_water_v1';
+              basic.onBeforeCompile = (shader) => {
+                Object.assign(shader.uniforms, this.waterTileUniforms);
+                shader.vertexShader = shader.vertexShader
+                  .replace(
+                    '#include <common>',
+                    `#include <common>\nvarying vec3 vTileWorldPos;`
+                  )
+                  .replace(
+                    '#include <project_vertex>',
+                    `vec4 fszTileWp = modelMatrix * vec4(transformed, 1.0);\nvTileWorldPos = fszTileWp.xyz;\n#include <project_vertex>`
+                  );
+                shader.fragmentShader = shader.fragmentShader
+                  .replace(
+                    '#include <common>',
+                    `#include <common>
+varying vec3 vTileWorldPos;
+uniform float uWaterTime;
+uniform float uWaterEnabled;
+uniform vec3 uWaterSunDir;
+uniform vec3 uWaterSunColor;
+uniform vec3 uWaterSkyColor;
+uniform vec2 uWaterWindDir;
+uniform float uWaterWindSpeed;
+uniform float uSeaLevelY;
+uniform vec3 uWaterCamPos;
+uniform vec2 uWaterScrollXZ;
+uniform float uWaterNight;
+uniform float uWaterAltFade;`
+                  )
+                  .replace(
+                    'vec3 outgoingLight = reflectedLight.indirectDiffuse;',
+                    `vec3 outgoingLight = reflectedLight.indirectDiffuse;
+if (uWaterEnabled > 0.5 && uWaterAltFade > 0.01) {
+  vec3 fN = normalize(cross(dFdx(vTileWorldPos), dFdy(vTileWorldPos)));
+  float flatMask = smoothstep(0.92, 0.985, abs(fN.y));
+  if (flatMask > 0.01) {
+    vec3 rawCol = clamp(diffuseColor.rgb / max(diffuse, vec3(0.08)), 0.0, 1.0);
+    float horizD2 = dot(vTileWorldPos.xz, vTileWorldPos.xz);
+    float curvedSeaY = uSeaLevelY - horizD2 / 12742000.0;
+    float seaLevelMask = 1.0 - smoothstep(10.0, 26.0, abs(vTileWorldPos.y - curvedSeaY));
+    float blueDom = rawCol.b - rawCol.r;
+    float cyanDom = min(rawCol.g, rawCol.b) - rawCol.r;
+    float notFoliage = 1.0 - smoothstep(0.012, 0.045, rawCol.g - rawCol.b);
+    float notTooBright = 1.0 - smoothstep(0.45, 0.72, rawCol.r);
+    float oceanMask = seaLevelMask * notFoliage * notTooBright * smoothstep(0.008, 0.042, max(blueDom, cyanDom * 1.15));
+    float lakeMask = (1.0 - seaLevelMask) * notFoliage * notTooBright * smoothstep(0.025, 0.085, blueDom) * smoothstep(0.005, 0.04, rawCol.b - rawCol.g * 0.90);
+    float waterMask = uWaterAltFade * flatMask * clamp(oceanMask + lakeMask, 0.0, 1.0);
+    if (waterMask > 0.01) {
+      float camDist = length(uWaterCamPos - vTileWorldPos);
+      float rippleFade = 1.0 - smoothstep(4500.0, 24000.0, camDist);
+      float swellFade = 1.0 - smoothstep(25000.0, 120000.0, camDist);
+      float wSpeed = 0.8 + min(uWaterWindSpeed, 18.0) * 0.11;
+      vec2 wp = vTileWorldPos.xz + uWaterScrollXZ;
+      vec2 wd = normalize(uWaterWindDir + vec2(0.0001));
+      vec2 wo = vec2(-wd.y, wd.x);
+      float p1 = dot(wp, wd) * 0.032 - uWaterTime * 1.05 * wSpeed;
+      float p2 = dot(wp, normalize(wd * 0.78 + wo * 0.62)) * 0.058 - uWaterTime * 1.38 * wSpeed;
+      float p3 = dot(wp, normalize(wd * 0.65 - wo * 0.76)) * 0.145 - uWaterTime * 2.15 * wSpeed;
+      float p4 = dot(wp, normalize(-wd * 0.35 + wo * 0.93)) * 0.24 - uWaterTime * 2.6 * wSpeed;
+      float h = (sin(p1) * 0.42 + sin(p2) * 0.30) * swellFade + (sin(p3) * 0.18 + cos(p4) * 0.10) * rippleFade;
+      float dH1 = cos(p1) * 0.032 * 0.42 * swellFade;
+      float dH2 = cos(p2) * 0.058 * 0.30 * swellFade;
+      float dH3 = cos(p3) * 0.145 * 0.18 * rippleFade;
+      float dH4 = -sin(p4) * 0.24 * 0.10 * rippleFade;
+      vec2 grad = wd * (dH1 + dH2 * 0.78 + dH3 * 0.65 - dH4 * 0.35) + wo * (dH2 * 0.62 - dH3 * 0.76 + dH4 * 0.93);
+      vec3 waveN = normalize(vec3(-grad.x * 2.2, 1.0, -grad.y * 2.2));
+      vec3 viewDir = normalize(uWaterCamPos - vTileWorldPos);
+      float fresnel = pow(1.0 - max(dot(viewDir, waveN), 0.0), 3.6);
+      vec3 sunD = normalize(uWaterSunDir);
+      vec3 refl = reflect(-sunD, waveN);
+      float specTight = pow(max(dot(refl, viewDir), 0.0), 46.0);
+      float specSoft = pow(max(dot(refl, viewDir), 0.0), 9.0);
+      vec3 waterCol = outgoingLight * (1.0 + h * 0.18);
+      waterCol = mix(waterCol, uWaterSkyColor * mix(0.65, 0.28, uWaterNight), fresnel * 0.46);
+      waterCol += uWaterSunColor * (specTight * 0.85 + specSoft * 0.14) * mix(1.0, 0.42, uWaterNight);
+      float windFoam = smoothstep(7.5, 16.0, uWaterWindSpeed) * smoothstep(0.52, 0.86, h) * rippleFade;
+      waterCol = mix(waterCol, vec3(0.85, 0.92, 0.98) * mix(0.95, 0.25, uWaterNight), windFoam * 0.35);
+      outgoingLight = mix(outgoingLight, waterCol, waterMask);
+    }
+  }
+}`
+                  );
+              };
               this.tileBasicMaterials.add(basic);
               m.dispose();
               return basic;
@@ -1628,10 +1767,19 @@ export class WorldManager {
    * Re-orients the live Google Maps 3D Tiles globe to any (lat, lon, height) on Earth
    * with ZERO extra root.json API calls!
    */
+  public setAnimatedWaterEnabled(enabled: boolean): void {
+    const val = enabled ? 1.0 : 0.0;
+    this.waterTileUniforms.uWaterEnabled.value = val;
+    if (this.horizonSkirtUniforms) {
+      this.horizonSkirtUniforms.uWaterEnabled.value = val;
+    }
+  }
+
   public recenterGoogleOrigin(lat: number, lon: number, baseElevationM = 0): void {
     this.currentOriginLat = lat;
     this.currentOriginLon = lon;
     this.currentBaseElevM = baseElevationM;
+    this.waterTileUniforms.uSeaLevelY.value = -baseElevationM;
     this.lastLoadSignature = `${this.currentApiKey}|${lat.toFixed(5)}|${lon.toFixed(5)}|${baseElevationM}|${this.currentQuality}`;
     if (this.reorientationPlugin && this.tilesRenderer && this.tilesRenderer.root) {
       const latRad = THREE.MathUtils.degToRad(lat);
@@ -1649,6 +1797,10 @@ export class WorldManager {
   }
 
   public shiftCloudScroll(dx: number, dz: number): void {
+    this.waterTileUniforms.uWaterScrollXZ.value.x =
+      (this.waterTileUniforms.uWaterScrollXZ.value.x + dx) % 60000;
+    this.waterTileUniforms.uWaterScrollXZ.value.y =
+      (this.waterTileUniforms.uWaterScrollXZ.value.y + dz) % 60000;
     if (!this.cloudUniforms) return;
     const sc = this.cloudUniforms.uCloudScroll.value;
     const wrapSpan = 19000;
@@ -1700,7 +1852,13 @@ export class WorldManager {
         2400000
       );
       this.horizonSkirtUniforms.uFogDensity.value = effFogDensity;
+      this.horizonSkirtUniforms.uTime.value = this.elapsedTime;
     }
+    this.waterTileUniforms.uWaterTime.value = this.elapsedTime;
+    this.waterTileUniforms.uSeaLevelY.value = -this.currentBaseElevM;
+    this.waterTileUniforms.uWaterAltFade.value = 1.0 - THREE.MathUtils.smoothstep(altM, 16000, 34000);
+    this.camera.getWorldPosition(this._waterCamPos);
+    this.waterTileUniforms.uWaterCamPos.value.copy(this._waterCamPos);
     if (this.rainLines) {
       this.rainLines.visible = this.currentWeather.rainIntensity > 0.05 && altM < 2400;
     }

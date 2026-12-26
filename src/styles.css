@@ -1186,8 +1186,8 @@ input[type="range"] {
 
 /* Custom Pathway Builder Modal */
 .pw-builder-shell {
-  width: min(940px, 95vw);
-  max-height: 88vh;
+  width: min(1040px, 96vw);
+  max-height: 90vh;
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -1199,8 +1199,122 @@ input[type="range"] {
   overflow-y: auto;
   display: grid;
   grid-template-columns: 1.35fr 1fr;
-  gap: 14px;
+  gap: 12px;
   padding-right: 2px;
+}
+
+.pw-map-panel {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 10px 12px !important;
+}
+
+.pw-map-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.pw-map-title {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #bae6fd;
+}
+
+.pw-map-btns {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.pw-map-btns .btn-mini.active {
+  background: rgba(14, 165, 233, 0.34);
+  border-color: rgba(125, 211, 252, 0.8);
+  color: #e0f2fe;
+}
+
+.pw-map-container {
+  width: 100%;
+  height: 250px;
+}
+
+.pw-map-viewport {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  border-radius: 10px;
+  background: #0c192c;
+  border: 1px solid rgba(56, 189, 248, 0.35);
+  cursor: crosshair;
+  touch-action: none;
+  user-select: none;
+}
+
+.pw-map-tiles,
+.pw-map-svg,
+.pw-map-pins {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.pw-map-tiles {
+  pointer-events: none;
+}
+
+.pw-map-tile {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 256px;
+  height: 256px;
+  pointer-events: none;
+  user-select: none;
+}
+
+.pw-map-svg {
+  pointer-events: none;
+}
+
+.pw-map-pin {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 24px;
+  height: 24px;
+  border-radius: 999px;
+  background: #0284c7;
+  border: 2px solid #f0f9ff;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 800;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.55);
+  cursor: grab;
+  z-index: 3;
+}
+
+.pw-map-pin.start {
+  background: #059669;
+}
+
+.pw-map-pin.end {
+  background: #e11d48;
+}
+
+.pw-map-pin.dragging {
+  cursor: grabbing;
+  transform-origin: center;
+  z-index: 5;
+  box-shadow: 0 0 0 4px rgba(56, 189, 248, 0.5);
 }
 
 @media (max-width: 780px) {

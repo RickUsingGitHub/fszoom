@@ -36,6 +36,7 @@ import {
   saveCustomPathway
 } from './world/FamousPathways';
 import { PathwayAutopilot, PathwayTelemetry } from './world/PathwayAutopilot';
+import { PathwayMapPicker } from './ui/PathwayMapPicker';
 import {
   computeSolarState,
   fetchLiveWeather,
@@ -616,6 +617,14 @@ class FszoomApp {
   private btnPwNew = document.getElementById('btn-pw-new') as HTMLButtonElement;
   private btnPwSave = document.getElementById('btn-pw-save') as HTMLButtonElement;
   private btnPwSaveFly = document.getElementById('btn-pw-save-fly') as HTMLButtonElement;
+  private pwMapContainer = document.getElementById('pw-map-container')!;
+  private btnPwMapStreet = document.getElementById('btn-pw-map-street') as HTMLButtonElement;
+  private btnPwMapSat = document.getElementById('btn-pw-map-sat') as HTMLButtonElement;
+  private btnPwMapZoomOut = document.getElementById('btn-pw-map-zoom-out') as HTMLButtonElement;
+  private btnPwMapZoomIn = document.getElementById('btn-pw-map-zoom-in') as HTMLButtonElement;
+  private btnPwMapFit = document.getElementById('btn-pw-map-fit') as HTMLButtonElement;
+  private btnPwMapMe = document.getElementById('btn-pw-map-me') as HTMLButtonElement;
+  private pathwayMapPicker: PathwayMapPicker;
   private editingPathwayId: string | null = null;
   private draftWaypoints: PathwayWaypoint[] = [];
   private hudOverlay = document.getElementById('hud-overlay')!;
@@ -629,6 +638,7 @@ class FszoomApp {
   private chkCogAtcRadio = document.getElementById('chk-cog-atc-radio') as HTMLInputElement;
   private chkCogGuideVoice = document.getElementById('chk-cog-guide-voice') as HTMLInputElement;
   private chkCogPlaceLabels = document.getElementById('chk-cog-place-labels') as HTMLInputElement;
+  private chkCogAnimatedWater = document.getElementById('chk-cog-animated-water') as HTMLInputElement;
   private cogPinned = false;
   private cogCloseTimer: number | null = null;
   private cameraViewsBar = document.getElementById('camera-views-bar')!;
@@ -834,6 +844,15 @@ class FszoomApp {
     this.scene.add(this.landmarkPins.root);
     this.scene.add(this.placeLabels.root);
     this.placeLabels.setEnabled(this.settings.enablePlaceLabels);
+    this.world.setAnimatedWaterEnabled(this.settings.enableAnimatedWater);
+    this.pathwayMapPicker = new PathwayMapPicker(this.pwMapContainer, {
+      onAddPoint: (lat, lon) => {
+        void this.addStopFromMap(lat, lon);
+      },
+      onMovePoint: (index, lat, lon) => {
+        void this.moveStopFromMap(index, lat, lon);
+      }
+    });
     this.world.setOnLightning(() => this.audio.playThunder());
     this.skyCourse = new SkyCourseManager(this.scene, (gateIdx, _total, finished) => {
       this.audio.playGateChime(gateIdx, finished);
@@ -1036,6 +1055,7 @@ class FszoomApp {
       enableAtcRadio: true,
       enableGuideVoice: true,
       enablePlaceLabels: false,
+      enableAnimatedWater: true,
       hide2dHud: false,
       hideAircraft: false,
       engineVolume: 0.45,
@@ -1284,6 +1304,10 @@ class FszoomApp {
     this.chkCogPlaceLabels.addEventListener('change', () => {
       if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
       this.setPlaceLabelsEnabled(this.chkCogPlaceLabels.checked);
+    });
+    this.chkCogAnimatedWater.addEventListener('change', () => {
+      if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+      this.setAnimatedWaterEnabled(this.chkCogAnimatedWater.checked);
     });
 
     this.btnCatapult.addEventListener('click', () => {
@@ -1585,6 +1609,24 @@ class FszoomApp {
     this.btnPwSaveFly.addEventListener('click', () => {
       this.saveDraftPathway(true);
     });
+    this.btnPwMapStreet.addEventListener('click', () => {
+      this.pathwayMapPicker.setLayer('street');
+      this.btnPwMapStreet.classList.add('active');
+      this.btnPwMapSat.classList.remove('active');
+    });
+    this.btnPwMapSat.addEventListener('click', () => {
+      this.pathwayMapPicker.setLayer('satellite');
+      this.btnPwMapSat.classList.add('active');
+      this.btnPwMapStreet.classList.remove('active');
+    });
+    this.btnPwMapZoomOut.addEventListener('click', () => this.pathwayMapPicker.zoomBy(-1));
+    this.btnPwMapZoomIn.addEventListener('click', () => this.pathwayMapPicker.zoomBy(1));
+    this.btnPwMapFit.addEventListener('click', () => this.pathwayMapPicker.fitWaypoints(this.draftWaypoints));
+    this.btnPwMapMe.addEventListener('click', () => {
+      const geo = this.getSelectedCoords();
+      const live = this.simRunning ? this.getCurrentWorldLatLon() : { lat: geo.lat, lon: geo.lon };
+      this.pathwayMapPicker.setView(live.lat, live.lon, 11);
+    });
 
     // Mic Toggle inside Arms-Out HUD
     this.btnMicToggle.addEventListener('click', async () => {
@@ -1805,6 +1847,7 @@ class FszoomApp {
     (document.getElementById('chk-guide-voice') as HTMLInputElement).checked = this.settings.enableGuideVoice;
     this.chkCogGuideVoice.checked = this.settings.enableGuideVoice;
     this.chkCogPlaceLabels.checked = this.settings.enablePlaceLabels;
+    this.chkCogAnimatedWater.checked = this.settings.enableAnimatedWater;
     this.chkHide2dHud.checked = this.settings.hide2dHud;
     this.chkHideAircraft.checked = this.settings.hideAircraft;
     this.interactor.setHideAircraft(this.settings.hideAircraft);
@@ -2294,6 +2337,13 @@ class FszoomApp {
     this.saveSettings();
   }
 
+  private setAnimatedWaterEnabled(enabled: boolean): void {
+    this.settings.enableAnimatedWater = enabled;
+    this.chkCogAnimatedWater.checked = enabled;
+    this.world.setAnimatedWaterEnabled(enabled);
+    this.saveSettings();
+  }
+
   private setPureMapView(enabled: boolean): void {
     this.pureMapView = enabled;
     this.chkPureMap.checked = enabled;
@@ -2684,6 +2734,18 @@ class FszoomApp {
     this.pathwayBuilderModal.classList.remove('hidden');
     this.renderSavedPathwaysList();
 
+    const syncMapAfterOpen = () => {
+      this.pathwayMapPicker.refreshSize();
+      if (this.draftWaypoints.length > 0) {
+        this.pathwayMapPicker.setWaypoints(this.draftWaypoints, true);
+      } else {
+        const geo = this.getSelectedCoords();
+        const live = this.simRunning ? this.getCurrentWorldLatLon() : { lat: geo.lat, lon: geo.lon };
+        this.pathwayMapPicker.setView(live.lat, live.lon, 11);
+        this.pathwayMapPicker.setWaypoints([], false);
+      }
+    };
+
     if (editId) {
       const target = loadCustomPathways().find((p) => p.id === editId);
       if (target) {
@@ -2694,6 +2756,7 @@ class FszoomApp {
         this.inputPwAgl.value = String(target.defaultAglM);
         this.setPwStopStatus('');
         this.renderDraftStops();
+        requestAnimationFrame(syncMapAfterOpen);
         return;
       }
     }
@@ -2703,6 +2766,35 @@ class FszoomApp {
     } else {
       this.renderDraftStops();
     }
+    requestAnimationFrame(syncMapAfterOpen);
+  }
+
+  private async addStopFromMap(lat: number, lon: number): Promise<void> {
+    const wp: PathwayWaypoint = {
+      lat: Math.round(lat * 100000) / 100000,
+      lon: Math.round(lon * 100000) / 100000,
+      elevM: 0,
+      label: `Stop ${this.draftWaypoints.length + 1}`
+    };
+    this.draftWaypoints.push(wp);
+    this.setPwStopStatus(`Added stop on map (${wp.lat.toFixed(4)}, ${wp.lon.toFixed(4)}) — fetching elevation…`);
+    this.renderDraftStops();
+    const elevM = await fetchTerrainElevationM(wp.lat, wp.lon);
+    wp.elevM = elevM;
+    this.setPwStopStatus(`Added ${wp.label} (${elevM} m elev).`);
+    this.renderDraftStops();
+  }
+
+  private async moveStopFromMap(index: number, lat: number, lon: number): Promise<void> {
+    const wp = this.draftWaypoints[index];
+    if (!wp) return;
+    wp.lat = Math.round(lat * 100000) / 100000;
+    wp.lon = Math.round(lon * 100000) / 100000;
+    this.renderDraftStops();
+    const elevM = await fetchTerrainElevationM(wp.lat, wp.lon);
+    wp.elevM = elevM;
+    this.setPwStopStatus(`Moved ${wp.label || `Stop ${index + 1}`} (${elevM} m elev).`);
+    this.renderDraftStops();
   }
 
   private closePathwayBuilder(): void {
@@ -2877,6 +2969,7 @@ class FszoomApp {
       const km = computePathwayDistanceKm(this.draftWaypoints);
       this.pwBuilderSummary.textContent = `${count} stops · ${km} km total`;
     }
+    this.pathwayMapPicker.setWaypoints(this.draftWaypoints, false);
   }
 
   private renderSavedPathwaysList(): void {

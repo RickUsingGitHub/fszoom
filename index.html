@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
-    <title>Fszoom v1.8.1 — Flight Simulator Zoom (VR &amp; Desktop)</title>
+    <title>Fszoom v1.9.0 — Flight Simulator Zoom (VR &amp; Desktop)</title>
     <link
       rel="icon"
       type="image/svg+xml"
@@ -166,6 +166,13 @@
             <span>Map Place Names (N)</span>
             <input type="checkbox" id="chk-cog-place-labels" />
           </label>
+          <label
+            class="cog-toggle-row"
+            data-tip="Real-time animated ocean swells, harbour ripples, Fresnel sky reflection &amp; sun glint directly on Google 3D Maps water bodies."
+          >
+            <span>Animated Water</span>
+            <input type="checkbox" id="chk-cog-animated-water" checked />
+          </label>
 
           <div class="cog-divider"></div>
 
@@ -270,7 +277,7 @@
       <div class="modal-shell">
         <header class="modal-header">
           <div class="header-title-wrap">
-            <h1>Fszoom <span id="app-version-label" class="ver-tag">v1.8.1</span></h1>
+            <h1>Fszoom <span id="app-version-label" class="ver-tag">v1.9.0</span></h1>
             <p class="subtitle">Flight Simulator Zoom · WebXR &amp; Desktop</p>
             <span id="menu-status" class="menu-status-inline hidden"></span>
           </div>
@@ -787,6 +794,21 @@
         </header>
 
         <div class="pw-builder-body">
+          <div class="pw-map-panel panel">
+            <div class="pw-map-toolbar">
+              <span class="pw-map-title">Click map to add stops · Drag pins to move</span>
+              <div class="pw-map-btns">
+                <button id="btn-pw-map-street" class="btn-mini active" type="button">Street</button>
+                <button id="btn-pw-map-sat" class="btn-mini" type="button">Sat</button>
+                <button id="btn-pw-map-zoom-out" class="seat-step-btn" type="button" aria-label="Zoom out">−</button>
+                <button id="btn-pw-map-zoom-in" class="seat-step-btn" type="button" aria-label="Zoom in">+</button>
+                <button id="btn-pw-map-fit" class="btn-mini" type="button" data-tip="Zoom to fit all route stops">Fit</button>
+                <button id="btn-pw-map-me" class="btn-mini" type="button" data-tip="Center map on aircraft position">📍 Me</button>
+              </div>
+            </div>
+            <div id="pw-map-container" class="pw-map-container"></div>
+          </div>
+
           <section class="panel pw-builder-col">
             <h2 style="margin-bottom: 2px;">Create / Edit Pathway</h2>
             <div class="field-group" style="margin-bottom: 0;">
