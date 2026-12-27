@@ -1,3 +1,5 @@
+import { LightingMode, WeatherMode } from '../types';
+
 export interface PathwayWaypoint {
   lat: number;
   lon: number;
@@ -23,6 +25,10 @@ export interface FamousPathway {
   baseElevationM: number;
   waypoints: PathwayWaypoint[];
   isCustom?: boolean;
+  recommendedWeather?: WeatherMode;
+  recommendedLighting?: LightingMode;
+  recommendedHour?: number;
+  atmosphereTag?: string;
 }
 
 export const CUSTOM_PATHWAYS_STORAGE_KEY = 'fszoom_custom_pathways_v1';
@@ -49,6 +55,10 @@ export const FAMOUS_PATHWAYS: FamousPathway[] = [
     defaultSpeedKmh: 220,
     defaultAglM: 180,
     baseElevationM: 25,
+    recommendedWeather: 'partly_cloudy',
+    recommendedLighting: 'golden',
+    recommendedHour: 17.25,
+    atmosphereTag: 'Golden Coastal Surf',
     waypoints: [
       { lat: -38.3320, lon: 144.3256, elevM: 20, label: 'Torquay' },
       { lat: -38.3688, lon: 144.2845, elevM: 32, label: 'Bells Beach' },
@@ -76,6 +86,10 @@ export const FAMOUS_PATHWAYS: FamousPathway[] = [
     defaultSpeedKmh: 165,
     defaultAglM: 200,
     baseElevationM: 920,
+    recommendedWeather: 'partly_cloudy',
+    recommendedLighting: 'custom',
+    recommendedHour: 9.5,
+    atmosphereTag: 'Blue Mountains Morning Mist',
     waypoints: [
       { lat: -33.7320, lon: 150.3120, elevM: 940, label: 'Three Sisters' },
       { lat: -33.7290, lon: 150.3010, elevM: 910, label: 'Katoomba Falls' },
@@ -96,6 +110,10 @@ export const FAMOUS_PATHWAYS: FamousPathway[] = [
     defaultSpeedKmh: 165,
     defaultAglM: 170,
     baseElevationM: 12,
+    recommendedWeather: 'clear',
+    recommendedLighting: 'custom',
+    recommendedHour: 16.0,
+    atmosphereTag: 'Sparkling Harbour Afternoon',
     waypoints: [
       { lat: -33.8470, lon: 151.1715, elevM: 8, label: 'Cockatoo Island' },
       { lat: -33.8468, lon: 151.1956, elevM: 18, label: 'Balls Head' },
@@ -117,6 +135,10 @@ export const FAMOUS_PATHWAYS: FamousPathway[] = [
     defaultSpeedKmh: 175,
     defaultAglM: 220,
     baseElevationM: 940,
+    recommendedWeather: 'partly_cloudy',
+    recommendedLighting: 'custom',
+    recommendedHour: 10.5,
+    atmosphereTag: 'Crisp Alpine Peaks',
     waypoints: [
       { lat: -41.6535, lon: 145.9615, elevM: 934, label: 'Dove Lake' },
       { lat: -41.6845, lon: 145.9510, elevM: 1480, label: 'Cradle Mountain' },
@@ -138,6 +160,10 @@ export const FAMOUS_PATHWAYS: FamousPathway[] = [
     defaultSpeedKmh: 175,
     defaultAglM: 220,
     baseElevationM: 280,
+    recommendedWeather: 'partly_cloudy',
+    recommendedLighting: 'custom',
+    recommendedHour: 9.25,
+    atmosphereTag: 'Fiordland Waterfall Light',
     waypoints: [
       { lat: -44.9185, lon: 167.9265, elevM: 205, label: 'Glade Wharf' },
       { lat: -44.8485, lon: 167.8685, elevM: 320, label: 'Clinton Canyon' },
@@ -158,6 +184,10 @@ export const FAMOUS_PATHWAYS: FamousPathway[] = [
     defaultSpeedKmh: 190,
     defaultAglM: 260,
     baseElevationM: 760,
+    recommendedWeather: 'clear',
+    recommendedLighting: 'custom',
+    recommendedHour: 10.0,
+    atmosphereTag: 'Glacial Alpine Clear',
     waypoints: [
       { lat: -44.0885, lon: 170.1680, elevM: 520, label: 'Lake Pukaki' },
       { lat: -43.9080, lon: 170.1285, elevM: 560, label: 'Glentanner' },
@@ -179,6 +209,10 @@ export const FAMOUS_PATHWAYS: FamousPathway[] = [
     defaultSpeedKmh: 195,
     defaultAglM: 170,
     baseElevationM: 640,
+    recommendedWeather: 'partly_cloudy',
+    recommendedLighting: 'golden',
+    recommendedHour: 17.0,
+    atmosphereTag: 'Golden Ridge Watchtowers',
     waypoints: [
       { lat: 40.3540, lon: 116.0170, elevM: 640, label: 'Badaling' },
       { lat: 40.3885, lon: 116.2560, elevM: 560, label: 'Huanghuacheng' },
@@ -199,6 +233,10 @@ export const FAMOUS_PATHWAYS: FamousPathway[] = [
     defaultSpeedKmh: 380,
     defaultAglM: 320,
     baseElevationM: 1140,
+    recommendedWeather: 'clear',
+    recommendedLighting: 'golden',
+    recommendedHour: 17.5,
+    atmosphereTag: 'Desert Oasis Sunset',
     waypoints: [
       { lat: 40.0359, lon: 94.8020, elevM: 1210, label: 'Mogao Caves' },
       { lat: 40.0885, lon: 94.6695, elevM: 1150, label: 'Crescent Lake' },
@@ -219,6 +257,10 @@ export const FAMOUS_PATHWAYS: FamousPathway[] = [
     defaultSpeedKmh: 165,
     defaultAglM: 210,
     baseElevationM: 900,
+    recommendedWeather: 'partly_cloudy',
+    recommendedLighting: 'custom',
+    recommendedHour: 8.25,
+    atmosphereTag: 'Jungle Morning Deck',
     waypoints: [
       { lat: -9.3545, lon: 147.4660, elevM: 640, label: "Owers' Corner" },
       { lat: -9.3350, lon: 147.4980, elevM: 880, label: 'Ioribaiwa Ridge' },
@@ -239,6 +281,10 @@ export const FAMOUS_PATHWAYS: FamousPathway[] = [
     defaultSpeedKmh: 210,
     defaultAglM: 320,
     baseElevationM: 840,
+    recommendedWeather: 'clear',
+    recommendedLighting: 'sunrise',
+    recommendedHour: 6.5,
+    atmosphereTag: 'Crisp Morning Silhouette',
     waypoints: [
       { lat: 35.5171, lon: 138.7518, elevM: 830, label: 'Lake Kawaguchiko' },
       { lat: 35.4240, lon: 138.8745, elevM: 980, label: 'Lake Yamanaka' },
@@ -259,6 +305,10 @@ export const FAMOUS_PATHWAYS: FamousPathway[] = [
     defaultSpeedKmh: 240,
     defaultAglM: 320,
     baseElevationM: 1500,
+    recommendedWeather: 'clear',
+    recommendedLighting: 'custom',
+    recommendedHour: 11.0,
+    atmosphereTag: 'High Himalayan Clarity',
     waypoints: [
       { lat: 35.9208, lon: 74.3080, elevM: 1500, label: 'Gilgit' },
       { lat: 36.2240, lon: 74.5130, elevM: 2050, label: 'Rakaposhi View' },
@@ -281,6 +331,10 @@ export const FAMOUS_PATHWAYS: FamousPathway[] = [
     defaultSpeedKmh: 185,
     defaultAglM: 260,
     baseElevationM: 1620,
+    recommendedWeather: 'clear',
+    recommendedLighting: 'sunrise',
+    recommendedHour: 7.5,
+    atmosphereTag: 'Alpine Glacier Dawn',
     waypoints: [
       { lat: 46.0207, lon: 7.7491, elevM: 1620, label: 'Zermatt' },
       { lat: 45.9835, lon: 7.7850, elevM: 3090, label: 'Gornergrat' },
@@ -300,6 +354,10 @@ export const FAMOUS_PATHWAYS: FamousPathway[] = [
     defaultSpeedKmh: 185,
     defaultAglM: 250,
     baseElevationM: 1495,
+    recommendedWeather: 'clear',
+    recommendedLighting: 'golden',
+    recommendedHour: 17.25,
+    atmosphereTag: 'Alpenglow Limestone Spires',
     waypoints: [
       { lat: 46.6943, lon: 12.0854, elevM: 1496, label: 'Lago di Braies' },
       { lat: 46.6095, lon: 12.0490, elevM: 2060, label: 'Fanes Plateau' },
@@ -320,6 +378,10 @@ export const FAMOUS_PATHWAYS: FamousPathway[] = [
     defaultSpeedKmh: 135,
     defaultAglM: 150,
     baseElevationM: 20,
+    recommendedWeather: 'clear',
+    recommendedLighting: 'custom',
+    recommendedHour: 16.25,
+    atmosphereTag: 'Warm Tyrrhenian Sun',
     waypoints: [
       { lat: 40.6263, lon: 14.3758, elevM: 48, label: 'Sorrento' },
       { lat: 40.6281, lon: 14.4850, elevM: 35, label: 'Positano' },
@@ -341,6 +403,10 @@ export const FAMOUS_PATHWAYS: FamousPathway[] = [
     defaultSpeedKmh: 210,
     defaultAglM: 200,
     baseElevationM: 20,
+    recommendedWeather: 'overcast',
+    recommendedLighting: 'custom',
+    recommendedHour: 15.5,
+    atmosphereTag: 'Moody Highland Mist',
     waypoints: [
       { lat: 56.0850, lon: -4.5380, elevM: 12, label: 'Loch Lomond' },
       { lat: 56.2490, lon: -4.6895, elevM: 18, label: 'Inversnaid' },
@@ -362,6 +428,10 @@ export const FAMOUS_PATHWAYS: FamousPathway[] = [
     defaultSpeedKmh: 240,
     defaultAglM: 200,
     baseElevationM: 35,
+    recommendedWeather: 'overcast',
+    recommendedLighting: 'custom',
+    recommendedHour: 14.5,
+    atmosphereTag: 'Nordic Glacial Light',
     waypoints: [
       { lat: 63.6156, lon: -19.9886, elevM: 60, label: 'Seljalandsfoss' },
       { lat: 63.5321, lon: -19.5114, elevM: 45, label: 'Skógafoss' },
@@ -384,6 +454,10 @@ export const FAMOUS_PATHWAYS: FamousPathway[] = [
     defaultSpeedKmh: 200,
     defaultAglM: 230,
     baseElevationM: 1400,
+    recommendedWeather: 'clear',
+    recommendedLighting: 'golden',
+    recommendedHour: 17.5,
+    atmosphereTag: 'Golden Hour Rim Shadows',
     waypoints: [
       { lat: 36.0435, lon: -111.8260, elevM: 2150, label: 'Desert View' },
       { lat: 36.0055, lon: -111.9225, elevM: 1890, label: 'Moran Point' },
@@ -403,6 +477,10 @@ export const FAMOUS_PATHWAYS: FamousPathway[] = [
     defaultSpeedKmh: 165,
     defaultAglM: 230,
     baseElevationM: 2700,
+    recommendedWeather: 'partly_cloudy',
+    recommendedLighting: 'custom',
+    recommendedHour: 8.5,
+    atmosphereTag: 'Andean Cloud-Forest Morning',
     waypoints: [
       { lat: -13.2355, lon: -72.4265, elevM: 2720, label: 'Km 82 Piscacucho' },
       { lat: -13.2410, lon: -72.4785, elevM: 3000, label: 'Wayllabamba' },
@@ -423,6 +501,10 @@ export const FAMOUS_PATHWAYS: FamousPathway[] = [
     defaultSpeedKmh: 160,
     defaultAglM: 170,
     baseElevationM: 40,
+    recommendedWeather: 'partly_cloudy',
+    recommendedLighting: 'custom',
+    recommendedHour: 10.25,
+    atmosphereTag: 'Emerald Trade-Wind Light',
     waypoints: [
       { lat: 22.2195, lon: -159.5835, elevM: 10, label: "Ke'e Beach" },
       { lat: 22.2095, lon: -159.6005, elevM: 65, label: 'Hanakapiai' },
@@ -443,6 +525,10 @@ export const FAMOUS_PATHWAYS: FamousPathway[] = [
     defaultSpeedKmh: 260,
     defaultAglM: 240,
     baseElevationM: 2350,
+    recommendedWeather: 'clear',
+    recommendedLighting: 'golden',
+    recommendedHour: 17.75,
+    atmosphereTag: 'Salt Flat Sunset Geometry',
     waypoints: [
       { lat: -22.9087, lon: -68.1997, elevM: 2408, label: 'San Pedro de Atacama' },
       { lat: -22.9175, lon: -68.2950, elevM: 2480, label: 'Valle de la Luna' },
@@ -462,6 +548,10 @@ export const FAMOUS_PATHWAYS: FamousPathway[] = [
     defaultSpeedKmh: 190,
     defaultAglM: 240,
     baseElevationM: 1850,
+    recommendedWeather: 'partly_cloudy',
+    recommendedLighting: 'golden',
+    recommendedHour: 16.75,
+    atmosphereTag: 'Basalt Escarpment Glow',
     waypoints: [
       { lat: -28.6860, lon: 28.9475, elevM: 1480, label: 'Royal Natal Park' },
       { lat: -28.7385, lon: 28.9325, elevM: 1750, label: 'Tugela Gorge' },
@@ -683,4 +773,85 @@ export function matchPathwayByQuery(rawQuery: string): FamousPathway | null {
       (p) => p.id.replace(/_/g, ' ') === q || p.name.toLowerCase().includes(q)
     ) || null
   );
+}
+
+function bytesToBase64Url(bytes: Uint8Array): string {
+  let bin = '';
+  for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+  return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
+}
+
+function base64UrlToBytes(b64: string): Uint8Array {
+  const std = b64.replace(/-/g, '+').replace(/_/g, '/');
+  const padded = std + '='.repeat((4 - (std.length % 4)) % 4);
+  const bin = atob(padded);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+
+export function encodePathwayToShareUrl(pw: {
+  name: string;
+  defaultSpeedKmh: number;
+  defaultAglM: number;
+  waypoints: PathwayWaypoint[];
+}): string {
+  const payload = {
+    n: pw.name.trim().slice(0, 64) || 'Shared Route',
+    s: Math.min(1200, Math.max(50, Math.round(pw.defaultSpeedKmh || 180))),
+    a: Math.min(1500, Math.max(40, Math.round(pw.defaultAglM || 180))),
+    w: pw.waypoints.slice(0, 40).map((wp) => {
+      const lat = Math.round(wp.lat * 100000) / 100000;
+      const lon = Math.round(wp.lon * 100000) / 100000;
+      const elev = Math.max(0, Math.round(wp.elevM || 0));
+      return wp.label ? [lat, lon, elev, wp.label.trim().slice(0, 36)] : [lat, lon, elev];
+    })
+  };
+  const json = JSON.stringify(payload);
+  const bytes = new TextEncoder().encode(json);
+  const encoded = bytesToBase64Url(bytes);
+  return `${window.location.origin}${window.location.pathname}#route=${encoded}`;
+}
+
+export function decodePathwayFromHash(hash: string): {
+  name: string;
+  defaultSpeedKmh: number;
+  defaultAglM: number;
+  waypoints: PathwayWaypoint[];
+} | null {
+  if (!hash || !hash.includes('route=')) return null;
+  const match = hash.match(/(?:^|[#&])route=([A-Za-z0-9\-_]+)/);
+  if (!match) return null;
+  try {
+    const bytes = base64UrlToBytes(match[1]);
+    const parsed = JSON.parse(new TextDecoder().decode(bytes)) as {
+      n?: unknown;
+      s?: unknown;
+      a?: unknown;
+      w?: unknown;
+    };
+    if (!Array.isArray(parsed.w) || parsed.w.length < 2 || parsed.w.length > 40) return null;
+    const waypoints: PathwayWaypoint[] = [];
+    for (const row of parsed.w) {
+      if (!Array.isArray(row) || row.length < 2) return null;
+      const lat = Number(row[0]);
+      const lon = Number(row[1]);
+      const elevM = Number(row[2] ?? 0);
+      if (!Number.isFinite(lat) || !Number.isFinite(lon)) return null;
+      if (Math.abs(lat) > 90 || Math.abs(lon) > 180) return null;
+      waypoints.push({
+        lat: Math.round(lat * 100000) / 100000,
+        lon: Math.round(lon * 100000) / 100000,
+        elevM: Number.isFinite(elevM) ? Math.max(0, Math.round(elevM)) : 0,
+        label: typeof row[3] === 'string' && row[3].trim() ? row[3].trim().slice(0, 36) : undefined
+      });
+    }
+    if (waypoints.length < 2) return null;
+    const name = typeof parsed.n === 'string' && parsed.n.trim() ? parsed.n.trim().slice(0, 64) : 'Shared Route';
+    const defaultSpeedKmh = Math.min(1200, Math.max(50, Math.round(Number(parsed.s) || 180)));
+    const defaultAglM = Math.min(1500, Math.max(40, Math.round(Number(parsed.a) || 180)));
+    return { name, defaultSpeedKmh, defaultAglM, waypoints };
+  } catch {
+    return null;
+  }
 }

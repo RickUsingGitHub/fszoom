@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
-    <title>Fszoom v1.9.3 — Flight Simulator Zoom (VR &amp; Desktop)</title>
+    <title>Fszoom v2.0.0 — Flight Simulator Zoom (VR &amp; Desktop)</title>
     <link
       rel="icon"
       type="image/svg+xml"
@@ -46,7 +46,7 @@
       <div id="hud-drawer-body" class="hud-drawer-body hidden">
         <div class="hud-card hud-telemetry">
         <div class="hud-title-row">
-          <span id="hud-version-badge" class="badge badge-muted">v1.9.3</span>
+          <span id="hud-version-badge" class="badge badge-muted">v2.0.0</span>
           <span id="hud-aircraft-name" class="badge">CESSNA 172</span>
           <span id="hud-mode-badge" class="badge badge-accent">COCKPIT · FORGIVING</span>
           <span id="hud-scenery-badge" class="badge badge-muted">PROCEDURAL BAY</span>
@@ -117,9 +117,11 @@
           </div>
         </div>
         <div class="pathway-action-row">
-          <button id="btn-ap-pause" class="btn-mini" type="button" data-tip="Pause / Resume Autopilot">⏸ Pause</button>
-          <button id="btn-ap-reverse" class="btn-mini" type="button" data-tip="Fly pathway in reverse direction">⇄ Reverse</button>
-          <button id="btn-open-pathway-builder-hud" class="btn-mini" type="button" data-tip="Create, edit, or manage your saved custom autopilot pathways">✏️ Custom</button>
+          <button id="btn-ap-pause" class="btn-mini" type="button" data-tip="Pause / Resume Autopilot">⏸</button>
+          <button id="btn-ap-reverse" class="btn-mini" type="button" data-tip="Fly pathway in reverse direction">⇄</button>
+          <button id="btn-ap-cam" class="btn-mini" type="button" data-tip="Cycle Scenic Camera: Cockpit → Wingman → Orbit (Key C)">🎥 Cam</button>
+          <button id="btn-ap-share" class="btn-mini" type="button" data-tip="Copy shareable link for this route (#route=...)">🔗</button>
+          <button id="btn-open-pathway-builder-hud" class="btn-mini" type="button" data-tip="Edit this route or create your own custom pathway">✏️</button>
         </div>
         <select id="hud-select-pathway" class="pathway-hud-select" aria-label="Switch Famous Pathway"></select>
         </div>
@@ -139,6 +141,13 @@
       <button id="btn-fire-payload" class="btn-fire-payload hidden" type="button" data-tip="Switch between Water + Wetting Agent and Phos-Chek Pink Fire Retardant (Key C)">💧 Water</button>
       <button id="btn-fire-next-wave" class="btn-fire-drop hidden" type="button" data-tip="Spawn a fresh outbreak of 5 bushfires in this sector">🔥 Next Outbreak</button>
       <button
+        id="btn-scenic-cam-fab"
+        class="fab-icon-btn hidden"
+        type="button"
+        aria-label="Cycle Scenic Camera"
+        data-tip="Cycle Scenic Camera: Cockpit → Wingman Chase → 360° Orbit (Key C)"
+      >🎥</button>
+      <button
         id="btn-voice-nav-fab"
         class="fab-icon-btn fab-voice-btn"
         type="button"
@@ -150,55 +159,40 @@
       <div id="cog-menu-wrap" class="cog-menu-wrap">
         <button id="btn-cog-menu" class="fab-icon-btn" type="button" aria-label="Quick Controls &amp; Settings" aria-expanded="false">⚙</button>
         <div id="cog-popover" class="cog-popover hidden" role="menu">
-          <label
-            class="cog-toggle-row"
-            data-tip="Remove all non-3D overlays (top-left card, camera bar, banners) for a pure 3D cockpit view. Shortcut: Key O"
-          >
-            <span>Pure 3D (Hide 2D HUD)</span>
-            <input type="checkbox" id="chk-hide-2d-hud" />
-          </label>
-          <label
-            class="cog-toggle-row"
-            data-tip="Hide all aircraft geometry (cockpit, wings, nose, prop) for an unobstructed floating sky view. Shortcut: Key X"
-          >
-            <span>Hide Aircraft (No Plane)</span>
-            <input type="checkbox" id="chk-hide-aircraft" />
-          </label>
-          <label
-            class="cog-toggle-row"
-            data-tip="Pure 3D map-only view — hides plane, HUD, VR panel, hands, speed lines, rings, carrier &amp; air traffic. Quest 2 VR: Right A button."
-          >
-            <span>Pure Map-Only View</span>
-            <input type="checkbox" id="chk-pure-map" />
-          </label>
-          <label
-            class="cog-toggle-row"
-            data-tip="Cockpit VHF aviation radio chatter (separate from Guide &amp; Travel Voice)."
-          >
-            <span>ATC Radio</span>
-            <input type="checkbox" id="chk-cog-atc-radio" checked />
-          </label>
-          <label
-            class="cog-toggle-row"
-            data-tip="Spoken readouts for Where Am I, Interesting Facts, and Super-Superman travel voice-overs."
-          >
-            <span>Guide &amp; Travel Voice</span>
-            <input type="checkbox" id="chk-cog-guide-voice" checked />
-          </label>
-          <label
-            class="cog-toggle-row"
-            data-tip="Google-style altitude-adaptive place names overlay: Continents/Countries high up, Regions/Cities mid-altitude, Suburbs/Landmarks near ground! Shortcut: N · VR Left Grip."
-          >
-            <span>Map Place Names (N)</span>
-            <input type="checkbox" id="chk-cog-place-labels" />
-          </label>
-          <label
-            class="cog-toggle-row"
-            data-tip="Real-time animated ocean swells, harbour ripples, Fresnel sky reflection &amp; sun glint directly on Google 3D Maps water bodies."
-          >
-            <span>Animated Water</span>
-            <input type="checkbox" id="chk-cog-animated-water" checked />
-          </label>
+          <div class="cog-chip-grid">
+            <label class="cog-chip" data-tip="Hide all 2D overlays for a pure 3D cockpit view (Key O)">
+              <input type="checkbox" id="chk-hide-2d-hud" />
+              <span>🖼️ Pure 3D</span>
+            </label>
+            <label class="cog-chip" data-tip="Hide all aircraft geometry for an unobstructed floating view (Key X)">
+              <input type="checkbox" id="chk-hide-aircraft" />
+              <span>🚫 No Plane</span>
+            </label>
+            <label class="cog-chip" data-tip="Pure 3D map-only view — hides plane, HUD, VR UI &amp; rings (VR Right A)">
+              <input type="checkbox" id="chk-pure-map" />
+              <span>👁️ Pure Map</span>
+            </label>
+            <label class="cog-chip" data-tip="Cockpit VHF aviation radio chatter (separate from Guide Voice)">
+              <input type="checkbox" id="chk-cog-atc-radio" checked />
+              <span>📻 ATC</span>
+            </label>
+            <label class="cog-chip" data-tip="Spoken readouts for Where Am I, Facts &amp; Super-Superman travel">
+              <input type="checkbox" id="chk-cog-guide-voice" checked />
+              <span>🗣️ Guide</span>
+            </label>
+            <label class="cog-chip" data-tip="Google-style altitude-adaptive place names (Key N · VR Left Grip)">
+              <input type="checkbox" id="chk-cog-place-labels" />
+              <span>🗺️ Names</span>
+            </label>
+            <label class="cog-chip" data-tip="Animated GPU ocean swells, harbour ripples &amp; sun glint on 3D Tiles">
+              <input type="checkbox" id="chk-cog-animated-water" checked />
+              <span>🌊 Water</span>
+            </label>
+            <label class="cog-chip" data-tip="Auto-apply signature golden-hour / mist lighting &amp; weather for each Famous Pathway">
+              <input type="checkbox" id="chk-cog-pathway-atmo" checked />
+              <span>✨ Trail Sky</span>
+            </label>
+          </div>
 
           <div class="cog-divider"></div>
 
@@ -303,13 +297,13 @@
       <div class="modal-shell">
         <header class="modal-header">
           <div class="header-title-wrap">
-            <h1>Fszoom <span id="app-version-label" class="ver-tag">v1.9.3</span></h1>
+            <h1>Fszoom <span id="app-version-label" class="ver-tag">v2.0.0</span></h1>
             <p class="subtitle">Flight Simulator Zoom · WebXR &amp; Desktop</p>
             <span id="menu-status" class="menu-status-inline hidden"></span>
           </div>
           <div class="header-right-actions">
             <button id="btn-launch-desktop" class="btn-primary btn-launch-compact" data-tip="Launch in Desktop / Mac browser view (you can still switch to VR anytime).">Launch Flight</button>
-            <button id="btn-launch-vr" class="btn-vr btn-launch-compact" data-tip="Quest 2 Tip: Open this HTTPS URL in Meta Quest Browser and tap to fly with Touch controllers or Hand Tracking.">Launch VR</button>
+            <button id="btn-launch-vr" class="btn-vr btn-launch-compact" data-tip="Quest 1/2/3 Tip: Open this HTTPS URL in Meta Quest Browser and tap to fly with Touch controllers or Hand Tracking.">Launch VR</button>
             <a
               id="link-kofi-menu"
               class="btn-ghost kofi-pill"
@@ -318,9 +312,28 @@
               rel="noopener noreferrer"
               data-tip="Fszoom is free. If you enjoy flying with it, you can buy me a coffee on Ko-fi!"
             >☕ Ko-fi</a>
-            <button id="btn-help-menu" class="btn-ghost btn-help-pill" type="button" data-tip="Full keyboard, mouse &amp; Quest 2 VR controls guide (Key H)">? Help</button>
+            <button id="btn-help-menu" class="btn-ghost btn-help-pill" type="button" data-tip="Visual Quest VR, keyboard &amp; mouse controls guide (Key H)">? Help</button>
           </div>
         </header>
+
+        <!-- 1-Click Quick-Launch Presets Bar -->
+        <div id="quick-presets-bar" class="quick-presets-bar" aria-label="Quick-Launch Presets">
+          <button class="preset-chip" type="button" data-preset="superman" data-tip="No-plane Superman hover &amp; 100,000 km/h boost over your chosen landmark — say 'Go to London' anytime!">
+            <span class="preset-icon">🦸</span><span class="preset-label">Superman</span>
+          </button>
+          <button class="preset-chip" type="button" data-preset="pathway" data-tip="Glider-smooth 500m-envelope autopilot along 21 iconic global corridors with signature trail lighting &amp; sky">
+            <span class="preset-icon">🗺️</span><span class="preset-label">Pathways</span>
+          </button>
+          <button class="preset-chip" type="button" data-preset="bushfire" data-tip="Carbon Cub water-bomber over real NSW green bushland — drop Water or Phos-Chek Pink Retardant on smoke plumes!">
+            <span class="preset-icon">🔥</span><span class="preset-label">Bushfire</span>
+          </button>
+          <button class="preset-chip" type="button" data-preset="carrier" data-tip="F/A-18 Hornet locked on Catapult #1 of USS Fszoom CVN-78 — afterburner launch &amp; 4-wire trap!">
+            <span class="preset-icon">⚓</span><span class="preset-label">Carrier Jet</span>
+          </button>
+          <button class="preset-chip" type="button" data-preset="free" data-tip="Classic Cessna 172 airborne in clear skies over Sydney Harbour — zero rings or clutter">
+            <span class="preset-icon">🛩️</span><span class="preset-label">Free Flight</span>
+          </button>
+        </div>
 
         <div class="modal-grid">
           <!-- Left Column: Aircraft & Flight Mode -->
@@ -399,135 +412,64 @@
             </div>
 
             <div class="toggle-row" id="strict-options">
-              <div class="field-group" style="margin-bottom: 4px;">
-                <label
-                  id="label-scenario"
-                  for="scenario-trigger"
-                  data-tip="Choose your starting setup — Sky-Rings, Carrier, Bush Strip, and Runway only appear when required by the selected scenario."
-                >
-                  Launch Scenario
-                </label>
-                <div class="custom-select" id="scenario-select-wrap">
-                  <button
-                    type="button"
-                    id="scenario-trigger"
-                    class="custom-select-trigger"
-                    aria-haspopup="listbox"
-                    aria-expanded="false"
-                    aria-labelledby="label-scenario scenario-trigger-label"
-                    data-tip="Start airborne over your chosen landmark with clear skies — no floating rings, carrier, or extra runways."
-                  >
-                    <span id="scenario-trigger-label">Just in the air (Free Flight)</span>
-                    <span class="custom-select-chevron" aria-hidden="true">▾</span>
+              <div class="field-group" style="margin-bottom: 2px;">
+                <label data-tip="Pick your launch scenario — Sky-Rings, Carrier, Bush Strip, and Runway only appear when needed.">Scenario</label>
+                <div id="scenario-grid" class="scenario-icon-grid" role="radiogroup" aria-label="Launch Scenario">
+                  <button type="button" class="scenario-chip active" data-value="free_flight" data-tip="Just in the air — clear skies, no extra rings or runways">
+                    <span>☁️</span><span>Free</span>
                   </button>
-                  <div id="scenario-menu" class="custom-select-menu hidden" role="listbox">
-                    <button
-                      type="button"
-                      class="custom-select-option active"
-                      role="option"
-                      aria-selected="true"
-                      data-value="free_flight"
-                      data-tip="Start airborne over your chosen landmark with clear skies — no floating rings, carrier, or extra runways."
-                    >
-                      Just in the air (Free Flight)
-                    </button>
-                    <button
-                      type="button"
-                      class="custom-select-option"
-                      role="option"
-                      aria-selected="false"
-                      data-value="airborne"
-                      data-tip="Start airborne aligned with a 7-gate floating Sky-Ring timed air-race course and landmark pins."
-                    >
-                      Airborne Scenic (Sky-Rings)
-                    </button>
-                    <button
-                      type="button"
-                      class="custom-select-option"
-                      role="option"
-                      aria-selected="false"
-                      data-value="pathway"
-                      data-tip="Autopilot flies 21 iconic global pathways (Great Wall, Silk Road, Kokoda Track, Great Ocean Road &amp; more). Change speed &amp; height anytime — veer off to look around and autopilot smoothly returns you to the route!"
-                    >
-                      🗺️ Famous Pathways (Autopilot)
-                    </button>
-                    <button
-                      type="button"
-                      class="custom-select-option"
-                      role="option"
-                      aria-selected="false"
-                      data-value="bushfire"
-                      data-tip="Australian aerial firefighting! Hunt rising smoke plumes, drop Water or Phos-Chek Fire Retardant onto active firelines to contain them, and skim low over water or fly through the RFS Refill Zone to reload."
-                    >
-                      🔥 Bushfire Season (Water-Bomber)
-                    </button>
-                    <button
-                      type="button"
-                      class="custom-select-option"
-                      role="option"
-                      aria-selected="false"
-                      data-value="carrier"
-                      data-tip="Launch from Catapult #1 on the USS Fszoom CVN-78 aircraft carrier and practice 4-wire tailhook landings with Fresnel Meatball guidance."
-                    >
-                      USS Fszoom Carrier
-                    </button>
-                    <button
-                      type="button"
-                      class="custom-select-option"
-                      role="option"
-                      aria-selected="false"
-                      data-value="bush_strip"
-                      data-tip="Spawn on a short 240m wilderness gravel strip with windsock and landing rollout distance scoring (great for Carbon Cub!)."
-                    >
-                      STOL Gravel Bush Strip
-                    </button>
-                    <button
-                      type="button"
-                      class="custom-select-option"
-                      role="option"
-                      aria-selected="false"
-                      data-value="runway"
-                      data-tip="Line up on Runway 36 for a full ground takeoff roll (or Cold &amp; Dark startup in Strict Mode)."
-                    >
-                      Airport Runway 36
-                    </button>
-                  </div>
+                  <button type="button" class="scenario-chip" data-value="pathway" data-tip="Famous Pathways Autopilot — 21 iconic global corridors + custom routes &amp; 500m smooth envelope">
+                    <span>🗺️</span><span>Pathway</span>
+                  </button>
+                  <button type="button" class="scenario-chip" data-value="bushfire" data-tip="Bushfire Season — hunt smoke plumes &amp; drop Water or Phos-Chek Pink Retardant">
+                    <span>🔥</span><span>Bushfire</span>
+                  </button>
+                  <button type="button" class="scenario-chip" data-value="airborne" data-tip="Airborne Scenic — 7-gate floating Sky-Ring timed air-race course">
+                    <span>⭕</span><span>Rings</span>
+                  </button>
+                  <button type="button" class="scenario-chip" data-value="carrier" data-tip="USS Fszoom Carrier — Catapult #1 launch &amp; 4-wire Fresnel Meatball landings">
+                    <span>⚓</span><span>Carrier</span>
+                  </button>
+                  <button type="button" class="scenario-chip" data-value="bush_strip" data-tip="STOL Gravel Bush Strip — 240m backcountry landing rollout challenge">
+                    <span>🏔️</span><span>Bush</span>
+                  </button>
+                  <button type="button" class="scenario-chip" data-value="runway" data-tip="Airport Runway 36 — full takeoff roll (or Cold &amp; Dark in Strict mode)">
+                    <span>🛫</span><span>Runway</span>
+                  </button>
                 </div>
               </div>
-              <div id="pathway-picker-wrap" class="field-group hidden" style="margin-top: 8px; margin-bottom: 4px;">
+              <div id="pathway-picker-wrap" class="field-group hidden" style="margin-top: 6px; margin-bottom: 2px;">
                 <div class="pathway-picker-header">
-                  <label for="select-pathway" style="margin-bottom: 0;">Choose Pathway (21 Built-in + Custom)</label>
-                  <button id="btn-open-pathway-builder-menu" class="btn-mini" type="button" data-tip="Build, name, and save your own Start → Waypoints → End autopilot routes locally">+ Custom / Manage</button>
+                  <label for="select-pathway" style="margin-bottom: 0;">Pathway <span id="pathway-atmo-tag" class="pathway-atmo-tag hidden"></span></label>
+                  <button id="btn-open-pathway-builder-menu" class="btn-mini" type="button" data-tip="Edit selected pathway or create, share &amp; save custom Start → Waypoints → End routes">+ Edit / Custom</button>
                 </div>
                 <select id="select-pathway"></select>
                 <div id="pathway-desc" class="pathway-desc"></div>
               </div>
-              <div class="two-col-checks">
-                <label
-                  class="checkbox-label"
-                  data-tip="Strict Mode only: start with battery, avionics, and engine off on Runway, Carrier, or Bush Strip."
-                >
+              <div id="hangar-toggle-pills" class="pill-toggle-grid">
+                <label class="pill-toggle" data-tip="Strict Mode only: start battery, avionics &amp; engine off on Runway, Carrier, or Bush Strip">
                   <input type="checkbox" id="chk-cold-dark" />
-                  <span>Cold &amp; Dark</span>
+                  <span>❄️ Cold</span>
                 </label>
-                <label
-                  class="checkbox-label"
-                  data-tip="Automatically enable microphone engine-noise throttle when launching Arms-Out mode."
-                >
+                <label class="pill-toggle" data-tip="Enable microphone engine-noise throttle automatically in Arms-Out mode">
                   <input type="checkbox" id="chk-arms-mic" />
-                  <span>Arms-Out Mic</span>
+                  <span>🎙️ Wing Mic</span>
                 </label>
-                <label class="checkbox-label" data-tip="Live OpenSky ADS-B aircraft and regional AI airliners.">
+                <label class="pill-toggle" data-tip="Live OpenSky ADS-B aircraft &amp; regional AI airliners">
                   <input type="checkbox" id="chk-air-traffic" checked />
-                  <span>Air Traffic</span>
+                  <span>✈️ Traffic</span>
                 </label>
-                <label class="checkbox-label" data-tip="Cockpit VHF aviation radio chatter with neural voices and area-specific local calls (separate from Guide &amp; Travel Voice).">
+                <label class="pill-toggle" data-tip="Cockpit VHF aviation radio chatter with local neural voices">
                   <input type="checkbox" id="chk-atc-radio" checked />
-                  <span>ATC Radio</span>
+                  <span>📻 ATC</span>
                 </label>
-                <label class="checkbox-label" data-tip="Spoken readouts for Where Am I, Interesting Facts, and Super-Superman travel announcements (separate from cockpit ATC Radio).">
+                <label class="pill-toggle" data-tip="Spoken readouts for Where Am I, Facts &amp; Super-Superman travel">
                   <input type="checkbox" id="chk-guide-voice" checked />
-                  <span>Guide &amp; Travel Voice</span>
+                  <span>🗣️ Guide</span>
+                </label>
+                <label class="pill-toggle" data-tip="Auto-apply each Famous Pathway's signature golden-hour / mist weather &amp; lighting">
+                  <input type="checkbox" id="chk-pathway-atmo" checked />
+                  <span>✨ Trail Sky</span>
                 </label>
               </div>
             </div>
@@ -667,75 +609,146 @@
         <header class="modal-header">
           <div>
             <h1 id="help-modal-title">Controls &amp; Flight Guide</h1>
-            <p class="subtitle">Desktop / Mac Keyboard &amp; Mouse · Meta Quest 2 VR · Cold &amp; Dark &amp; Carrier Ops</p>
+            <p class="subtitle">Interactive SVG Diagrams · Quest 1/2/3 VR · Desktop / Mac · Special Ops</p>
           </div>
           <div style="display:flex;gap:8px;align-items:center;">
-            <button id="btn-api-key-guide-help" class="btn-ghost" type="button">🔑 Free API Key Guide</button>
-            <button id="btn-help-close-top" class="btn-ghost" type="button">✕ Close (Esc / H)</button>
+            <button id="btn-api-key-guide-help" class="btn-ghost" type="button">🔑 Free API Key</button>
+            <button id="btn-help-close-top" class="btn-ghost" type="button">✕ Close</button>
           </div>
         </header>
 
-        <div class="help-grid">
-          <section class="panel">
-            <h2>⌨️ Desktop / Mac — Flight &amp; Camera</h2>
-            <dl class="key-list">
-              <div><dt><kbd>W</kbd> / <kbd>S</kbd> or <kbd>↑</kbd> / <kbd>↓</kbd></dt><dd>Pitch nose down / up</dd></div>
-              <div><dt><kbd>A</kbd> / <kbd>D</kbd> or <kbd>←</kbd> / <kbd>→</kbd></dt><dd>Bank / Roll left &amp; right</dd></div>
-              <div><dt><kbd>Q</kbd> / <kbd>E</kbd></dt><dd>Rudder (Yaw left / right)</dd></div>
-              <div><dt><kbd>R</kbd> / <kbd>Shift</kbd> · <kbd>F</kbd> / <kbd>Ctrl</kbd></dt><dd>Throttle up / down (F/A-18 &gt;85% = Afterburner)</dd></div>
-              <div><dt><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> <kbd>4</kbd></dt><dd>Cockpit Views: Pilot · Left · Center/Lower · Right</dd></div>
-              <div><dt>Drag Sky / Right-Drag</dt><dd>Free-look around the cockpit &amp; scenery</dd></div>
-              <div><dt>Mouse Wheel</dt><dd>Zoom FOV (Super-Sight 10°–105° up to ~8× in Superman; <kbd>0</kbd> resets)</dd></div>
-              <div><dt><kbd>+</kbd> / <kbd>−</kbd> or <kbd>PgUp</kbd> / <kbd>PgDn</kbd></dt><dd>Raise / lower Pilot Seat Height (see over nose)</dd></div>
-              <div><dt>Click / Drag 3D Controls</dt><dd>Grab Yoke/Stick, Throttle, Mixture, Trim &amp; flip any switch</dd></div>
-              <div><dt><kbd>O</kbd> · <kbd>X</kbd></dt><dd>Hide/Show 2D HUD · Hide/Show Aircraft (also in <strong>⚙</strong>)</dd></div>
-              <div><dt><kbd>L</kbd> · <kbd>/</kbd></dt><dd>Toggle Voice Listen (top-right <strong>🎙️</strong>) · Type Go To Place</dd></div>
-              <div><dt><kbd>H</kbd> · <kbd>Esc</kbd></dt><dd>Toggle Help (floating <strong>?</strong>) · Open Hangar (or via <strong>⚙</strong>)</dd></div>
-            </dl>
+        <div class="help-tabs" role="tablist">
+          <button class="help-tab-btn active" type="button" data-help-tab="vr" role="tab" aria-selected="true">🥽 Quest VR</button>
+          <button class="help-tab-btn" type="button" data-help-tab="desktop" role="tab" aria-selected="false">⌨️ Desktop / Mac</button>
+          <button class="help-tab-btn" type="button" data-help-tab="modes" role="tab" aria-selected="false">🗺️ Modes &amp; Voice</button>
+        </div>
 
-            <h2 style="margin-top: 14px;">🎛️ Aircraft Systems &amp; Special Ops</h2>
-            <dl class="key-list">
-              <div><dt><kbd>M</kbd> · <kbd>V</kbd> · <kbd>I</kbd></dt><dd>Master Battery · Avionics/HUD · Tap/Hold Starter</dd></div>
-              <div><dt><kbd>[</kbd> / <kbd>]</kbd></dt><dd>Flaps retract / extend (0° · 10° · 20° · 30°)</dd></div>
-              <div><dt><kbd>G</kbd> · <kbd>K</kbd></dt><dd>Landing Gear · Speedbrake (F/A-18 Hornet)</dd></div>
-              <div><dt><kbd>P</kbd> · <kbd>B</kbd></dt><dd>Toggle Parking Brake · Hold Wheel Brakes</dd></div>
-              <div><dt><kbd>U</kbd> / <kbd>J</kbd> · <kbd>T</kbd> / <kbd>Y</kbd></dt><dd>Fuel Mixture Rich/Cutoff · Elevator Pitch Trim</dd></div>
-              <div><dt><kbd>C</kbd></dt><dd>Fire Steam Catapult #1 on USS Fszoom Carrier</dd></div>
-            </dl>
-          </section>
+        <div class="help-tab-panel" data-help-panel="vr">
+          <div class="svg-diagram-card">
+            <svg viewBox="0 0 860 300" class="controller-svg" aria-label="Meta Quest Touch Left and Right Controller diagram">
+              <defs>
+                <linearGradient id="ctrlBody" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stop-color="#1e293b"/>
+                  <stop offset="100%" stop-color="#0f172a"/>
+                </linearGradient>
+              </defs>
+              <!-- Left Controller -->
+              <ellipse cx="290" cy="112" rx="68" ry="52" fill="none" stroke="#38bdf8" stroke-width="5" opacity="0.7"/>
+              <rect x="248" y="96" width="84" height="145" rx="34" fill="url(#ctrlBody)" stroke="#475569" stroke-width="2.5"/>
+              <circle cx="290" cy="134" r="19" fill="#0b1220" stroke="#38bdf8" stroke-width="2.5"/>
+              <circle cx="290" cy="134" r="8" fill="#38bdf8"/>
+              <circle cx="268" cy="176" r="10" fill="#1e293b" stroke="#fbbf24" stroke-width="2"/>
+              <text x="268" y="180" text-anchor="middle" fill="#fde68a" font-size="11" font-weight="800">Y</text>
+              <circle cx="304" cy="176" r="10" fill="#1e293b" stroke="#94a3b8" stroke-width="2"/>
+              <text x="304" y="180" text-anchor="middle" fill="#e2e8f0" font-size="11" font-weight="800">X</text>
+              <rect x="322" y="196" width="16" height="32" rx="7" fill="#0ea5e9"/>
+              <text x="290" y="274" text-anchor="middle" fill="#7dd3fc" font-size="14" font-weight="700">LEFT CONTROLLER</text>
 
-          <section class="panel">
-            <h2>🥽 Meta Quest 2 VR Controls</h2>
-            <dl class="key-list">
-              <div><dt>Trigger (Reach or Ray)</dt><dd>Grab Yoke/Stick, drag Throttle/Mixture/Trim, flip switches &amp; click 3D pins</dd></div>
-              <div><dt>Right Grip (Hold)</dt><dd>Push-to-Talk Voice (&quot;Go to London&quot;, &quot;Where am I?&quot;, &quot;Facts&quot;) — zero chime loop!</dd></div>
-              <div><dt>Left Grip (Tap)</dt><dd>Toggle Google-style Map Place Names overlay (scales with altitude!)</dd></div>
-              <div><dt>Left / Right Thumbsticks</dt><dd>Backup Rudder &amp; Throttle (L) · Backup Pitch &amp; Roll (R) · <strong>Autopilot:</strong> L ↕ Speed · R ↕ Height AGL</dd></div>
-              <div><dt>Right <kbd>A</kbd> · Right <kbd>B</kbd></dt><dd>Toggle Pure Map-Only View · Exit VR back to Screen</dd></div>
-              <div><dt>Left <kbd>X</kbd> · Left <kbd>Y</kbd> / Stick Click</dt><dd>Toggle Plane / Superman · Recenter seated view</dd></div>
-              <div><dt>Cockpit Side-Wall Buttons</dt><dd>Adjust Seat Height −/+ (floating VR card stays clean &amp; buttonless!)</dd></div>
-            </dl>
+              <!-- Left Callouts -->
+              <g font-size="12" fill="#e2e8f0" font-family="system-ui, sans-serif">
+                <line x1="252" y1="74" x2="188" y2="52" stroke="#38bdf8" stroke-width="1.5"/>
+                <text x="180" y="48" text-anchor="end" font-weight="700" fill="#7dd3fc">L Trigger</text>
+                <text x="180" y="64" text-anchor="end" fill="#94a3b8">Grab · Bushfire Drop · Boost</text>
 
-            <h2 style="margin-top: 14px;">🙌 Arms-Out &amp; 🦸 Superman Mode</h2>
-            <ul class="help-bullets">
-              <li><strong>VR (Controllers or Bare Hands):</strong> Hold arms out like wings — tilt left/right to bank, raise/lower to climb/dive, twist to yaw (up to <strong>500 km/h</strong> on props, faster in F/A-18). Pull <strong>Trigger</strong> for boost!</li>
-              <li><strong>🦸 Superman VR (No Plane):</strong> Touch <strong>both hands together</strong> in front = <strong>1000 km/h</strong> in hand direction · Hold <strong>Trigger</strong> = ramps <strong>2,000 → 100,000 km/h</strong> over 20s · Hands apart / by sides = <strong>Float in place</strong> (Joysticks fly 0–500 km/h forward/back, climb/descend &amp; turn) · Arms wide = <strong>Eagle Glide</strong> (up to <strong>500 km/h</strong>) · Right <kbd>A</kbd> = Pure Map · Right <kbd>B</kbd> = Exit VR · Left <kbd>X</kbd> = Toggle plane.</li>
-              <li><strong>🦸 Superman Desktop / Mac:</strong> <strong>Left-Drag</strong> = unlimited 360° look &amp; aim (where you look = where you go) · Hold <strong>Right-Click</strong> = fly straight where you look at <strong>1000 km/h</strong> (move mouse to carve/steer) · Hold <strong>Left+Right Click</strong> (or <strong>Middle-Click</strong>) = ramps <strong>2,000 → 100,000 km/h</strong> over 20s · <strong>Scroll Wheel</strong> = Super-Sight zoom (<strong>10°–105°</strong>, up to ~8×; press <kbd>0</kbd> to reset) · Keyboard backup: floats by default, <kbd>W</kbd>/<kbd>S</kbd> drift along look, <kbd>A</kbd>/<kbd>D</kbd> turn, <kbd>Q</kbd>/<kbd>E</kbd> strafe, <kbd>R</kbd>/<kbd>F</kbd> up/down, <kbd>Shift</kbd> = <strong>1000 km/h</strong>, hold <kbd>Shift</kbd>+<kbd>Space</kbd> / <kbd>Ctrl</kbd>+<kbd>Shift</kbd> = ramps <strong>2,000 → 100,000 km/h</strong>, <kbd>B</kbd> = cruise lock · <kbd>X</kbd> = toggle plane.</li>
-              <li><strong>🌍 Super-Superman Voice Travel:</strong> Click the top-right <strong>🎙️</strong> button (or press <kbd>L</kbd>) and say <em>"Go to London"</em> — or press <kbd>/</kbd> (or open <strong>⚙</strong>) to type any city, landmark, or street address. Climbs gracefully up to <strong>100 km</strong> (lower on short hops!), glides across continents up to <strong>130,000 km/min</strong> (shifting live sun across time zones), and drifts gently down as 3D buildings sharpen on arrival. Say <em>"Stop"</em> or press <kbd>Esc</kbd> to drop out anywhere!</li>
-              <li><strong>📍 Where Am I &amp; 💡 Interesting Facts:</strong> Say <em>"Where am I?"</em> or <em>"Tell me some interesting facts"</em> (or click <strong>📍 Where Am I</strong> / <strong>💡 Facts</strong> in <strong>⚙</strong>) to hear a clean spoken tour guide and drop large glowing 3D location pins directly on the landmarks below (active landmark glows gold!). Click any pin (or pull Trigger in VR) to inspect its fact. Say <em>"Another fact"</em>, <em>"Clear pins"</em>, or <em>"Stop talking"</em> anytime.</li>
-              <li><strong>Engine-Noise Mic (Optional):</strong> Enable mic and hum or roar <em>"vrrrroooom!"</em> for live voice-controlled throttle or Superman boost!</li>
-            </ul>
+                <line x1="271" y1="134" x2="188" y2="112" stroke="#38bdf8" stroke-width="1.5"/>
+                <text x="180" y="108" text-anchor="end" font-weight="700" fill="#7dd3fc">L Thumbstick</text>
+                <text x="180" y="124" text-anchor="end" fill="#94a3b8">Autopilot ↕ Speed · Click = Recenter</text>
 
-            <h2 style="margin-top: 14px;">🚀 Cold &amp; Dark, Carrier &amp; Bush Ops</h2>
-            <ul class="help-bullets">
-              <li><strong>Cold &amp; Dark Start (Strict):</strong> Flip <strong>Master (<kbd>M</kbd>)</strong> → <strong>Avionics (<kbd>V</kbd>)</strong> → push <strong>Mixture Rich (<kbd>U</kbd>)</strong> on props → tap/hold <strong>Starter (<kbd>I</kbd>)</strong> → release <strong>Park Brake (<kbd>P</kbd>)</strong>!</li>
-              <li><strong>🗺️ Famous Pathways (Autopilot):</strong> Pick any of 21 iconic routes (Great Wall, Silk Road, Kokoda Track, Great Ocean Road, Milford Track, Inca Trail, Amalfi Coast &amp; more) — or click <strong>+ Custom / Manage</strong> (or <strong>✏️ Custom</strong> in-flight) to edit the currently selected route (or build a blank one) and save your own Start → Waypoints → End routes locally! Adjust <strong>Speed</strong> &amp; <strong>Height AGL</strong> via HUD steppers, desktop keys <kbd>,</kbd>/<kbd>.</kbd> and <kbd>;</kbd>/<kbd>'</kbd>, or <strong>VR Left Stick ↕ (Speed) &amp; Right Stick ↕ (AGL)</strong>. Free-look anytime — or steer off the trail (grab stick / bank X / touch hands) to explore and autopilot smoothly guides you back! Voice: <em>"Fly the Great Wall"</em>, <em>"Fly faster"</em>, <em>"Fly higher"</em>, <em>"Pause autopilot"</em>.</li>
-              <li><strong>🔥 Bushfire Season (Water-Bomber):</strong> Hunt rising smoke plumes across 5 firelines! Line up the glowing ground CCIP reticle and press <kbd>Z</kbd> (or <kbd>Space</kbd> in cockpit / VR Left Trigger / voice <em>"Drop water"</em>) to release a salvo. Press <kbd>C</kbd> (or voice <em>"Switch to retardant"</em>) to toggle between <strong>Water + Wetting Agent</strong> and <strong>Phos-Chek Pink Fire Retardant</strong> (1.45× knockdown + 35s barrier). Skim low over water or fly through the glowing cyan <strong>RFS Refill Zone</strong> to reload!</li>
-              <li><strong>USS Fszoom Carrier:</strong> Push full throttle (&gt;85%) or press <kbd>C</kbd> / click <em>Catapult Launch</em>. On landing, follow the glowing port-side <strong>Fresnel "Meatball"</strong> and touch down across the 4 stern wires to trap!</li>
-              <li><strong>STOL Bush Strip:</strong> Extend full Flaps (<kbd>]</kbd>) in the Carbon Cub, touch down slow (~35 kt), and brake short to score your rollout distance in feet.</li>
-              <li><strong>ANC Engine Volume:</strong> Use the top-right 🔊 slider or Mute button to dial down engine roar so ATC radio chatter stays crystal clear.</li>
-            </ul>
-          </section>
+                <line x1="258" y1="176" x2="188" y2="170" stroke="#fbbf24" stroke-width="1.5"/>
+                <text x="180" y="166" text-anchor="end" font-weight="700" fill="#fde68a">Y / Wrist Badge</text>
+                <text x="180" y="182" text-anchor="end" fill="#94a3b8">Open VR Laser Quick Palette</text>
+
+                <line x1="304" y1="186" x2="188" y2="226" stroke="#94a3b8" stroke-width="1.5"/>
+                <text x="180" y="222" text-anchor="end" font-weight="700">X Button · L Grip</text>
+                <text x="180" y="238" text-anchor="end" fill="#94a3b8">Plane/Superman · Place Names</text>
+              </g>
+
+              <!-- Right Controller -->
+              <ellipse cx="570" cy="112" rx="68" ry="52" fill="none" stroke="#10b981" stroke-width="5" opacity="0.7"/>
+              <rect x="528" y="96" width="84" height="145" rx="34" fill="url(#ctrlBody)" stroke="#475569" stroke-width="2.5"/>
+              <circle cx="570" cy="134" r="19" fill="#0b1220" stroke="#10b981" stroke-width="2.5"/>
+              <circle cx="570" cy="134" r="8" fill="#10b981"/>
+              <circle cx="592" cy="176" r="10" fill="#1e293b" stroke="#f87171" stroke-width="2"/>
+              <text x="592" y="180" text-anchor="middle" fill="#fecaca" font-size="11" font-weight="800">B</text>
+              <circle cx="556" cy="176" r="10" fill="#1e293b" stroke="#34d399" stroke-width="2"/>
+              <text x="556" y="180" text-anchor="middle" fill="#a7f3d0" font-size="11" font-weight="800">A</text>
+              <rect x="522" y="196" width="16" height="32" rx="7" fill="#10b981"/>
+              <text x="570" y="274" text-anchor="middle" fill="#6ee7b7" font-size="14" font-weight="700">RIGHT CONTROLLER</text>
+
+              <!-- Right Callouts -->
+              <g font-size="12" fill="#e2e8f0" font-family="system-ui, sans-serif">
+                <line x1="608" y1="74" x2="672" y2="52" stroke="#10b981" stroke-width="1.5"/>
+                <text x="680" y="48" font-weight="700" fill="#6ee7b7">R Trigger (Laser Ray)</text>
+                <text x="680" y="64" fill="#94a3b8">Palette · Sliders · Plant 3D Pin · Grab</text>
+
+                <line x1="589" y1="134" x2="672" y2="112" stroke="#10b981" stroke-width="1.5"/>
+                <text x="680" y="108" font-weight="700" fill="#6ee7b7">R Thumbstick</text>
+                <text x="680" y="124" fill="#94a3b8">Autopilot ↕ Height AGL · Click = Recenter</text>
+
+                <line x1="556" y1="166" x2="672" y2="170" stroke="#34d399" stroke-width="1.5"/>
+                <text x="680" y="166" font-weight="700" fill="#a7f3d0">A · B Buttons</text>
+                <text x="680" y="182" fill="#94a3b8">Pure Map-Only View · Exit VR</text>
+
+                <line x1="538" y1="212" x2="672" y2="226" stroke="#10b981" stroke-width="1.5"/>
+                <text x="680" y="222" font-weight="700" fill="#6ee7b7">R Grip (Hold)</text>
+                <text x="680" y="238" fill="#94a3b8">Push-to-Talk Voice (zero chime loop!)</text>
+              </g>
+            </svg>
+          </div>
+          <div class="help-compact-grid">
+            <div class="panel"><strong>⚡ VR Quick Palette:</strong> Press <strong>Left Y</strong> or turn your left wrist toward your eyes and zap <strong>⚡ MENU</strong> to adjust Speed/AGL sliders, pick trails, switch Weather/Time/Units, toggle Water/Names/Plane, or Exit VR — headset stays ON.</div>
+            <div class="panel"><strong>📍 3D Terrain Waypoint Planting:</strong> Inside Palette → <em>Routes</em> or <em>World</em>, tap <strong>Plant 3D Pin</strong>. Your right laser turns gold — point at mountains/bridges &amp; pull Trigger to plant stops, then <strong>Save &amp; Fly</strong>!</div>
+            <div class="panel"><strong>🦸 Superman VR:</strong> Touch <strong>both fists together</strong> = <code>1,000 km/h</code> · Hold <strong>Trigger</strong> = ramps <code>2,000 → 100,000 km/h</code> over 20s · Arms wide = <strong>Eagle Glide</strong> · Hands apart = Hover (joysticks 0–500 km/h).</div>
+          </div>
+        </div>
+
+        <div class="help-tab-panel hidden" data-help-panel="desktop">
+          <div class="svg-diagram-card">
+            <svg viewBox="0 0 860 220" class="controller-svg" aria-label="Desktop Keyboard and Mouse diagram">
+              <!-- WASD Cluster -->
+              <g font-family="ui-monospace, monospace" font-weight="700" text-anchor="middle">
+                <rect x="44" y="42" width="44" height="40" rx="7" fill="#1e293b" stroke="#475569"/><text x="66" y="67" fill="#94a3b8" font-size="14">Q</text>
+                <rect x="94" y="42" width="44" height="40" rx="7" fill="#1e293b" stroke="#38bdf8"/><text x="116" y="67" fill="#e0f2fe" font-size="14">W</text>
+                <rect x="144" y="42" width="44" height="40" rx="7" fill="#1e293b" stroke="#475569"/><text x="166" y="67" fill="#94a3b8" font-size="14">E</text>
+                <rect x="44" y="88" width="44" height="40" rx="7" fill="#1e293b" stroke="#38bdf8"/><text x="66" y="113" fill="#e0f2fe" font-size="14">A</text>
+                <rect x="94" y="88" width="44" height="40" rx="7" fill="#1e293b" stroke="#38bdf8"/><text x="116" y="113" fill="#e0f2fe" font-size="14">S</text>
+                <rect x="144" y="88" width="44" height="40" rx="7" fill="#1e293b" stroke="#38bdf8"/><text x="166" y="113" fill="#e0f2fe" font-size="14">D</text>
+                <text x="116" y="156" fill="#7dd3fc" font-size="12" font-family="system-ui">WASD Pitch/Roll · Q/E Yaw</text>
+                <text x="116" y="174" fill="#94a3b8" font-size="11" font-family="system-ui">R/Shift + · F/Ctrl − Throttle</text>
+              </g>
+              <!-- Shortcut Chips -->
+              <g font-family="system-ui" font-size="12" fill="#e2e8f0">
+                <text x="275" y="42" font-weight="700" fill="#7dd3fc">QUICK KEYS</text>
+                <text x="275" y="68"><tspan fill="#fde68a" font-weight="700">1–4</tspan> Cockpit Views · <tspan fill="#fde68a" font-weight="700">C</tspan> Scenic Cam (Wingman/Orbit)</text>
+                <text x="275" y="92"><tspan fill="#fde68a" font-weight="700">, / .</tspan> AP Speed · <tspan fill="#fde68a" font-weight="700">; / '</tspan> AP Height AGL</text>
+                <text x="275" y="116"><tspan fill="#fde68a" font-weight="700">Z / Space</tspan> Fire Drop · <tspan fill="#fde68a" font-weight="700">C</tspan> Water ↔ Retardant</text>
+                <text x="275" y="140"><tspan fill="#fde68a" font-weight="700">L</tspan> Voice · <tspan fill="#fde68a" font-weight="700">/</tspan> Go To · <tspan fill="#fde68a" font-weight="700">N</tspan> Names · <tspan fill="#fde68a" font-weight="700">X</tspan> Plane</text>
+                <text x="275" y="164"><tspan fill="#fde68a" font-weight="700">O</tspan> Pure 3D · <tspan fill="#fde68a" font-weight="700">H</tspan> Help · <tspan fill="#fde68a" font-weight="700">+/−</tspan> Seat · <tspan fill="#fde68a" font-weight="700">Esc</tspan> Menu</text>
+              </g>
+              <!-- Mouse -->
+              <g>
+                <rect x="688" y="34" width="96" height="122" rx="44" fill="#1e293b" stroke="#38bdf8" stroke-width="2.5"/>
+                <line x1="736" y1="34" x2="736" y2="90" stroke="#475569" stroke-width="2"/>
+                <line x1="688" y1="90" x2="784" y2="90" stroke="#475569" stroke-width="2"/>
+                <rect x="729" y="50" width="14" height="28" rx="6" fill="#38bdf8"/>
+                <text x="736" y="178" text-anchor="middle" fill="#7dd3fc" font-size="12" font-weight="700">MOUSE (SUPERMAN)</text>
+                <text x="736" y="196" text-anchor="middle" fill="#94a3b8" font-size="11">L-Drag: Look · R: 1K · L+R/Mid: 100K · Wheel: 8×</text>
+              </g>
+            </svg>
+          </div>
+          <div class="help-compact-grid">
+            <div class="panel"><strong>Cold &amp; Dark (Strict):</strong> <kbd>M</kbd> Master → <kbd>V</kbd> Avionics → <kbd>U</kbd> Mixture Rich → <kbd>I</kbd> Starter → <kbd>P</kbd> Park Brake.</div>
+            <div class="panel"><strong>Aircraft Controls:</strong> <kbd>[</kbd>/<kbd>]</kbd> Flaps · <kbd>G</kbd> Gear · <kbd>K</kbd> Speedbrake · <kbd>T</kbd>/<kbd>Y</kbd> Trim · <kbd>B</kbd> Wheel Brakes.</div>
+            <div class="panel"><strong>Top-Left Gauge Icon:</strong> Hover to peek at Stats, Hover &amp; Route cards — click 📌 to pin open anytime!</div>
+          </div>
+        </div>
+
+        <div class="help-tab-panel hidden" data-help-panel="modes">
+          <div class="help-compact-grid">
+            <div class="panel"><h2>🗺️ Famous Pathways (Autopilot)</h2><p>21 global routes + custom 2D/3D route builder with <strong>glider-smooth 500 m forward envelope AGL</strong>, signature golden-hour/mist <strong>Trail Sky</strong> presets, shareable <code>#route=</code> links, and Wingman/Orbit scenic cameras!</p></div>
+            <div class="panel"><h2>🔥 Bushfire Season</h2><p>~100 real NSW green bushland &amp; historic fire GPS sites (plus live OSM forest lookup). Drop Water or Phos-Chek Pink Retardant (<kbd>Z</kbd> / VR L-Trigger), switch with <kbd>C</kbd>, skim water or hit the cyan RFS Refill Zone!</p></div>
+            <div class="panel"><h2>🌍 Voice Travel &amp; Tour Guide</h2><p>Press <kbd>L</kbd> (or hold VR R-Grip) and say <em>"Go to London"</em>, <em>"Where am I?"</em>, <em>"Interesting facts"</em>, <em>"Fly the Great Wall"</em>, <em>"Fly faster"</em>, <em>"Drop retardant"</em>, or <em>"Clear pins"</em>. Separate ATC &amp; Guide toggles!</p></div>
+          </div>
         </div>
 
         <footer class="modal-footer">
@@ -875,6 +888,7 @@
         <footer class="modal-footer">
           <div class="footer-status">Stored locally in this browser only (no account needed). Say <em>"Fly &lt;your route name&gt;"</em> anytime!</div>
           <div class="footer-buttons">
+            <button id="btn-pw-share" class="btn-ghost" type="button" data-tip="Copy a shareable link (#route=...) with all stops, speed &amp; height">🔗 Share Link</button>
             <button id="btn-pw-new" class="btn-ghost" type="button">+ New Blank</button>
             <button id="btn-pw-save" class="btn-ghost" type="button">💾 Save</button>
             <button id="btn-pw-save-fly" class="btn-primary" type="button">🚀 Save &amp; Fly</button>

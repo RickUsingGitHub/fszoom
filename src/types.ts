@@ -165,6 +165,8 @@ export type TilesQuality = 'ultra' | 'high' | 'balanced';
 
 export type UnitSystem = 'metric' | 'aviation' | 'imperial';
 
+export type ScenicCamMode = 'cockpit' | 'wingman' | 'orbit';
+
 export type WeatherMode = 'live' | 'clear' | 'partly_cloudy' | 'overcast' | 'rain' | 'storm';
 
 export type LightingMode = 'live' | 'sunrise' | 'day' | 'golden' | 'night' | 'custom';
@@ -212,6 +214,7 @@ export interface SimSettings {
   tilesQuality: TilesQuality;
   locationId: string;
   pathwayId: string;
+  pathwayAutoAtmosphere: boolean;
   customLat: number;
   customLon: number;
   customAltM: number;

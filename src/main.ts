@@ -16,6 +16,7 @@ import {
   LightingMode,
   LiveWeatherState,
   LocationRegionId,
+  ScenicCamMode,
   SimSettings,
   TilesQuality,
   UnitSystem,
@@ -26,8 +27,11 @@ import { AirTrafficManager, TrafficSummary } from './world/AirTrafficManager';
 import { BushfireManager, BushfireTelemetry } from './world/BushfireManager';
 import {
   computePathwayDistanceKm,
+  decodePathwayFromHash,
   deleteCustomPathway,
+  encodePathwayToShareUrl,
   FAMOUS_PATHWAYS,
+  getAllPathways,
   getPathwayById,
   loadCustomPathways,
   matchPathwayByQuery,
@@ -37,6 +41,7 @@ import {
 } from './world/FamousPathways';
 import { PathwayAutopilot, PathwayTelemetry } from './world/PathwayAutopilot';
 import { PathwayMapPicker } from './ui/PathwayMapPicker';
+import { VrPaletteAction, VrPaletteTab, VrQuickPalette } from './ui/VrQuickPalette';
 import {
   computeSolarState,
   fetchLiveWeather,
@@ -333,8 +338,8 @@ class VrStatusPlaque {
       ctx.font = '24px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
       ctx.fillText(
         pathwayActive
-          ? 'L-Stick ↕ AP Spd · R-Stick ↕ AP AGL · R-Grip: Voice · A: Map · B: Exit'
-          : 'Fists: 1000 · R-Grip: Voice · L-Grip: Names · A: Map · B: Exit',
+          ? 'L-Stick ↕ Spd · R-Stick ↕ AGL · L-Y: Palette · R-Grip: Voice'
+          : 'L-Y / Wrist: Palette · R-Grip: Voice · L-Grip: Names · B: Exit',
         36,
         268
       );
@@ -354,21 +359,21 @@ class VrStatusPlaque {
       ctx.font = '24px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
       ctx.fillText(
         pathwayActive
-          ? 'L-Stick ↕ AP Spd · R-Stick ↕ AP AGL · R-Grip: Voice · B: Exit'
-          : `${envLabel} · L-Grip: Map Names · R-Grip: Voice`,
+          ? 'L-Stick ↕ Spd · R-Stick ↕ AGL · L-Y: Palette · B: Exit'
+          : `${envLabel} · L-Y: Palette · R-Grip: Voice`,
         36,
         256
       );
     } else {
       ctx.fillStyle = '#f8fafc';
       ctx.font = 'bold 34px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
-      ctx.fillText(hint ? hint.slice(0, 48) : 'Side-Wall Btns: Seat −/+ · L-Grip: Names', 36, 156);
+      ctx.fillText(hint ? hint.slice(0, 48) : 'Side-Wall Btns: Seat −/+ · L-Y: Palette', 36, 156);
       ctx.fillStyle = '#cbd5e1';
       ctx.font = '26px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
       ctx.fillText(
         pathwayActive
-          ? 'L-Stick ↕ AP Spd · R-Stick ↕ AP AGL · R-Grip: Voice · B: Exit'
-          : 'A: Pure Map · B: Exit VR · X: Plane · Y/Stick: Recenter',
+          ? 'L-Stick ↕ Spd · R-Stick ↕ AGL · L-Y: Palette · B: Exit'
+          : 'L-Y/Wrist: Palette · L-Grip: Names · R-Grip: Voice · B: Exit',
         36,
         248
       );
@@ -569,6 +574,21 @@ class FszoomApp {
   private aircraftRig: AircraftRig | null = null;
   private vrPlaque: VrStatusPlaque;
   private vrGuideCard: VrGuideCard;
+  private vrQuickPalette: VrQuickPalette;
+  private vrPaletteTab: VrPaletteTab = 'quick';
+  private vrRoutePage = 0;
+  private vrPinPlantMode = false;
+  private vrPlantedPins: Array<{ wp: PathwayWaypoint; mesh: THREE.Group }> = [];
+  private vrPinGroup = new THREE.Group();
+  private vrPinHoverMarker: THREE.Mesh;
+  private vrPinPreviewLine: THREE.Line;
+  private vrWristMountedOn: THREE.Object3D | null = null;
+  private readonly _wristPos = new THREE.Vector3();
+  private readonly _wristQuat = new THREE.Quaternion();
+  private readonly _wristUp = new THREE.Vector3();
+  private readonly _camWorldPos = new THREE.Vector3();
+  private readonly _toCam = new THREE.Vector3();
+  private scenicCamMode: ScenicCamMode = 'cockpit';
   private speedLines: SpeedLinesEffect;
   private vrVignetteMesh: THREE.Mesh;
   private vrVignetteMat: THREE.MeshBasicMaterial;
@@ -634,6 +654,7 @@ class FszoomApp {
   private pwBuilderSummary = document.getElementById('pw-builder-summary')!;
   private pwSavedList = document.getElementById('pw-saved-list')!;
   private btnPwNew = document.getElementById('btn-pw-new') as HTMLButtonElement;
+  private btnPwShare = document.getElementById('btn-pw-share') as HTMLButtonElement;
   private btnPwSave = document.getElementById('btn-pw-save') as HTMLButtonElement;
   private btnPwSaveFly = document.getElementById('btn-pw-save-fly') as HTMLButtonElement;
   private pwMapContainer = document.getElementById('pw-map-container')!;
@@ -663,16 +684,19 @@ class FszoomApp {
   private chkCogGuideVoice = document.getElementById('chk-cog-guide-voice') as HTMLInputElement;
   private chkCogPlaceLabels = document.getElementById('chk-cog-place-labels') as HTMLInputElement;
   private chkCogAnimatedWater = document.getElementById('chk-cog-animated-water') as HTMLInputElement;
+  private chkCogPathwayAtmo = document.getElementById('chk-cog-pathway-atmo') as HTMLInputElement;
+  private chkPathwayAtmo = document.getElementById('chk-pathway-atmo') as HTMLInputElement;
   private cogPinned = false;
   private cogCloseTimer: number | null = null;
   private cameraViewsBar = document.getElementById('camera-views-bar')!;
   private skyTooltip = document.getElementById('sky-tooltip')!;
   private tooltipTarget: HTMLElement | null = null;
   private tooltipPinned = false;
-  private scenarioWrap = document.getElementById('scenario-select-wrap')!;
-  private scenarioTrigger = document.getElementById('scenario-trigger') as HTMLButtonElement;
-  private scenarioTriggerLabel = document.getElementById('scenario-trigger-label')!;
-  private scenarioMenu = document.getElementById('scenario-menu')!;
+  private scenarioGrid = document.getElementById('scenario-grid')!;
+  private pathwayAtmoTag = document.getElementById('pathway-atmo-tag')!;
+  private btnScenicCamFab = document.getElementById('btn-scenic-cam-fab') as HTMLButtonElement;
+  private btnApCam = document.getElementById('btn-ap-cam') as HTMLButtonElement;
+  private btnApShare = document.getElementById('btn-ap-share') as HTMLButtonElement;
   private armsHudPanel = document.getElementById('arms-hud-panel')!;
   private armsHudTitle = document.getElementById('arms-hud-title')!;
   private micBarFill = document.getElementById('mic-bar-fill')!;
@@ -970,6 +994,55 @@ class FszoomApp {
 
     this.vrPlaque = new VrStatusPlaque();
     this.vrGuideCard = new VrGuideCard();
+    this.vrQuickPalette = new VrQuickPalette({
+      tab: 'quick',
+      aircraftShortName: AIRCRAFT_CONFIGS[this.settings.aircraftId].shortName,
+      locationName: LOCATION_PRESETS[this.settings.locationId]?.name || 'Custom',
+      hideAircraft: this.settings.hideAircraft,
+      pureMapView: false,
+      enablePlaceLabels: this.settings.enablePlaceLabels,
+      enableAnimatedWater: this.settings.enableAnimatedWater,
+      enableAtcRadio: this.settings.enableAtcRadio,
+      enableGuideVoice: this.settings.enableGuideVoice,
+      pathwayScenarioActive: this.settings.launchScenario === 'pathway',
+      pathwayId: this.settings.pathwayId,
+      pathwayName: getPathwayById(this.settings.pathwayId).name,
+      pathwayPaused: false,
+      pathwayReversed: false,
+      pathwayAutoAtmosphere: this.settings.pathwayAutoAtmosphere,
+      targetSpeedKmh: getPathwayById(this.settings.pathwayId).defaultSpeedKmh,
+      targetAglM: getPathwayById(this.settings.pathwayId).defaultAglM,
+      pathways: [],
+      routePage: 0,
+      weatherMode: this.settings.weatherMode,
+      lightingMode: this.settings.lightingMode,
+      unitSystem: this.settings.unitSystem,
+      bushfireActive: false,
+      bushfireRetardant: false,
+      pinPlantMode: false,
+      plantedPinCount: 0
+    });
+    this.vrPinGroup.name = 'vr_planted_waypoints';
+    this.scene.add(this.vrPinGroup);
+    this.vrPinHoverMarker = new THREE.Mesh(
+      new THREE.RingGeometry(18, 34, 24),
+      new THREE.MeshBasicMaterial({
+        color: 0xfbbf24,
+        side: THREE.DoubleSide,
+        transparent: true,
+        opacity: 0.9
+      })
+    );
+    this.vrPinHoverMarker.rotation.x = -Math.PI / 2;
+    this.vrPinHoverMarker.visible = false;
+    this.vrPinGroup.add(this.vrPinHoverMarker);
+    this.vrPinPreviewLine = new THREE.Line(
+      new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]),
+      new THREE.LineBasicMaterial({ color: 0xfbbf24, transparent: true, opacity: 0.85 })
+    );
+    this.vrPinPreviewLine.visible = false;
+    this.vrPinGroup.add(this.vrPinPreviewLine);
+
     this.speedLines = new SpeedLinesEffect();
     this.interactor.xrRig.add(this.speedLines.root);
     this.interactor.setVrActionHooks({
@@ -1016,6 +1089,40 @@ class FszoomApp {
         if (this.settings.launchScenario === 'pathway') {
           this.pathwayAutopilot.adjustAglM(deltaM);
         }
+      },
+      onToggleVrPalette: () => {
+        this.toggleVrQuickPalette();
+      },
+      onVrPaletteRaycast: (raycaster, _handIdx, triggerDown, triggerJustPressed) => {
+        const res = this.vrQuickPalette.raycastAndHover(raycaster, triggerDown, triggerJustPressed);
+        if (res.action) {
+          this.handleVrPaletteAction(res.action);
+        }
+        return res.hit;
+      },
+      onVrWristBadgeRaycast: (raycaster) => {
+        if (!this.vrQuickPalette.wristBadgeMesh.visible) return false;
+        raycaster.far = 1.4;
+        return raycaster.intersectObject(this.vrQuickPalette.wristBadgeMesh, false).length > 0;
+      },
+      onVrTerrainPinHover: (raycaster) => {
+        if (!raycaster || !this.vrPinPlantMode) {
+          this.vrPinHoverMarker.visible = false;
+          return;
+        }
+        const hit = this.world.raycastTerrain(raycaster, 24000);
+        if (hit) {
+          this.vrPinHoverMarker.position.set(hit.x, hit.y + 8, hit.z);
+          this.vrPinHoverMarker.visible = true;
+        } else {
+          this.vrPinHoverMarker.visible = false;
+        }
+      },
+      onVrTerrainPinTrigger: (raycaster) => {
+        const hit = this.world.raycastTerrain(raycaster, 24000);
+        if (!hit) return false;
+        this.addVrPlantedWaypoint(hit);
+        return true;
       }
     });
     this.interactor.setLandmarkPinHooks(
@@ -1041,6 +1148,7 @@ class FszoomApp {
     this.initTooltips();
     this.initHudDrawer();
     this.initCogMenu();
+    this.loadSharedRouteFromHashIfPresent();
     this.syncUiFromSettings();
     this.detectWebXr();
 
@@ -1105,6 +1213,7 @@ class FszoomApp {
       tilesQuality: 'high',
       locationId: 'sydney',
       pathwayId: 'great_wall',
+      pathwayAutoAtmosphere: true,
       customLat: -33.8568,
       customLon: 151.2153,
       customAltM: 280
@@ -1234,37 +1343,66 @@ class FszoomApp {
       });
     });
 
-    // Custom Launch Scenario dropdown (with per-option hover tooltips!)
-    const closeScenarioMenu = () => {
-      this.scenarioMenu.classList.add('hidden');
-      this.scenarioTrigger.setAttribute('aria-expanded', 'false');
-      this.hideTooltip();
-    };
-    this.scenarioTrigger.addEventListener('click', (e) => {
-      e.stopPropagation();
-      const willOpen = this.scenarioMenu.classList.contains('hidden');
-      this.scenarioMenu.classList.toggle('hidden', !willOpen);
-      this.scenarioTrigger.setAttribute('aria-expanded', String(willOpen));
-      if (!willOpen) this.hideTooltip();
+    // 1-Click Quick-Launch Presets Bar
+    document.querySelectorAll('#quick-presets-bar .preset-chip').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const preset = (btn as HTMLElement).dataset.preset;
+        if (preset === 'superman') {
+          this.settings.flightMode = 'arms_out';
+          this.settings.hideAircraft = true;
+          this.settings.launchScenario = 'free_flight';
+        } else if (preset === 'pathway') {
+          this.settings.flightMode = 'cockpit_forgiving';
+          this.settings.hideAircraft = false;
+          this.settings.launchScenario = 'pathway';
+          const pw = this.pathwayAutopilot.loadPathway(this.settings.pathwayId);
+          this.applyPathwayAtmosphereIfEnabled(pw);
+        } else if (preset === 'bushfire') {
+          this.settings.aircraftId = 'bushplane';
+          this.settings.flightMode = 'cockpit_forgiving';
+          this.settings.hideAircraft = false;
+          this.settings.launchScenario = 'bushfire';
+        } else if (preset === 'carrier') {
+          this.settings.aircraftId = 'fighter';
+          this.settings.flightMode = 'cockpit_forgiving';
+          this.settings.hideAircraft = false;
+          this.settings.launchScenario = 'carrier';
+        } else if (preset === 'free') {
+          this.settings.aircraftId = 'cessna172';
+          this.settings.flightMode = 'cockpit_forgiving';
+          this.settings.hideAircraft = false;
+          this.settings.launchScenario = 'free_flight';
+        }
+        this.aircraftRig?.setAircraftVisible(!this.settings.hideAircraft);
+        this.interactor.setHideAircraft(this.settings.hideAircraft);
+        this.syncScenarioWorldObjects();
+        this.syncUiFromSettings();
+        this.saveSettings();
+        this.syncQuickPresetHighlights();
+      });
     });
-    this.scenarioMenu.querySelectorAll('.custom-select-option').forEach((optBtn) => {
-      optBtn.addEventListener('click', () => {
-        const val = (optBtn as HTMLElement).dataset.value as LaunchScenario;
+
+    // Icon-first Scenario Grid
+    this.scenarioGrid.querySelectorAll('.scenario-chip').forEach((chipBtn) => {
+      chipBtn.addEventListener('click', () => {
+        const val = (chipBtn as HTMLElement).dataset.value as LaunchScenario;
         this.settings.launchScenario = val;
         if (val === 'pathway') {
-          this.pathwayAutopilot.loadPathway(this.settings.pathwayId);
+          const pw = this.pathwayAutopilot.loadPathway(this.settings.pathwayId);
+          this.applyPathwayAtmosphereIfEnabled(pw);
         }
         this.syncScenarioUi();
         this.syncScenarioWorldObjects();
+        this.syncQuickPresetHighlights();
         this.saveSettings();
-        closeScenarioMenu();
       });
     });
 
     this.populatePathwaySelects();
     this.selectPathway.addEventListener('change', () => {
       this.settings.pathwayId = this.selectPathway.value;
-      this.pathwayAutopilot.loadPathway(this.settings.pathwayId);
+      const pw = this.pathwayAutopilot.loadPathway(this.settings.pathwayId);
+      this.applyPathwayAtmosphereIfEnabled(pw);
       this.syncScenarioUi();
       this.saveSettings();
     });
@@ -1296,11 +1434,58 @@ class FszoomApp {
       if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
       this.pathwayAutopilot.toggleReversed();
     });
-    document.addEventListener('pointerdown', (e) => {
-      if (this.scenarioMenu.classList.contains('hidden')) return;
-      if (e.target instanceof Node && this.scenarioWrap.contains(e.target)) return;
-      closeScenarioMenu();
+    this.btnApCam.addEventListener('click', () => {
+      if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+      this.cycleScenicCam();
     });
+    this.btnScenicCamFab.addEventListener('click', () => {
+      if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+      this.cycleScenicCam();
+    });
+    this.btnApShare.addEventListener('click', () => {
+      if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+      void this.copyShareUrlForPathway(getPathwayById(this.settings.pathwayId));
+    });
+    this.btnPwShare.addEventListener('click', () => {
+      if (this.draftWaypoints.length < 2) {
+        this.setPwStopStatus('Add at least 2 stops before sharing.', true);
+        return;
+      }
+      void this.copyShareUrlForPathway({
+        name: this.inputPwName.value.trim() || 'Shared Route',
+        defaultSpeedKmh: Number(this.inputPwSpeed.value) || 180,
+        defaultAglM: Number(this.inputPwAgl.value) || 180,
+        waypoints: this.draftWaypoints
+      });
+    });
+
+    // Visual SVG Help Tabs
+    document.querySelectorAll('.help-tab-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const tab = (btn as HTMLElement).dataset.helpTab;
+        document.querySelectorAll('.help-tab-btn').forEach((b) => {
+          const active = (b as HTMLElement).dataset.helpTab === tab;
+          b.classList.toggle('active', active);
+          b.setAttribute('aria-selected', String(active));
+        });
+        document.querySelectorAll('.help-tab-panel').forEach((p) => {
+          p.classList.toggle('hidden', (p as HTMLElement).dataset.helpPanel !== tab);
+        });
+      });
+    });
+
+    const syncPathwayAtmoToggle = (enabled: boolean) => {
+      this.settings.pathwayAutoAtmosphere = enabled;
+      this.chkPathwayAtmo.checked = enabled;
+      this.chkCogPathwayAtmo.checked = enabled;
+      if (enabled && this.settings.launchScenario === 'pathway') {
+        this.applyPathwayAtmosphereIfEnabled(getPathwayById(this.settings.pathwayId));
+      }
+      this.syncScenarioUi();
+      this.saveSettings();
+    };
+    this.chkPathwayAtmo.addEventListener('change', () => syncPathwayAtmoToggle(this.chkPathwayAtmo.checked));
+    this.chkCogPathwayAtmo.addEventListener('change', () => syncPathwayAtmoToggle(this.chkCogPathwayAtmo.checked));
 
     const chkCold = document.getElementById('chk-cold-dark') as HTMLInputElement;
     chkCold.addEventListener('change', () => {
@@ -1773,10 +1958,6 @@ class FszoomApp {
       if (e.code === 'Escape') {
         if (this.superTravel.active) {
           this.abortSuperTravel();
-        } else if (!this.scenarioMenu.classList.contains('hidden')) {
-          this.scenarioMenu.classList.add('hidden');
-          this.scenarioTrigger.setAttribute('aria-expanded', 'false');
-          this.hideTooltip();
         } else if (!this.pathwayBuilderModal.classList.contains('hidden')) {
           this.closePathwayBuilder();
         } else if (!this.apiKeyModal.classList.contains('hidden')) {
@@ -1861,6 +2042,7 @@ class FszoomApp {
         else if (e.code === 'Period') this.pathwayAutopilot.adjustSpeedKmh(25);
         else if (e.code === 'Semicolon') this.pathwayAutopilot.adjustAglM(-30);
         else if (e.code === 'Quote') this.pathwayAutopilot.adjustAglM(30);
+        else if (e.code === 'KeyC' && !e.repeat) this.cycleScenicCam();
       }
     });
   }
@@ -1884,6 +2066,9 @@ class FszoomApp {
     this.chkCogGuideVoice.checked = this.settings.enableGuideVoice;
     this.chkCogPlaceLabels.checked = this.settings.enablePlaceLabels;
     this.chkCogAnimatedWater.checked = this.settings.enableAnimatedWater;
+    this.chkPathwayAtmo.checked = this.settings.pathwayAutoAtmosphere;
+    this.chkCogPathwayAtmo.checked = this.settings.pathwayAutoAtmosphere;
+    this.syncQuickPresetHighlights();
     this.chkHide2dHud.checked = this.settings.hide2dHud;
     this.chkHideAircraft.checked = this.settings.hideAircraft;
     this.interactor.setHideAircraft(this.settings.hideAircraft);
@@ -2486,6 +2671,16 @@ class FszoomApp {
     this.btnHudPin.classList.toggle('hidden', !showBody);
     this.btnHudPin.classList.toggle('pinned', this.settings.hudDrawerPinned);
     this.btnHudPin.setAttribute('aria-pressed', String(this.settings.hudDrawerPinned));
+    this.vrQuickPalette.setVisible(false);
+    this.interactor.setVrPaletteOpen(false);
+    this.vrPinPlantMode = false;
+    this.interactor.setVrPinPlantMode(false);
+    this.scenicCamMode = 'cockpit';
+    this.interactor.setScenicCamMode('cockpit');
+    this.btnScenicCamFab.classList.toggle(
+      'hidden',
+      hide || this.settings.launchScenario !== 'pathway'
+    );
     this.cameraViewsBar.classList.toggle('hidden', hide || this.settings.flightMode === 'arms_out');
     this.topbarActions.classList.toggle('clean-mode', hide);
     if (hide) {
@@ -2612,9 +2807,10 @@ class FszoomApp {
   private rebuildAircraft(): void {
     if (this.aircraftRig) {
       this.aircraftRig.root.remove(this.interactor.xrRig);
-      // Detach reusable vrPlaque & vrGuideCard BEFORE disposing the old aircraft so their geometries/textures stay alive!
+      // Detach reusable VR cards BEFORE disposing the old aircraft so their geometries/textures stay alive!
       this.aircraftRig.root.remove(this.vrPlaque.root);
       this.aircraftRig.root.remove(this.vrGuideCard.root);
+      this.aircraftRig.root.remove(this.vrQuickPalette.root);
       this.scene.remove(this.aircraftRig.root);
       this.aircraftRig.dispose();
     }
@@ -2633,10 +2829,11 @@ class FszoomApp {
     ]);
     this.aircraftRig.root.add(this.interactor.xrRig);
 
-    // Mount VR Info Panel & Guide Card 45° overhead facing 45° down (out of the scenery!)
+    // Mount VR Info Panel, Guide Card & Quick Palette on aircraft root
     this.positionVrOverheadCards(cfg);
     this.aircraftRig.root.add(this.vrPlaque.root);
     this.aircraftRig.root.add(this.vrGuideCard.root);
+    this.aircraftRig.root.add(this.vrQuickPalette.root);
 
     this.physics.setAircraftAndMode(cfg, this.settings.flightMode);
     this.audio.configureAircraft(cfg);
@@ -3151,6 +3348,15 @@ class FszoomApp {
         this.openPathwayBuilder(pw.id);
       });
 
+      const shareBtn = document.createElement('button');
+      shareBtn.type = 'button';
+      shareBtn.className = 'seat-step-btn';
+      shareBtn.textContent = '🔗';
+      shareBtn.title = 'Copy shareable route link';
+      shareBtn.addEventListener('click', () => {
+        void this.copyShareUrlForPathway(pw);
+      });
+
       const delBtn = document.createElement('button');
       delBtn.type = 'button';
       delBtn.className = 'seat-step-btn';
@@ -3166,6 +3372,7 @@ class FszoomApp {
       });
 
       btns.appendChild(flyBtn);
+      btns.appendChild(shareBtn);
       btns.appendChild(editBtn);
       btns.appendChild(delBtn);
 
@@ -3215,6 +3422,7 @@ class FszoomApp {
     this.settings.launchScenario = 'pathway';
     const pw = this.pathwayAutopilot.loadPathway(pathwayId);
     const pose = this.pathwayAutopilot.getStartPose();
+    this.applyPathwayAtmosphereIfEnabled(pw);
     this.syncScenarioUi();
     this.saveSettings();
 
@@ -3227,23 +3435,375 @@ class FszoomApp {
     this.syncScenarioWorldObjects();
     this.refreshEnvironment(true);
     this.resetFlight();
-    this.fallbackBannerText = `🗺️ ${pw.name} · Autopilot Engaged`;
-    this.fallbackBannerTimer = 3.5;
+    this.fallbackBannerText = pw.atmosphereTag && this.settings.pathwayAutoAtmosphere
+      ? `🗺️ ${pw.name} · ✨ ${pw.atmosphereTag}`
+      : `🗺️ ${pw.name} · Autopilot Engaged`;
+    this.fallbackBannerTimer = 3.8;
+  }
+
+  private applyPathwayAtmosphereIfEnabled(pw: ReturnType<typeof getPathwayById>): void {
+    if (!this.settings.pathwayAutoAtmosphere || !pw.recommendedWeather) return;
+    this.settings.weatherMode = pw.recommendedWeather;
+    if (pw.recommendedLighting) this.settings.lightingMode = pw.recommendedLighting;
+    if (typeof pw.recommendedHour === 'number') this.settings.customTimeHour = pw.recommendedHour;
+    (document.getElementById('select-weather') as HTMLSelectElement).value = this.settings.weatherMode;
+    (document.getElementById('select-lighting') as HTMLSelectElement).value = this.settings.lightingMode;
+    (document.getElementById('input-time-slider') as HTMLInputElement).value = String(this.settings.customTimeHour);
+    this.refreshEnvironment(false);
+  }
+
+  private syncQuickPresetHighlights(): void {
+    const s = this.settings;
+    let active = '';
+    if (s.flightMode === 'arms_out' && s.hideAircraft) active = 'superman';
+    else if (s.launchScenario === 'pathway') active = 'pathway';
+    else if (s.launchScenario === 'bushfire') active = 'bushfire';
+    else if (s.launchScenario === 'carrier') active = 'carrier';
+    else if (s.launchScenario === 'free_flight') active = 'free';
+    document.querySelectorAll('#quick-presets-bar .preset-chip').forEach((el) => {
+      el.classList.toggle('active', (el as HTMLElement).dataset.preset === active);
+    });
+  }
+
+  private cycleScenicCam(): void {
+    const order: ScenicCamMode[] = ['cockpit', 'wingman', 'orbit'];
+    const next = order[(order.indexOf(this.scenicCamMode) + 1) % order.length];
+    this.scenicCamMode = next;
+    this.interactor.setScenicCamMode(next);
+    const label = next === 'wingman' ? 'Wingman' : next === 'orbit' ? 'Orbit' : 'Cockpit';
+    this.btnApCam.textContent = next === 'cockpit' ? '🎥 Cam' : `🎥 ${label}`;
+    this.fallbackBannerText = `🎥 Camera: ${label}`;
+    this.fallbackBannerTimer = 1.8;
+  }
+
+  private async copyShareUrlForPathway(pw: {
+    name: string;
+    defaultSpeedKmh: number;
+    defaultAglM: number;
+    waypoints: PathwayWaypoint[];
+  }): Promise<void> {
+    const url = encodePathwayToShareUrl(pw);
+    try {
+      await navigator.clipboard.writeText(url);
+      this.setPwStopStatus(`🔗 Share link copied for "${pw.name}"!`);
+      this.fallbackBannerText = `🔗 Share link copied: ${pw.name}`;
+      this.fallbackBannerTimer = 2.8;
+    } catch {
+      window.prompt('Copy this shareable route link:', url);
+    }
+  }
+
+  private loadSharedRouteFromHashIfPresent(): void {
+    const decoded = decodePathwayFromHash(window.location.hash);
+    if (!decoded) return;
+    const saved = saveCustomPathway({
+      id: null,
+      name: decoded.name,
+      defaultSpeedKmh: decoded.defaultSpeedKmh,
+      defaultAglM: decoded.defaultAglM,
+      waypoints: decoded.waypoints
+    });
+    this.settings.pathwayId = saved.id;
+    this.settings.launchScenario = 'pathway';
+    this.pathwayAutopilot.loadPathway(saved.id);
+    this.saveSettings();
+    this.populatePathwaySelects();
+    this.fallbackBannerText = `🔗 Loaded shared route: ${saved.name}`;
+    this.fallbackBannerTimer = 4.5;
+    try {
+      history.replaceState(null, '', window.location.pathname + window.location.search);
+    } catch {
+      // ignore history errors
+    }
+  }
+
+  private toggleVrQuickPalette(): void {
+    const next = !this.vrQuickPalette.visible;
+    this.vrQuickPalette.setVisible(next);
+    this.interactor.setVrPaletteOpen(next);
+    if (next) {
+      this.positionVrQuickPalette();
+      this.syncVrQuickPaletteState();
+    }
+  }
+
+  private positionVrQuickPalette(): void {
+    const head = this.interactor.getVrHeadRigPose();
+    const yaw = this.vrHudFollowInitialized ? this.vrHudFollowYaw : head.yaw;
+    const dirX = -Math.sin(yaw);
+    const dirZ = -Math.cos(yaw);
+    const dist = 0.68;
+    this.vrQuickPalette.root.position.set(
+      head.eyePos.x + dirX * dist,
+      head.eyePos.y - 0.04,
+      head.eyePos.z + dirZ * dist
+    );
+    this.vrQuickPalette.root.rotation.order = 'YXZ';
+    this.vrQuickPalette.root.rotation.set(0.05, yaw, 0);
+  }
+
+  private syncVrQuickPaletteState(): void {
+    const pw = getPathwayById(this.settings.pathwayId);
+    const allPws = getAllPathways().map((p) => ({
+      id: p.id,
+      name: p.name,
+      country: p.country,
+      isCustom: p.isCustom
+    }));
+    this.vrQuickPalette.setState({
+      tab: this.vrPaletteTab,
+      aircraftShortName: AIRCRAFT_CONFIGS[this.settings.aircraftId].shortName,
+      locationName: LOCATION_PRESETS[this.settings.locationId]?.name || 'Custom',
+      hideAircraft: this.settings.hideAircraft,
+      pureMapView: this.pureMapView,
+      enablePlaceLabels: this.settings.enablePlaceLabels,
+      enableAnimatedWater: this.settings.enableAnimatedWater,
+      enableAtcRadio: this.settings.enableAtcRadio,
+      enableGuideVoice: this.settings.enableGuideVoice,
+      pathwayScenarioActive: this.settings.launchScenario === 'pathway',
+      pathwayId: pw.id,
+      pathwayName: pw.name,
+      pathwayPaused: this.pathwayAutopilot.isPaused(),
+      pathwayReversed: this.pathwayAutopilot.isReversed(),
+      pathwayAutoAtmosphere: this.settings.pathwayAutoAtmosphere,
+      targetSpeedKmh: this.pathwayAutopilot.getTargetSpeedKmh(),
+      targetAglM: this.pathwayAutopilot.getTargetAglM(),
+      pathways: allPws,
+      routePage: this.vrRoutePage,
+      weatherMode: this.settings.weatherMode,
+      lightingMode: this.settings.lightingMode,
+      unitSystem: this.settings.unitSystem,
+      bushfireActive: this.settings.launchScenario === 'bushfire',
+      bushfireRetardant: this.bushfire.getPayloadType() === 'retardant',
+      pinPlantMode: this.vrPinPlantMode,
+      plantedPinCount: this.vrPlantedPins.length
+    });
+  }
+
+  private handleVrPaletteAction(action: VrPaletteAction): void {
+    switch (action.type) {
+      case 'tab':
+        this.vrPaletteTab = action.tab;
+        break;
+      case 'close':
+        this.vrQuickPalette.setVisible(false);
+        this.interactor.setVrPaletteOpen(false);
+        return;
+      case 'toggle_place_labels':
+        this.setPlaceLabelsEnabled(!this.settings.enablePlaceLabels);
+        break;
+      case 'toggle_water':
+        this.setAnimatedWaterEnabled(!this.settings.enableAnimatedWater);
+        break;
+      case 'toggle_hide_aircraft':
+        this.setHideAircraft(!this.settings.hideAircraft);
+        break;
+      case 'toggle_pure_map':
+        this.vrQuickPalette.setVisible(false);
+        this.interactor.setVrPaletteOpen(false);
+        this.setPureMapView(!this.pureMapView);
+        return;
+      case 'where_am_i':
+        this.vrQuickPalette.setVisible(false);
+        this.interactor.setVrPaletteOpen(false);
+        void this.handleWhereAmI();
+        return;
+      case 'facts':
+        this.vrQuickPalette.setVisible(false);
+        this.interactor.setVrPaletteOpen(false);
+        void this.handleInterestingFacts();
+        return;
+      case 'toggle_atc':
+        this.setAtcRadioEnabled(!this.settings.enableAtcRadio);
+        break;
+      case 'toggle_guide_voice':
+        this.setGuideVoiceEnabled(!this.settings.enableGuideVoice);
+        break;
+      case 'recenter':
+        this.interactor.requestSeatRecenter();
+        break;
+      case 'reset_flight':
+        this.resetFlight(this.renderer.xr.isPresenting);
+        break;
+      case 'cycle_aircraft': {
+        const order: AircraftId[] = ['cessna172', 'fighter', 'bushplane'];
+        const next = order[(order.indexOf(this.settings.aircraftId) + 1) % order.length];
+        this.settings.aircraftId = next;
+        this.saveSettings();
+        this.rebuildAircraft();
+        this.syncUiFromSettings();
+        break;
+      }
+      case 'exit_vr':
+        this.vrQuickPalette.setVisible(false);
+        this.interactor.setVrPaletteOpen(false);
+        void this.exitVrToScreen();
+        return;
+      case 'fire_toggle_payload':
+        this.bushfire.togglePayload();
+        this.syncFirePayloadBtn();
+        break;
+      case 'fire_next_wave':
+        this.bushfire.startNextWave(
+          this.physics.state.position,
+          this.physics.state.headingDeg,
+          (x, z) => this.world.sampleSurfaceAt(x, z)
+        );
+        break;
+      case 'set_speed':
+        this.pathwayAutopilot.setTargetSpeedKmh(action.kmh);
+        break;
+      case 'set_agl':
+        this.pathwayAutopilot.setTargetAglM(action.aglM);
+        break;
+      case 'toggle_ap_pause':
+        this.pathwayAutopilot.togglePaused();
+        break;
+      case 'toggle_ap_reverse':
+        this.pathwayAutopilot.toggleReversed();
+        break;
+      case 'toggle_pathway_atmo':
+        this.settings.pathwayAutoAtmosphere = !this.settings.pathwayAutoAtmosphere;
+        this.chkPathwayAtmo.checked = this.settings.pathwayAutoAtmosphere;
+        this.chkCogPathwayAtmo.checked = this.settings.pathwayAutoAtmosphere;
+        this.saveSettings();
+        if (this.settings.pathwayAutoAtmosphere && this.settings.launchScenario === 'pathway') {
+          this.applyPathwayAtmosphereIfEnabled(getPathwayById(this.settings.pathwayId));
+        }
+        break;
+      case 'toggle_pin_plant':
+        this.vrPinPlantMode = !this.vrPinPlantMode;
+        this.interactor.setVrPinPlantMode(this.vrPinPlantMode);
+        if (this.vrPinPlantMode) {
+          this.vrQuickPalette.setVisible(false);
+          this.interactor.setVrPaletteOpen(false);
+          this.fallbackBannerText = '📍 Pin Plant ON: point laser at terrain & pull Trigger (L-Y to finish)';
+          this.fallbackBannerTimer = 4.0;
+          return;
+        }
+        break;
+      case 'launch_pathway':
+        this.vrQuickPalette.setVisible(false);
+        this.interactor.setVrPaletteOpen(false);
+        this.launchPathwayById(action.id);
+        return;
+      case 'route_page':
+        this.vrRoutePage = action.page;
+        break;
+      case 'set_weather':
+        this.settings.weatherMode = action.mode;
+        (document.getElementById('select-weather') as HTMLSelectElement).value = action.mode;
+        this.saveSettings();
+        this.refreshEnvironment(true);
+        break;
+      case 'set_lighting':
+        this.settings.lightingMode = action.mode;
+        (document.getElementById('select-lighting') as HTMLSelectElement).value = action.mode;
+        this.saveSettings();
+        this.refreshEnvironment(false);
+        break;
+      case 'set_units':
+        this.settings.unitSystem = action.units;
+        this.saveSettings();
+        document.querySelectorAll('#cog-units-btns .unit-btn').forEach((el) => {
+          el.classList.toggle('active', (el as HTMLElement).dataset.units === action.units);
+        });
+        this.updateEnvBadges();
+        break;
+      case 'pin_undo':
+        this.undoVrPlantedWaypoint();
+        break;
+      case 'pin_clear':
+        this.clearVrPlantedWaypoints();
+        break;
+      case 'pin_save_fly':
+        if (this.vrPlantedPins.length >= 2) {
+          const wps = this.vrPlantedPins.map((p) => p.wp);
+          const saved = saveCustomPathway({
+            id: null,
+            name: `VR Route ${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`,
+            defaultSpeedKmh: this.pathwayAutopilot.getTargetSpeedKmh(),
+            defaultAglM: this.pathwayAutopilot.getTargetAglM(),
+            waypoints: wps
+          });
+          this.clearVrPlantedWaypoints();
+          this.vrPinPlantMode = false;
+          this.interactor.setVrPinPlantMode(false);
+          this.vrQuickPalette.setVisible(false);
+          this.interactor.setVrPaletteOpen(false);
+          this.populatePathwaySelects();
+          this.launchPathwayById(saved.id);
+          return;
+        }
+        break;
+    }
+    this.syncVrQuickPaletteState();
+  }
+
+  private addVrPlantedWaypoint(worldPt: THREE.Vector3): void {
+    const origin = this.world.getOriginCoords();
+    const cosLat = Math.max(0.1, Math.cos(THREE.MathUtils.degToRad(origin.lat)));
+    const lat = Math.round((origin.lat - worldPt.z / 111320) * 100000) / 100000;
+    const lon = Math.round((origin.lon + worldPt.x / (111320 * cosLat)) * 100000) / 100000;
+    const elevM = Math.max(0, Math.round(origin.baseElevationM + worldPt.y));
+    const idx = this.vrPlantedPins.length + 1;
+    const wp: PathwayWaypoint = { lat, lon, elevM, label: `Pin ${idx}` };
+
+    const g = new THREE.Group();
+    const pylon = new THREE.Mesh(
+      new THREE.CylinderGeometry(3, 6, 95, 8),
+      new THREE.MeshBasicMaterial({ color: 0xfbbf24, transparent: true, opacity: 0.8 })
+    );
+    pylon.position.y = 47.5;
+    const orb = new THREE.Mesh(
+      new THREE.SphereGeometry(18, 12, 10),
+      new THREE.MeshBasicMaterial({ color: 0xfef08a })
+    );
+    orb.position.y = 100;
+    g.add(pylon, orb);
+    g.position.copy(worldPt);
+    this.vrPinGroup.add(g);
+
+    this.vrPlantedPins.push({ wp, mesh: g });
+    this.rebuildVrPinLine();
+    this.fallbackBannerText = `📍 Planted Pin ${idx} (${elevM} m) — ${this.vrPlantedPins.length >= 2 ? 'L-Y → Save & Fly!' : 'Plant 1 more!'}`;
+    this.fallbackBannerTimer = 2.6;
+  }
+
+  private undoVrPlantedWaypoint(): void {
+    const popped = this.vrPlantedPins.pop();
+    if (!popped) return;
+    this.vrPinGroup.remove(popped.mesh);
+    popped.mesh.traverse((o) => {
+      if (o instanceof THREE.Mesh) {
+        o.geometry.dispose();
+        (o.material as THREE.Material).dispose();
+      }
+    });
+    this.rebuildVrPinLine();
+  }
+
+  private clearVrPlantedWaypoints(): void {
+    while (this.vrPlantedPins.length > 0) this.undoVrPlantedWaypoint();
+    this.vrPinHoverMarker.visible = false;
+  }
+
+  private rebuildVrPinLine(): void {
+    const pts = this.vrPlantedPins.map((p) =>
+      new THREE.Vector3(p.mesh.position.x, p.mesh.position.y + 100, p.mesh.position.z)
+    );
+    this.vrPinPreviewLine.geometry.dispose();
+    this.vrPinPreviewLine.geometry = new THREE.BufferGeometry().setFromPoints(
+      pts.length >= 2 ? pts : [new THREE.Vector3(), new THREE.Vector3()]
+    );
+    this.vrPinPreviewLine.visible = pts.length >= 2;
   }
 
   private syncScenarioUi(): void {
     const val = this.settings.launchScenario;
-    this.scenarioMenu.querySelectorAll('.custom-select-option').forEach((optEl) => {
-      const el = optEl as HTMLElement;
-      const isSelected = el.dataset.value === val;
-      el.classList.toggle('active', isSelected);
-      el.setAttribute('aria-selected', String(isSelected));
-      if (isSelected) {
-        this.scenarioTriggerLabel.textContent = el.textContent?.trim() || '';
-        if (el.dataset.tip) {
-          this.scenarioTrigger.dataset.tip = el.dataset.tip;
-        }
-      }
+    this.scenarioGrid.querySelectorAll('.scenario-chip').forEach((chipEl) => {
+      const el = chipEl as HTMLElement;
+      el.classList.toggle('active', el.dataset.value === val);
     });
     const isPathway = val === 'pathway';
     this.pathwayPickerWrap.classList.toggle('hidden', !isPathway);
@@ -3251,6 +3811,16 @@ class FszoomApp {
     this.selectPathway.value = pw.id;
     this.hudSelectPathway.value = pw.id;
     this.pathwayDesc.textContent = `${pw.country} — ${pw.description}`;
+    if (pw.atmosphereTag && this.settings.pathwayAutoAtmosphere) {
+      this.pathwayAtmoTag.textContent = `✨ ${pw.atmosphereTag}`;
+      this.pathwayAtmoTag.classList.remove('hidden');
+    } else {
+      this.pathwayAtmoTag.classList.add('hidden');
+    }
+    this.btnScenicCamFab.classList.toggle(
+      'hidden',
+      !isPathway || this.settings.hide2dHud || this.pureMapView || !this.simRunning
+    );
   }
 
   private syncFirePayloadBtn(): void {
@@ -4282,6 +4852,31 @@ class FszoomApp {
 
         this.vrPlaque.root.visible = inVr && !this.pureMapView;
         this.vrGuideCard.root.visible = inVr && !this.pureMapView && this.vrGuideCard.active;
+
+        // Left-wrist launcher badge (glows & becomes zappable when palm faces eyes!)
+        if (inVr && !this.pureMapView && !this.vrQuickPalette.visible) {
+          const leftCtrl = this.interactor.getControllerByHand('left');
+          if (leftCtrl && this.vrWristMountedOn !== leftCtrl) {
+            this.vrWristMountedOn?.remove(this.vrQuickPalette.wristBadgeMesh);
+            leftCtrl.add(this.vrQuickPalette.wristBadgeMesh);
+            this.vrQuickPalette.wristBadgeMesh.position.set(0.06, 0.055, 0.03);
+            this.vrQuickPalette.wristBadgeMesh.rotation.set(-0.55, 0.3, 0);
+            this.vrWristMountedOn = leftCtrl;
+          }
+          if (this.interactor.getLeftControllerWorldPose(this._wristPos, this._wristQuat)) {
+            this.camera.getWorldPosition(this._camWorldPos);
+            this._wristUp.set(0, 1, 0).applyQuaternion(this._wristQuat);
+            this._toCam.subVectors(this._camWorldPos, this._wristPos).normalize();
+            const lookingAtWrist = this._wristUp.dot(this._toCam) > 0.35;
+            this.vrQuickPalette.wristBadgeMesh.visible = true;
+            this.vrQuickPalette.drawWristBadge(lookingAtWrist);
+          }
+        } else {
+          this.vrQuickPalette.wristBadgeMesh.visible = false;
+        }
+        if (inVr && this.vrQuickPalette.visible) {
+          this.syncVrQuickPaletteState();
+        }
         if (inVr && !this.pureMapView) {
           const headPose = this.interactor.getVrHeadRigPose();
           if (!this.vrHudFollowInitialized) {
@@ -4701,7 +5296,7 @@ class FszoomApp {
       )} / ${formatDistanceKm(pwTel.totalKm, units, 1)}${nextStr}`;
       this.valApSpeed.textContent = formatSpeed(pwTel.targetSpeedKmh / 3.6, units);
       this.valApAlt.textContent = formatAltitude(pwTel.targetAglM, units);
-      this.btnApPause.textContent = pwTel.paused ? '▶ Resume' : '⏸ Pause';
+      this.btnApPause.textContent = pwTel.paused ? '▶' : '⏸';
       if (this.hudSelectPathway.value !== pwTel.pathwayId) {
         this.hudSelectPathway.value = pwTel.pathwayId;
       }

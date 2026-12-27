@@ -157,6 +157,10 @@ export class PathwayAutopilot {
   private groundInit = false;
   private terrainSampleAccum = 0;
   private sampledAheadY = 0;
+  private envelopeHoldBuffer: Array<{ t: number; y: number }> = [];
+  private envelopeClock = 0;
+  private currentVy = 0;
+  private smoothedPitchRad = 0;
   private status: PathwayStatus = 'on_route';
   private bannerText = '';
   private bannerTimer = 0;
@@ -246,6 +250,11 @@ export class PathwayAutopilot {
     this.paused = false;
     this.manualOverrideTimer = 0;
     this.apAuthority = 0.2;
+    this.groundInit = false;
+    this.envelopeHoldBuffer.length = 0;
+    this.envelopeClock = 0;
+    this.currentVy = 0;
+    this.smoothedPitchRad = 0;
     this.setBanner(
       this.reversed ? `⇄ Reversed: ${this.pathway.name}` : `⇄ Forward: ${this.pathway.name}`,
       2.6
@@ -266,6 +275,10 @@ export class PathwayAutopilot {
     this.apAuthority = 1.0;
     this.currentBankRad = 0;
     this.groundInit = false;
+    this.envelopeHoldBuffer.length = 0;
+    this.envelopeClock = 0;
+    this.currentVy = 0;
+    this.smoothedPitchRad = 0;
     this.status = 'on_route';
 
     const wps = this.getOrderedWaypoints();
@@ -303,6 +316,8 @@ export class PathwayAutopilot {
     this.originLon = lon;
     this.baseElevationM = baseElevationM;
     this.groundInit = false;
+    this.envelopeHoldBuffer.length = 0;
+    this.envelopeClock = 0;
     this.rebuildVisualPositions();
   }
 
@@ -627,17 +642,51 @@ export class PathwayAutopilot {
 
       const speedMps = this.targetSpeedKmh / 3.6;
 
-      // Forward terrain look-ahead sampling (throttled for zero VR stutter)
+      // 6-station forward 500 m rolling-max envelope scan (rides smoothly over canopies & rooftops!)
+      this.envelopeClock += dt;
       this.terrainSampleAccum += dt;
-      if (sampleSurfaceAt && this.terrainSampleAccum >= 0.15) {
+      if (sampleSurfaceAt && this.terrainSampleAccum >= 0.20) {
         this.terrainSampleAccum = 0;
         this._fwd.set(0, 0, -1).applyQuaternion(state.quaternion);
         const hLen = Math.hypot(this._fwd.x, this._fwd.z) || 1;
         const fx = this._fwd.x / hLen;
         const fz = this._fwd.z / hLen;
-        const s1 = sampleSurfaceAt(state.position.x + fx * 320, state.position.z + fz * 320);
-        const s2 = sampleSurfaceAt(state.position.x + fx * 650, state.position.z + fz * 650);
-        this.sampledAheadY = Math.max(groundY, s1 ?? groundY, s2 ?? groundY);
+        const spanScale = THREE.MathUtils.clamp(speedMps / 70, 1.0, 1.5);
+        const stations = [0, 100, 200, 300, 400, 500];
+        let corridorMaxY = groundY;
+        const followSpline = !this.completed && crossTrackM < 320;
+        for (let i = 0; i < stations.length; i++) {
+          const d = stations[i] * spanScale;
+          let sx: number;
+          let sz: number;
+          let sElevY = groundY;
+          if (followSpline) {
+            const sp = this.sampleAtDistance(this.curS + d);
+            sx = sp.x;
+            sz = sp.z;
+            sElevY = sp.elevM - this.baseElevationM;
+          } else {
+            sx = state.position.x + fx * d;
+            sz = state.position.z + fz * d;
+          }
+          const hitY = sampleSurfaceAt(sx, sz);
+          const stationY = Math.max(hitY ?? sElevY, sElevY);
+          if (stationY > corridorMaxY) corridorMaxY = stationY;
+        }
+        this.envelopeHoldBuffer.push({ t: this.envelopeClock, y: corridorMaxY });
+        while (
+          this.envelopeHoldBuffer.length > 0 &&
+          this.envelopeClock - this.envelopeHoldBuffer[0].t > 2.6
+        ) {
+          this.envelopeHoldBuffer.shift();
+        }
+        let peakHold = corridorMaxY;
+        for (let i = 0; i < this.envelopeHoldBuffer.length; i++) {
+          if (this.envelopeHoldBuffer[i].y > peakHold) {
+            peakHold = this.envelopeHoldBuffer[i].y;
+          }
+        }
+        this.sampledAheadY = peakHold;
       } else if (!sampleSurfaceAt) {
         this.sampledAheadY = groundY;
       }
@@ -670,8 +719,9 @@ export class PathwayAutopilot {
         this.smoothedGroundY = rawTargetFloor;
         this.groundInit = true;
       } else {
-        // Rise rapidly for approaching cliffs/ridges, descend gently over valleys
-        const rate = rawTargetFloor > this.smoothedGroundY ? 2.4 : 0.75;
+        // Silky glider-smooth envelope: only accelerate upward for genuinely steep cliffs (>90m ahead)
+        const riseRate = rawTargetFloor - this.smoothedGroundY > 90 ? 1.6 : 0.78;
+        const rate = rawTargetFloor > this.smoothedGroundY ? riseRate : 0.26;
         this.smoothedGroundY = THREE.MathUtils.lerp(
           this.smoothedGroundY,
           rawTargetFloor,
@@ -703,19 +753,33 @@ export class PathwayAutopilot {
         1 - Math.exp(-dt * 4.5)
       );
 
-      // Gentle vertical velocity to hug desired AGL
-      const maxClimb = Math.max(14, speedMps * 0.24);
-      const maxDescent = Math.max(12, speedMps * 0.20);
-      const desiredVy = THREE.MathUtils.clamp(
-        (desiredAltY - state.position.y) * 0.68,
+      // Jerk- & acceleration-limited vertical velocity (sailplane / airliner feel!)
+      const maxClimb = Math.max(12, speedMps * 0.22);
+      const maxDescent = Math.max(9, speedMps * 0.16);
+      const targetVy = THREE.MathUtils.clamp(
+        (desiredAltY - state.position.y) * 0.42,
         -maxDescent,
         maxClimb
       );
-      const desiredPitch = THREE.MathUtils.clamp(
-        Math.atan2(desiredVy, Math.max(18, speedMps)),
-        -0.22,
-        0.26
+      const maxVertAccel = 4.2;
+      const dv = THREE.MathUtils.clamp(
+        targetVy - this.currentVy,
+        -maxVertAccel * dt,
+        maxVertAccel * dt
       );
+      this.currentVy += dv;
+      const desiredVy = this.currentVy;
+      const rawPitch = THREE.MathUtils.clamp(
+        Math.atan2(desiredVy, Math.max(18, speedMps)),
+        -0.18,
+        0.22
+      );
+      this.smoothedPitchRad = THREE.MathUtils.lerp(
+        this.smoothedPitchRad,
+        rawPitch,
+        1 - Math.exp(-dt * 2.4)
+      );
+      const desiredPitch = this.smoothedPitchRad;
 
       this._targetEuler.set(desiredPitch, nextYaw, this.currentBankRad, 'YXZ');
       this._targetQuat.setFromEuler(this._targetEuler);
@@ -740,11 +804,12 @@ export class PathwayAutopilot {
         THREE.MathUtils.lerp(state.position.z, blendedZ, auth)
       );
 
-      // Safety ground floor cushion while AP has authority
-      const floorY = groundY + Math.max(30, this.targetAglM * 0.35);
+      // Emergency hard ground-clearance reflex so sudden cliffs never clip
+      const floorY = groundY + Math.max(28, this.targetAglM * 0.32);
       if (state.position.y < floorY) {
         state.position.y = THREE.MathUtils.lerp(state.position.y, floorY, auth);
         if (state.velocity.y < 0) state.velocity.y = 0;
+        this.currentVy = Math.max(this.currentVy, 2);
       }
 
       // Sync derived HUD metrics cleanly

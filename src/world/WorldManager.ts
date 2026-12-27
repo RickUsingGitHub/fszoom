@@ -1755,6 +1755,59 @@ if (uWaterEnabled > 0.5 && uWaterAltFade > 0.01) {
     return hits.length > 0 ? hits[0].point.y : null;
   }
 
+  public raycastTerrain(raycaster: THREE.Raycaster, maxDist = 25000): THREE.Vector3 | null {
+    raycaster.far = maxDist;
+    if (this.isUsingGoogleTiles && this.tilesRenderer) {
+      this.candidateScenes.length = 0;
+      for (const tile of this.tilesRenderer.visibleTiles) {
+        const scene = (tile as unknown as { engineData?: { scene?: THREE.Object3D } }).engineData?.scene;
+        if (!scene) continue;
+        this.tmpBox.setFromObject(scene);
+        if (raycaster.ray.intersectsBox(this.tmpBox)) {
+          this.candidateScenes.push(scene);
+        }
+      }
+      if (this.candidateScenes.length === 0) return null;
+      const hits = raycaster.intersectObjects(this.candidateScenes, true);
+      for (let i = 0; i < hits.length; i++) {
+        if (hits[i].distance >= 8) {
+          return hits[i].point.clone();
+        }
+      }
+      return null;
+    }
+
+    // Procedural Bay: fast ray-march with binary refinement against proceduralTerrainHeight
+    const orig = raycaster.ray.origin;
+    const dir = raycaster.ray.direction;
+    const limit = Math.min(maxDist, 8000);
+    const step = 30;
+    let prevT = 10;
+    for (let t = step; t <= limit; t += step) {
+      const px = orig.x + dir.x * t;
+      const py = orig.y + dir.y * t;
+      const pz = orig.z + dir.z * t;
+      const h = Math.max(0, this.proceduralTerrainHeight(px, pz));
+      if (py <= h) {
+        let lo = prevT;
+        let hi = t;
+        for (let k = 0; k < 6; k++) {
+          const mid = (lo + hi) * 0.5;
+          const mx = orig.x + dir.x * mid;
+          const my = orig.y + dir.y * mid;
+          const mz = orig.z + dir.z * mid;
+          if (my <= Math.max(0, this.proceduralTerrainHeight(mx, mz))) hi = mid;
+          else lo = mid;
+        }
+        const hx = orig.x + dir.x * hi;
+        const hz = orig.z + dir.z * hi;
+        return new THREE.Vector3(hx, Math.max(0, this.proceduralTerrainHeight(hx, hz)), hz);
+      }
+      prevT = t;
+    }
+    return null;
+  }
+
   public getOriginCoords(): { lat: number; lon: number; baseElevationM: number } {
     return {
       lat: this.currentOriginLat,

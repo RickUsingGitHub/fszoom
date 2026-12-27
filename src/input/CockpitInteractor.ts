@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { AircraftConfig, ControlInputs, FlightMode, FlightState, InteractiveControl } from '../types';
+import { AircraftConfig, ControlInputs, FlightMode, FlightState, InteractiveControl, ScenicCamMode } from '../types';
 import { ArmsOutInput, SupermanPose } from '../physics/FlightDynamics';
 
 interface GrabSession {
@@ -54,9 +54,17 @@ export class CockpitInteractor {
   private vrLiveHeadRelYaw = 0;
   private vrCalibYaw = 0;
   private recenterBtnWasDown = false;
+  private paletteBtnWasDown = false;
   private supermanToggleBtnWasDown = false;
   private pureMapBtnWasDown = false;
   private exitVrBtnWasDown = false;
+  private vrPaletteOpen = false;
+  private vrPinPlantMode = false;
+  private vrTriggerDown: [boolean, boolean] = [false, false];
+  private vrPinHoverAccum = 0;
+  private scenicCamMode: ScenicCamMode = 'cockpit';
+  private scenicOrbitAngle = 0;
+  private scenicSwayClock = 0;
   private lastHoveredId: string | null = null;
   private readonly _yAxis = new THREE.Vector3(0, 1, 0);
   private readonly _rawPos = new THREE.Vector3();
@@ -97,6 +105,16 @@ export class CockpitInteractor {
   private onVrFireDropEnd?: () => void;
   private onVrPathwaySpeedDelta?: (deltaKmh: number) => void;
   private onVrPathwayAglDelta?: (deltaM: number) => void;
+  private onToggleVrPalette?: () => void;
+  private onVrPaletteRaycast?: (
+    raycaster: THREE.Raycaster,
+    handIndex: number,
+    triggerDown: boolean,
+    triggerJustPressed: boolean
+  ) => boolean;
+  private onVrWristBadgeRaycast?: (raycaster: THREE.Raycaster) => boolean;
+  private onVrTerrainPinTrigger?: (raycaster: THREE.Raycaster, handIndex: number) => boolean;
+  private onVrTerrainPinHover?: (raycaster: THREE.Raycaster | null) => void;
   private vrPathwaySpeedAccum = 0;
   private vrPathwayAglAccum = 0;
   private vrPathwaySpeedHapticAccum = 0;
@@ -223,6 +241,16 @@ export class CockpitInteractor {
     onVrFireDropEnd?: () => void;
     onVrPathwaySpeedDelta?: (deltaKmh: number) => void;
     onVrPathwayAglDelta?: (deltaM: number) => void;
+    onToggleVrPalette?: () => void;
+    onVrPaletteRaycast?: (
+      raycaster: THREE.Raycaster,
+      handIndex: number,
+      triggerDown: boolean,
+      triggerJustPressed: boolean
+    ) => boolean;
+    onVrWristBadgeRaycast?: (raycaster: THREE.Raycaster) => boolean;
+    onVrTerrainPinTrigger?: (raycaster: THREE.Raycaster, handIndex: number) => boolean;
+    onVrTerrainPinHover?: (raycaster: THREE.Raycaster | null) => void;
   }): void {
     if (hooks.onToggleHideAircraft) this.onToggleHideAircraft = hooks.onToggleHideAircraft;
     if (hooks.onTogglePureMapView) this.onTogglePureMapView = hooks.onTogglePureMapView;
@@ -236,6 +264,56 @@ export class CockpitInteractor {
     if (hooks.onVrFireDropEnd) this.onVrFireDropEnd = hooks.onVrFireDropEnd;
     if (hooks.onVrPathwaySpeedDelta) this.onVrPathwaySpeedDelta = hooks.onVrPathwaySpeedDelta;
     if (hooks.onVrPathwayAglDelta) this.onVrPathwayAglDelta = hooks.onVrPathwayAglDelta;
+    if (hooks.onToggleVrPalette) this.onToggleVrPalette = hooks.onToggleVrPalette;
+    if (hooks.onVrPaletteRaycast) this.onVrPaletteRaycast = hooks.onVrPaletteRaycast;
+    if (hooks.onVrWristBadgeRaycast) this.onVrWristBadgeRaycast = hooks.onVrWristBadgeRaycast;
+    if (hooks.onVrTerrainPinTrigger) this.onVrTerrainPinTrigger = hooks.onVrTerrainPinTrigger;
+    if (hooks.onVrTerrainPinHover) this.onVrTerrainPinHover = hooks.onVrTerrainPinHover;
+  }
+
+  public setVrPaletteOpen(open: boolean): void {
+    this.vrPaletteOpen = open;
+    if (open) {
+      this.onVrTerrainPinHover?.(null);
+    }
+  }
+
+  public setVrPinPlantMode(active: boolean): void {
+    this.vrPinPlantMode = active;
+    if (!active) {
+      this.onVrTerrainPinHover?.(null);
+    }
+  }
+
+  public setScenicCamMode(mode: ScenicCamMode): void {
+    if (this.scenicCamMode !== mode) {
+      this.scenicCamMode = mode;
+      if (mode === 'cockpit') {
+        this.targetLookYaw = 0;
+        this.targetLookPitch = this.currentMode === 'arms_out' ? -0.02 : -0.18;
+      } else {
+        this.targetLookYaw = 0;
+        this.targetLookPitch = 0;
+      }
+    }
+  }
+
+  public getScenicCamMode(): ScenicCamMode {
+    return this.scenicCamMode;
+  }
+
+  public getControllerByHand(hand: 'left' | 'right'): THREE.Group | null {
+    const idx = this.controllerHandedness.indexOf(hand);
+    if (idx >= 0 && this.controllers[idx]) return this.controllers[idx];
+    return this.controllers[hand === 'left' ? 0 : 1] ?? null;
+  }
+
+  public getLeftControllerWorldPose(outPos: THREE.Vector3, outQuat: THREE.Quaternion): boolean {
+    const ctrl = this.getControllerByHand('left');
+    if (!ctrl || !this.renderer.xr.isPresenting) return false;
+    ctrl.getWorldPosition(outPos);
+    ctrl.getWorldQuaternion(outQuat);
+    return outPos.lengthSq() > 0.0001;
   }
 
   public setBushfireActive(active: boolean): void {
@@ -302,6 +380,10 @@ export class CockpitInteractor {
 
   public onExitVr(): void {
     this.xrRig.rotation.set(0, 0, 0);
+    this.scenicCamMode = 'cockpit';
+    this.vrPaletteOpen = false;
+    this.vrPinPlantMode = false;
+    this.vrTriggerDown = [false, false];
     this.lookYaw = 0;
     this.targetLookYaw = 0;
     this.lookPitch = this.currentMode === 'arms_out' ? -0.02 : -0.22;
@@ -313,6 +395,7 @@ export class CockpitInteractor {
   }
 
   public setDesktopCameraPreset(preset: DesktopCameraPreset, aircraftId: string): void {
+    this.scenicCamMode = 'cockpit';
     this.onCameraPresetChanged?.(preset);
     if (preset === 'pilot') {
       this.targetLookYaw = 0;
@@ -917,9 +1000,43 @@ export class CockpitInteractor {
   }
 
   private onVrGrabStart(handIndex: number): void {
+    if (handIndex === 0 || handIndex === 1) {
+      this.vrTriggerDown[handIndex] = true;
+    }
+    const ctrl = this.controllers[handIndex];
+    if (ctrl) {
+      this._tempMatrix.identity().extractRotation(ctrl.matrixWorld);
+      this.raycaster.ray.origin.setFromMatrixPosition(ctrl.matrixWorld);
+      this.raycaster.ray.direction.set(0, 0, -1).applyMatrix4(this._tempMatrix);
+
+      // Priority 1: VR Laser Quick Palette (blocks cockpit/superman behind it!)
+      if (this.vrPaletteOpen && this.onVrPaletteRaycast) {
+        if (this.onVrPaletteRaycast(this.raycaster, handIndex, true, true)) {
+          this.pulseHaptics(handIndex, 0.32, 18);
+          return;
+        }
+      }
+
+      // Priority 2: Wrist Launcher Badge on Left Controller
+      if (!this.vrPaletteOpen && this.onVrWristBadgeRaycast) {
+        if (this.onVrWristBadgeRaycast(this.raycaster)) {
+          this.onToggleVrPalette?.();
+          this.pulseHaptics(handIndex, 0.4, 24);
+          return;
+        }
+      }
+
+      // Priority 3: VR Laser Terrain Waypoint Planting mode
+      if (!this.vrPaletteOpen && this.vrPinPlantMode && this.onVrTerrainPinTrigger) {
+        if (this.onVrTerrainPinTrigger(this.raycaster, handIndex)) {
+          this.pulseHaptics(handIndex, 0.5, 35);
+          return;
+        }
+      }
+    }
+
     const panelOnly = this.currentMode === 'arms_out';
     const hit = this.raycastOrProximityFromController(handIndex, panelOnly);
-    const ctrl = this.controllers[handIndex];
     if (!hit) {
       if (this.onPinRaycast && ctrl) {
         this._tempMatrix.identity().extractRotation(ctrl.matrixWorld);
@@ -1014,6 +1131,9 @@ export class CockpitInteractor {
   }
 
   private onVrGrabEnd(handIndex: number): void {
+    if (handIndex === 0 || handIndex === 1) {
+      this.vrTriggerDown[handIndex] = false;
+    }
     if (this.vrDropHand === handIndex) {
       this.vrDropHand = null;
       this.onVrFireDropEnd?.();
@@ -1198,26 +1318,60 @@ export class CockpitInteractor {
       if (this.consumeOneShotKey('Digit4')) this.setDesktopCameraPreset('right', config.id);
 
       const camLerp = 1 - Math.exp(-dt * 9);
-      if (this.desktopSupermanActive) {
+      if (this.scenicCamMode === 'wingman' && !this.desktopSupermanActive) {
+        this.scenicSwayClock += dt;
+        this.lookYaw = THREE.MathUtils.lerp(this.lookYaw, this.targetLookYaw, camLerp);
+        this.lookPitch = THREE.MathUtils.lerp(this.lookPitch, this.targetLookPitch, camLerp);
+        const swayX = Math.sin(this.scenicSwayClock * 0.55) * 0.45;
+        const swayY = Math.cos(this.scenicSwayClock * 0.42) * 0.25;
+        this.xrRig.position.lerp(
+          this._v1.set(9.5 + swayX, 2.8 + swayY, 13.5),
+          1 - Math.exp(-dt * 4.5)
+        );
+        this.camera.rotation.order = 'YXZ';
+        this.camera.rotation.y = 0.26 + this.lookYaw;
+        this.camera.rotation.x = -0.09 + this.lookPitch;
+      } else if (this.scenicCamMode === 'orbit' && !this.desktopSupermanActive) {
+        this.scenicOrbitAngle += dt * 0.13;
+        this.lookYaw = THREE.MathUtils.lerp(this.lookYaw, this.targetLookYaw, camLerp);
+        this.lookPitch = THREE.MathUtils.lerp(this.lookPitch, this.targetLookPitch, camLerp);
+        const radius = 19.0;
+        const ang = this.scenicOrbitAngle + this.lookYaw;
+        const height = THREE.MathUtils.clamp(5.2 - this.lookPitch * 12, 1.5, 16);
+        const ox = Math.sin(ang) * radius;
+        const oz = Math.cos(ang) * radius;
+        this.xrRig.position.lerp(this._v1.set(ox, height, oz), 1 - Math.exp(-dt * 5.0));
+        this.camera.rotation.order = 'YXZ';
+        this.camera.rotation.y = ang;
+        this.camera.rotation.x = -Math.atan2(height - 0.6, radius);
+      } else if (this.desktopSupermanActive) {
         // Direct-look mode: camera stays locked forward while mouse-drag rotates FlightDynamics directly!
         this.lookYaw = 0;
         this.targetLookYaw = 0;
         this.lookPitch = 0;
         this.targetLookPitch = 0;
+        this.currentRigOffset.lerp(this.targetRigOffset, camLerp);
+        this.xrRig.position.set(
+          this.seatEyeOffset.x + this.currentRigOffset.x,
+          this.seatEyeOffset.y + this.seatHeightOffsetM + this.currentRigOffset.y,
+          this.seatEyeOffset.z + this.currentRigOffset.z
+        );
+        this.camera.rotation.order = 'YXZ';
+        this.camera.rotation.y = 0;
+        this.camera.rotation.x = 0;
       } else {
         this.lookYaw = THREE.MathUtils.lerp(this.lookYaw, this.targetLookYaw, camLerp);
         this.lookPitch = THREE.MathUtils.lerp(this.lookPitch, this.targetLookPitch, camLerp);
+        this.currentRigOffset.lerp(this.targetRigOffset, camLerp);
+        this.xrRig.position.set(
+          this.seatEyeOffset.x + this.currentRigOffset.x,
+          this.seatEyeOffset.y + this.seatHeightOffsetM + this.currentRigOffset.y,
+          this.seatEyeOffset.z + this.currentRigOffset.z
+        );
+        this.camera.rotation.order = 'YXZ';
+        this.camera.rotation.y = this.lookYaw;
+        this.camera.rotation.x = this.lookPitch;
       }
-      this.currentRigOffset.lerp(this.targetRigOffset, camLerp);
-
-      this.xrRig.position.set(
-        this.seatEyeOffset.x + this.currentRigOffset.x,
-        this.seatEyeOffset.y + this.seatHeightOffsetM + this.currentRigOffset.y,
-        this.seatEyeOffset.z + this.currentRigOffset.z
-      );
-      this.camera.rotation.order = 'YXZ';
-      this.camera.rotation.y = this.lookYaw;
-      this.camera.rotation.x = this.lookPitch;
     }
 
     // Handle moving the floating VR status panel in BOTH Arms-Out and Cockpit modes!
@@ -1249,6 +1403,7 @@ export class CockpitInteractor {
 
     // Toggle VR visual helpers based on mode (ALL hidden in Pure Map-Only View!)
     const inSupermanVr = inVr && mode === 'arms_out' && supermanMode && !pureMapView;
+    const forceRaysOn = inVr && !pureMapView && (this.vrPaletteOpen || this.vrPinPlantMode);
     for (let i = 0; i < 2; i++) {
       if (pureMapView) {
         this.handMeshes[i].visible = false;
@@ -1256,7 +1411,18 @@ export class CockpitInteractor {
         this.wingGuides[i].visible = false;
         this.controllerRays[i].visible = false;
       } else {
-        this.controllerRays[i].visible = inVr && (mode !== 'arms_out' || this.hoveredControl !== null);
+        const ray = this.controllerRays[i];
+        ray.visible = inVr && (mode !== 'arms_out' || this.hoveredControl !== null || forceRaysOn);
+        const rayMat = ray.material as THREE.LineBasicMaterial;
+        if (this.vrPinPlantMode && !this.vrPaletteOpen) {
+          ray.scale.set(1, 1, 12.0);
+          rayMat.color.setHex(0xfbbf24);
+          rayMat.opacity = 0.85;
+        } else {
+          ray.scale.set(1, 1, 1.0);
+          rayMat.color.setHex(i === 0 ? 0x38bdf8 : 0x10b981);
+          rayMat.opacity = this.vrPaletteOpen ? 0.92 : 0.65;
+        }
         this.handMeshes[i].visible = true;
         if (!inSupermanVr) {
           this.wingGuides[i].visible = inVr && mode === 'arms_out';
@@ -1268,13 +1434,46 @@ export class CockpitInteractor {
       }
     }
 
+    // Continuous laser hover & slider dragging on VR Quick Palette + throttled terrain pin hover
+    if (inVr && !pureMapView) {
+      if (this.vrPaletteOpen && this.onVrPaletteRaycast) {
+        let hitAny = false;
+        for (let i = 1; i >= 0; i--) {
+          const ctrl = this.controllers[i];
+          if (!ctrl) continue;
+          this._tempMatrix.identity().extractRotation(ctrl.matrixWorld);
+          this.raycaster.ray.origin.setFromMatrixPosition(ctrl.matrixWorld);
+          this.raycaster.ray.direction.set(0, 0, -1).applyMatrix4(this._tempMatrix);
+          if (this.onVrPaletteRaycast(this.raycaster, i, this.vrTriggerDown[i], false)) {
+            hitAny = true;
+            break;
+          }
+        }
+        void hitAny;
+      } else if (this.vrPinPlantMode && this.onVrTerrainPinHover) {
+        this.vrPinHoverAccum += dt;
+        if (this.vrPinHoverAccum >= 0.08) {
+          this.vrPinHoverAccum = 0;
+          const ctrl = this.getControllerByHand('right') || this.controllers[0];
+          if (ctrl) {
+            this._tempMatrix.identity().extractRotation(ctrl.matrixWorld);
+            this.raycaster.ray.origin.setFromMatrixPosition(ctrl.matrixWorld);
+            this.raycaster.ray.direction.set(0, 0, -1).applyMatrix4(this._tempMatrix);
+            this.onVrTerrainPinHover(this.raycaster);
+          }
+        }
+      }
+    }
+
     // Quest 2 L/R Controller Face Buttons:
     //   Right A (buttons[4]): Pure Map-Only View toggle
     //   Right B (buttons[5]): Exit VR back to Screen Version
     //   Left  X (buttons[4]): Toggle Plane / Superman (No Plane)
-    //   Left  Y (buttons[5]) or Either Thumbstick Click (buttons[3]): Recenter Seated View
+    //   Left  Y (buttons[5]): Toggle VR Laser Quick Palette!
+    //   Either Thumbstick Click (buttons[3]): Recenter Seated View
     const xrSessionRec = this.renderer.xr.getSession();
     let recenterPressed = false;
+    let palettePressed = false;
     let supermanTogglePressed = false;
     let pureMapPressed = false;
     let exitVrPressed = false;
@@ -1290,7 +1489,7 @@ export class CockpitInteractor {
           if (gp.buttons[5]?.pressed) exitVrPressed = true;
         } else if (source.handedness === 'left') {
           if (gp.buttons[4]?.pressed) supermanTogglePressed = true;
-          if (gp.buttons[5]?.pressed) recenterPressed = true;
+          if (gp.buttons[5]?.pressed) palettePressed = true;
         } else {
           if (gp.buttons[4]?.pressed) pureMapPressed = true;
           if (gp.buttons[5]?.pressed) exitVrPressed = true;
@@ -1302,6 +1501,12 @@ export class CockpitInteractor {
       this.pulseHaptics(-1, 0.45, 35);
     }
     this.recenterBtnWasDown = recenterPressed;
+
+    if (palettePressed && !this.paletteBtnWasDown) {
+      this.onToggleVrPalette?.();
+      this.pulseHaptics(0, 0.35, 22);
+    }
+    this.paletteBtnWasDown = palettePressed;
 
     if (supermanTogglePressed && !this.supermanToggleBtnWasDown) {
       this.onToggleHideAircraft?.();
@@ -1776,7 +1981,8 @@ export class CockpitInteractor {
     const micBoost = micEnabled ? THREE.MathUtils.clamp((micThrottle - 0.35) / 0.65, 0, 1) : 0;
 
     if (inVr) {
-      const panelInteracting = !pureMapView && (this.activeGrabs.size > 0 || this.hoveredControl !== null);
+      const panelInteracting =
+        !pureMapView && (this.vrPaletteOpen || this.activeGrabs.size > 0 || this.hoveredControl !== null);
       let triggerVal = 0;
       let leftStickX = 0;
       let leftStickYRaw = 0;
