@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
-    <title>Fszoom v1.9.2 — Flight Simulator Zoom (VR &amp; Desktop)</title>
+    <title>Fszoom v1.9.3 — Flight Simulator Zoom (VR &amp; Desktop)</title>
     <link
       rel="icon"
       type="image/svg+xml"
@@ -46,7 +46,7 @@
       <div id="hud-drawer-body" class="hud-drawer-body hidden">
         <div class="hud-card hud-telemetry">
         <div class="hud-title-row">
-          <span id="hud-version-badge" class="badge badge-muted">v1.5.9</span>
+          <span id="hud-version-badge" class="badge badge-muted">v1.9.3</span>
           <span id="hud-aircraft-name" class="badge">CESSNA 172</span>
           <span id="hud-mode-badge" class="badge badge-accent">COCKPIT · FORGIVING</span>
           <span id="hud-scenery-badge" class="badge badge-muted">PROCEDURAL BAY</span>
@@ -303,7 +303,7 @@
       <div class="modal-shell">
         <header class="modal-header">
           <div class="header-title-wrap">
-            <h1>Fszoom <span id="app-version-label" class="ver-tag">v1.9.2</span></h1>
+            <h1>Fszoom <span id="app-version-label" class="ver-tag">v1.9.3</span></h1>
             <p class="subtitle">Flight Simulator Zoom · WebXR &amp; Desktop</p>
             <span id="menu-status" class="menu-status-inline hidden"></span>
           </div>
@@ -710,7 +710,7 @@
               <div><dt>Trigger (Reach or Ray)</dt><dd>Grab Yoke/Stick, drag Throttle/Mixture/Trim, flip switches &amp; click 3D pins</dd></div>
               <div><dt>Right Grip (Hold)</dt><dd>Push-to-Talk Voice (&quot;Go to London&quot;, &quot;Where am I?&quot;, &quot;Facts&quot;) — zero chime loop!</dd></div>
               <div><dt>Left Grip (Tap)</dt><dd>Toggle Google-style Map Place Names overlay (scales with altitude!)</dd></div>
-              <div><dt>Left / Right Thumbsticks</dt><dd>Backup Rudder &amp; Throttle (L) · Backup Pitch &amp; Roll (R)</dd></div>
+              <div><dt>Left / Right Thumbsticks</dt><dd>Backup Rudder &amp; Throttle (L) · Backup Pitch &amp; Roll (R) · <strong>Autopilot:</strong> L ↕ Speed · R ↕ Height AGL</dd></div>
               <div><dt>Right <kbd>A</kbd> · Right <kbd>B</kbd></dt><dd>Toggle Pure Map-Only View · Exit VR back to Screen</dd></div>
               <div><dt>Left <kbd>X</kbd> · Left <kbd>Y</kbd> / Stick Click</dt><dd>Toggle Plane / Superman · Recenter seated view</dd></div>
               <div><dt>Cockpit Side-Wall Buttons</dt><dd>Adjust Seat Height −/+ (floating VR card stays clean &amp; buttonless!)</dd></div>
@@ -729,7 +729,7 @@
             <h2 style="margin-top: 14px;">🚀 Cold &amp; Dark, Carrier &amp; Bush Ops</h2>
             <ul class="help-bullets">
               <li><strong>Cold &amp; Dark Start (Strict):</strong> Flip <strong>Master (<kbd>M</kbd>)</strong> → <strong>Avionics (<kbd>V</kbd>)</strong> → push <strong>Mixture Rich (<kbd>U</kbd>)</strong> on props → tap/hold <strong>Starter (<kbd>I</kbd>)</strong> → release <strong>Park Brake (<kbd>P</kbd>)</strong>!</li>
-              <li><strong>🗺️ Famous Pathways (Autopilot):</strong> Pick any of 21 iconic routes (Great Wall, Silk Road, Kokoda Track, Great Ocean Road, Milford Track, Inca Trail, Amalfi Coast &amp; more) — or click <strong>+ Custom / Manage</strong> (or <strong>✏️ Custom</strong> in-flight) to build, name &amp; save your own Start → Waypoints → End routes locally! Use the HUD steppers or keys <kbd>,</kbd>/<kbd>.</kbd> (Speed) and <kbd>;</kbd>/<kbd>'</kbd> (Height AGL). Free-look anytime — or steer off the trail to explore and autopilot will smoothly guide you back onto the path when you let go! Voice: <em>"Fly the Great Wall"</em>, <em>"Fly faster"</em>, <em>"Fly higher"</em>, <em>"Pause autopilot"</em>.</li>
+              <li><strong>🗺️ Famous Pathways (Autopilot):</strong> Pick any of 21 iconic routes (Great Wall, Silk Road, Kokoda Track, Great Ocean Road, Milford Track, Inca Trail, Amalfi Coast &amp; more) — or click <strong>+ Custom / Manage</strong> (or <strong>✏️ Custom</strong> in-flight) to edit the currently selected route (or build a blank one) and save your own Start → Waypoints → End routes locally! Adjust <strong>Speed</strong> &amp; <strong>Height AGL</strong> via HUD steppers, desktop keys <kbd>,</kbd>/<kbd>.</kbd> and <kbd>;</kbd>/<kbd>'</kbd>, or <strong>VR Left Stick ↕ (Speed) &amp; Right Stick ↕ (AGL)</strong>. Free-look anytime — or steer off the trail (grab stick / bank X / touch hands) to explore and autopilot smoothly guides you back! Voice: <em>"Fly the Great Wall"</em>, <em>"Fly faster"</em>, <em>"Fly higher"</em>, <em>"Pause autopilot"</em>.</li>
               <li><strong>🔥 Bushfire Season (Water-Bomber):</strong> Hunt rising smoke plumes across 5 firelines! Line up the glowing ground CCIP reticle and press <kbd>Z</kbd> (or <kbd>Space</kbd> in cockpit / VR Left Trigger / voice <em>"Drop water"</em>) to release a salvo. Press <kbd>C</kbd> (or voice <em>"Switch to retardant"</em>) to toggle between <strong>Water + Wetting Agent</strong> and <strong>Phos-Chek Pink Fire Retardant</strong> (1.45× knockdown + 35s barrier). Skim low over water or fly through the glowing cyan <strong>RFS Refill Zone</strong> to reload!</li>
               <li><strong>USS Fszoom Carrier:</strong> Push full throttle (&gt;85%) or press <kbd>C</kbd> / click <em>Catapult Launch</em>. On landing, follow the glowing port-side <strong>Fresnel "Meatball"</strong> and touch down across the 4 stern wires to trap!</li>
               <li><strong>STOL Bush Strip:</strong> Extend full Flaps (<kbd>]</kbd>) in the Carbon Cub, touch down slow (~35 kt), and brake short to score your rollout distance in feet.</li>

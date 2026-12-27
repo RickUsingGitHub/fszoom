@@ -204,7 +204,8 @@ class VrStatusPlaque {
       altitudeM?: number;
       headingDeg?: number;
       verticalSpeedMps?: number;
-    }
+    },
+    pathwayActive = false
   ): void {
     this.accum += dt;
     if (this.accum < 0.08) return;
@@ -216,7 +217,7 @@ class VrStatusPlaque {
     const smSig = supermanInfo?.active
       ? `SM|${supermanInfo.pose}|${Math.round(supermanInfo.speedKmh / 2)}|${Math.round(supermanInfo.boostNorm * 10)}|${smUnits}|${Math.round(supermanInfo.altitudeM ?? 0)}|${Math.round(supermanInfo.headingDeg ?? 0)}|${Math.round((supermanInfo.verticalSpeedMps ?? 0) * 10)}`
       : '';
-    const sig = `${mode}|${smSig}|${hint}|${micEnabled}|${micBucket}|${warning}|${seatCm}|${envLabel}`;
+    const sig = `${mode}|${smSig}|${pathwayActive}|${hint}|${micEnabled}|${micBucket}|${warning}|${seatCm}|${envLabel}`;
     if (sig === this.lastSignature) return;
     this.lastSignature = sig;
 
@@ -330,7 +331,13 @@ class VrStatusPlaque {
 
       ctx.fillStyle = '#cbd5e1';
       ctx.font = '24px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
-      ctx.fillText('Fists: 1000 · R-Grip: Voice · L-Grip: Names · A: Map · B: Exit', 36, 268);
+      ctx.fillText(
+        pathwayActive
+          ? 'L-Stick ↕ AP Spd · R-Stick ↕ AP AGL · R-Grip: Voice · A: Map · B: Exit'
+          : 'Fists: 1000 · R-Grip: Voice · L-Grip: Names · A: Map · B: Exit',
+        36,
+        268
+      );
     } else if (mode === 'arms_out') {
       ctx.fillStyle = '#f1f5f9';
       ctx.font = 'bold 34px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
@@ -345,14 +352,26 @@ class VrStatusPlaque {
       ctx.fillRect(36, 158, 952 * THREE.MathUtils.clamp(micLevel, 0, 1), 46);
       ctx.fillStyle = '#cbd5e1';
       ctx.font = '24px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
-      ctx.fillText(`${envLabel} · L-Grip: Map Names · R-Grip: Voice`, 36, 256);
+      ctx.fillText(
+        pathwayActive
+          ? 'L-Stick ↕ AP Spd · R-Stick ↕ AP AGL · R-Grip: Voice · B: Exit'
+          : `${envLabel} · L-Grip: Map Names · R-Grip: Voice`,
+        36,
+        256
+      );
     } else {
       ctx.fillStyle = '#f8fafc';
       ctx.font = 'bold 34px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
       ctx.fillText(hint ? hint.slice(0, 48) : 'Side-Wall Btns: Seat −/+ · L-Grip: Names', 36, 156);
       ctx.fillStyle = '#cbd5e1';
       ctx.font = '26px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
-      ctx.fillText('A: Pure Map · B: Exit VR · X: Plane · Y/Stick: Recenter', 36, 248);
+      ctx.fillText(
+        pathwayActive
+          ? 'L-Stick ↕ AP Spd · R-Stick ↕ AP AGL · R-Grip: Voice · B: Exit'
+          : 'A: Pure Map · B: Exit VR · X: Plane · Y/Stick: Recenter',
+        36,
+        248
+      );
     }
 
     this.tex.needsUpdate = true;
@@ -987,6 +1006,16 @@ class FszoomApp {
       },
       onVrFireDropEnd: () => {
         this.vrFireDropHeld = false;
+      },
+      onVrPathwaySpeedDelta: (deltaKmh) => {
+        if (this.settings.launchScenario === 'pathway') {
+          this.pathwayAutopilot.adjustSpeedKmh(deltaKmh);
+        }
+      },
+      onVrPathwayAglDelta: (deltaM) => {
+        if (this.settings.launchScenario === 'pathway') {
+          this.pathwayAutopilot.adjustAglM(deltaM);
+        }
       }
     });
     this.interactor.setLandmarkPinHooks(
@@ -2841,11 +2870,22 @@ class FszoomApp {
       }
     }
 
-    if (this.draftWaypoints.length === 0 && !this.editingPathwayId) {
-      this.resetDraftPathway();
+    const selectedPw = getPathwayById(this.settings.pathwayId);
+    this.draftWaypoints = selectedPw.waypoints.map((w) => ({ ...w }));
+    this.inputPwSpeed.value = String(selectedPw.defaultSpeedKmh);
+    this.inputPwAgl.value = String(selectedPw.defaultAglM);
+    if (selectedPw.isCustom) {
+      this.editingPathwayId = selectedPw.id;
+      this.inputPwName.value = selectedPw.name;
+      this.setPwStopStatus(`Loaded "${selectedPw.name}" (${selectedPw.waypoints.length} stops) for editing.`);
     } else {
-      this.renderDraftStops();
+      this.editingPathwayId = null;
+      this.inputPwName.value = `${selectedPw.name} (Custom)`;
+      this.setPwStopStatus(
+        `Loaded "${selectedPw.name}" (${selectedPw.waypoints.length} stops) — edit stops & Save as your own route!`
+      );
     }
+    this.renderDraftStops();
     requestAnimationFrame(syncMapAfterOpen);
   }
 
@@ -4341,7 +4381,8 @@ class FszoomApp {
               altitudeM: this.physics.state.altitudeM,
               headingDeg: this.physics.state.headingDeg,
               verticalSpeedMps: this.physics.state.velocity.y
-            }
+            },
+            this.settings.launchScenario === 'pathway' && !this.pathwayAutopilot.isPaused()
           );
         }
       }

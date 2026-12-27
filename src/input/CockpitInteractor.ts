@@ -95,6 +95,12 @@ export class CockpitInteractor {
   private onTogglePlaceLabels?: () => void;
   private onVrFireDropStart?: () => void;
   private onVrFireDropEnd?: () => void;
+  private onVrPathwaySpeedDelta?: (deltaKmh: number) => void;
+  private onVrPathwayAglDelta?: (deltaM: number) => void;
+  private vrPathwaySpeedAccum = 0;
+  private vrPathwayAglAccum = 0;
+  private vrPathwaySpeedHapticAccum = 0;
+  private vrPathwayAglHapticAccum = 0;
   private bushfireActive = false;
   private vrDropHand: number | null = null;
   private controllerHandedness: Array<'left' | 'right' | 'none'> = ['none', 'none'];
@@ -215,6 +221,8 @@ export class CockpitInteractor {
     onTogglePlaceLabels?: () => void;
     onVrFireDropStart?: () => void;
     onVrFireDropEnd?: () => void;
+    onVrPathwaySpeedDelta?: (deltaKmh: number) => void;
+    onVrPathwayAglDelta?: (deltaM: number) => void;
   }): void {
     if (hooks.onToggleHideAircraft) this.onToggleHideAircraft = hooks.onToggleHideAircraft;
     if (hooks.onTogglePureMapView) this.onTogglePureMapView = hooks.onTogglePureMapView;
@@ -226,6 +234,8 @@ export class CockpitInteractor {
     if (hooks.onTogglePlaceLabels) this.onTogglePlaceLabels = hooks.onTogglePlaceLabels;
     if (hooks.onVrFireDropStart) this.onVrFireDropStart = hooks.onVrFireDropStart;
     if (hooks.onVrFireDropEnd) this.onVrFireDropEnd = hooks.onVrFireDropEnd;
+    if (hooks.onVrPathwaySpeedDelta) this.onVrPathwaySpeedDelta = hooks.onVrPathwaySpeedDelta;
+    if (hooks.onVrPathwayAglDelta) this.onVrPathwayAglDelta = hooks.onVrPathwayAglDelta;
   }
 
   public setBushfireActive(active: boolean): void {
@@ -238,6 +248,12 @@ export class CockpitInteractor {
 
   public setPathwayAutopilotActive(active: boolean): void {
     this.pathwayAutopilotActive = active;
+    if (!active) {
+      this.vrPathwaySpeedAccum = 0;
+      this.vrPathwayAglAccum = 0;
+      this.vrPathwaySpeedHapticAccum = 0;
+      this.vrPathwayAglHapticAccum = 0;
+    }
   }
 
   public setLandmarkPinHooks(
@@ -447,6 +463,10 @@ export class CockpitInteractor {
     this.pendingSteerYaw = 0;
     this.pendingSteerPitch = 0;
     this.supermanBoostHoldSec = 0;
+    this.vrPathwaySpeedAccum = 0;
+    this.vrPathwayAglAccum = 0;
+    this.vrPathwaySpeedHapticAccum = 0;
+    this.vrPathwayAglHapticAccum = 0;
     this.leftDownPinIdx = -1;
     if (this.lastHoveredPinIdx !== -1) {
       this.lastHoveredPinIdx = -1;
@@ -467,6 +487,10 @@ export class CockpitInteractor {
     this.pendingSteerYaw = 0;
     this.pendingSteerPitch = 0;
     this.supermanBoostHoldSec = 0;
+    this.vrPathwaySpeedAccum = 0;
+    this.vrPathwayAglAccum = 0;
+    this.vrPathwaySpeedHapticAccum = 0;
+    this.vrPathwayAglHapticAccum = 0;
     this.leftDownPinIdx = -1;
     if (this.lastHoveredPinIdx !== -1) {
       this.lastHoveredPinIdx = -1;
@@ -1307,7 +1331,7 @@ export class CockpitInteractor {
       }
       const arms = supermanMode
         ? this.computeSupermanInput(dt, inVr, micThrottle, micEnabled, pureMapView)
-        : this.computeArmsOutInput(inVr, micThrottle, micEnabled);
+        : this.computeArmsOutInput(dt, inVr, micThrottle, micEnabled);
       if (inSupermanVr && arms.superman) {
         const boostActive = arms.superman.boostNorm > 0.65;
         const orbHex =
@@ -1405,11 +1429,13 @@ export class CockpitInteractor {
       }
     }
 
-    // Quest 2 Touch Controller Thumbsticks (Rudder + Backup Flight Controls)
+    // Quest 2 Touch Controller Thumbsticks (Rudder + Backup Flight Controls, or AP Speed/AGL in Pathway Autopilot)
     let vrThumbPitch = 0;
     let vrThumbRoll = 0;
     let vrThumbYaw = 0;
     let vrThumbThrottleDelta = 0;
+    let leftStickYRaw = 0;
+    let rightStickYRaw = 0;
     const xrSession = this.renderer.xr.getSession();
     if (inVr && xrSession) {
       for (const source of xrSession.inputSources) {
@@ -1420,10 +1446,17 @@ export class CockpitInteractor {
         if (source.handedness === 'left') {
           vrThumbYaw = axX;
           vrThumbThrottleDelta = -axY;
+          leftStickYRaw = gp.axes[3];
         } else if (source.handedness === 'right') {
           vrThumbRoll = axX;
           vrThumbPitch = axY;
+          rightStickYRaw = gp.axes[3];
         }
+      }
+      if (this.pathwayAutopilotActive) {
+        this.applyVrPathwayThumbsticks(dt, leftStickYRaw, rightStickYRaw);
+        vrThumbThrottleDelta = 0;
+        vrThumbPitch = 0;
       }
     }
 
@@ -1568,7 +1601,58 @@ export class CockpitInteractor {
     return false;
   }
 
+  private applyVrPathwayThumbsticks(
+    dt: number,
+    leftStickYRaw: number,
+    rightStickYRaw: number
+  ): void {
+    const DEADZONE = 0.22;
+    const shape = (raw: number): number => {
+      const mag = Math.abs(raw);
+      if (mag <= DEADZONE) return 0;
+      const norm = THREE.MathUtils.clamp((mag - DEADZONE) / (1 - DEADZONE), 0, 1);
+      return Math.sign(raw) * Math.pow(norm, 1.5);
+    };
+
+    const shapedL = shape(-leftStickYRaw);
+    if (shapedL === 0) {
+      this.vrPathwaySpeedAccum = 0;
+    } else {
+      this.vrPathwaySpeedAccum += shapedL * 180 * dt;
+      if (Math.abs(this.vrPathwaySpeedAccum) >= 5) {
+        const step = Math.trunc(this.vrPathwaySpeedAccum / 5) * 5;
+        this.vrPathwaySpeedAccum -= step;
+        this.onVrPathwaySpeedDelta?.(step);
+        this.vrPathwaySpeedHapticAccum += Math.abs(step);
+        if (this.vrPathwaySpeedHapticAccum >= 25) {
+          this.vrPathwaySpeedHapticAccum %= 25;
+          const leftIdx = this.controllerHandedness.indexOf('left');
+          this.pulseHaptics(leftIdx, 0.12, 16);
+        }
+      }
+    }
+
+    const shapedR = shape(-rightStickYRaw);
+    if (shapedR === 0) {
+      this.vrPathwayAglAccum = 0;
+    } else {
+      this.vrPathwayAglAccum += shapedR * 160 * dt;
+      if (Math.abs(this.vrPathwayAglAccum) >= 5) {
+        const step = Math.trunc(this.vrPathwayAglAccum / 5) * 5;
+        this.vrPathwayAglAccum -= step;
+        this.onVrPathwayAglDelta?.(step);
+        this.vrPathwayAglHapticAccum += Math.abs(step);
+        if (this.vrPathwayAglHapticAccum >= 30) {
+          this.vrPathwayAglHapticAccum %= 30;
+          const rightIdx = this.controllerHandedness.indexOf('right');
+          this.pulseHaptics(rightIdx, 0.12, 16);
+        }
+      }
+    }
+  }
+
   private computeArmsOutInput(
+    dt: number,
     inVr: boolean,
     micThrottle: number,
     micEnabled: boolean
@@ -1604,11 +1688,20 @@ export class CockpitInteractor {
 
       const xrSession = this.renderer.xr.getSession();
       if (xrSession) {
+        let leftY = 0;
+        let rightY = 0;
         for (const src of xrSession.inputSources) {
           const gp = src.gamepad;
           if (gp && gp.buttons[0]?.pressed) {
             manualBoost = Math.max(manualBoost, gp.buttons[0].value || 1);
           }
+          if (this.pathwayAutopilotActive && gp && gp.axes.length >= 4) {
+            if (src.handedness === 'left') leftY = gp.axes[3];
+            else if (src.handedness === 'right') rightY = gp.axes[3];
+          }
+        }
+        if (this.pathwayAutopilotActive) {
+          this.applyVrPathwayThumbsticks(dt, leftY, rightY);
         }
       }
     } else {
@@ -1799,21 +1892,30 @@ export class CockpitInteractor {
         targetSpeedMps = THREE.MathUtils.lerp(GLIDE_CRUISE_MPS, GLIDE_BOOST_MPS, boostNorm);
       } else {
         this.supermanBoostHoldSec = 0;
-        const curveStick = (raw: number, deadzone = 0.12, power = 1.85): number => {
-          const mag = Math.abs(raw);
-          if (mag <= deadzone) return 0;
-          const norm = THREE.MathUtils.clamp((mag - deadzone) / (1 - deadzone), 0, 1);
-          return Math.sign(raw) * Math.pow(norm, power);
-        };
-        const JOYSTICK_MAX_MPS = 500 / 3.6;   // 500 km/h forward/back
-        const JOYSTICK_CLIMB_MPS = 360 / 3.6; // 360 km/h vertical climb/descend
-        targetSpeedMps = 0;
-        hoverClimbMps = curveStick(-leftStickYRaw) * JOYSTICK_CLIMB_MPS;
-        const fwdSpeedMps = curveStick(-rightStickYRaw) * JOYSTICK_MAX_MPS;
-        // Move forward/back along the direction your VR head is facing horizontally!
-        hoverDriftForwardMps = Math.cos(this.vrLiveHeadYaw) * fwdSpeedMps;
-        hoverDriftRightMps = -Math.sin(this.vrLiveHeadYaw) * fwdSpeedMps;
-        hoverTurnRate = rightStickX !== 0 ? rightStickX : leftStickX;
+        if (this.pathwayAutopilotActive) {
+          this.applyVrPathwayThumbsticks(dt, leftStickYRaw, rightStickYRaw);
+          targetSpeedMps = 0;
+          hoverClimbMps = 0;
+          hoverDriftForwardMps = 0;
+          hoverDriftRightMps = 0;
+          hoverTurnRate = rightStickX !== 0 ? rightStickX : leftStickX;
+        } else {
+          const curveStick = (raw: number, deadzone = 0.12, power = 1.85): number => {
+            const mag = Math.abs(raw);
+            if (mag <= deadzone) return 0;
+            const norm = THREE.MathUtils.clamp((mag - deadzone) / (1 - deadzone), 0, 1);
+            return Math.sign(raw) * Math.pow(norm, power);
+          };
+          const JOYSTICK_MAX_MPS = 500 / 3.6;   // 500 km/h forward/back
+          const JOYSTICK_CLIMB_MPS = 360 / 3.6; // 360 km/h vertical climb/descend
+          targetSpeedMps = 0;
+          hoverClimbMps = curveStick(-leftStickYRaw) * JOYSTICK_CLIMB_MPS;
+          const fwdSpeedMps = curveStick(-rightStickYRaw) * JOYSTICK_MAX_MPS;
+          // Move forward/back along the direction your VR head is facing horizontally!
+          hoverDriftForwardMps = Math.cos(this.vrLiveHeadYaw) * fwdSpeedMps;
+          hoverDriftRightMps = -Math.sin(this.vrLiveHeadYaw) * fwdSpeedMps;
+          hoverTurnRate = rightStickX !== 0 ? rightStickX : leftStickX;
+        }
       }
 
       // Quest 2 tactile feedback for 2000 km/h Mach 1.6 dash!
