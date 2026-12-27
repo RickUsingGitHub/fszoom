@@ -3928,6 +3928,9 @@ class FszoomApp {
         } else {
         const catapultKey = this.interactor.consumeOneShotKey('KeyC');
         const supermanActive = this.isSupermanActive();
+        this.interactor.setPathwayAutopilotActive(
+          this.settings.launchScenario === 'pathway' && !this.pathwayAutopilot.isPaused()
+        );
         const { armsInput } = this.interactor.update(
           dt,
           this.settings.flightMode,

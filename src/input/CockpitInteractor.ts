@@ -113,6 +113,7 @@ export class CockpitInteractor {
   private desktopCruiseLocked = false;
   private desktopSupermanActive = false;
   private superTravelActive = false;
+  private pathwayAutopilotActive = false;
   private hideAircraftDesktop = false;
   private mouseLeftDown = false;
   private mouseRightDown = false;
@@ -232,6 +233,10 @@ export class CockpitInteractor {
       this.vrDropHand = null;
       this.onVrFireDropEnd?.();
     }
+  }
+
+  public setPathwayAutopilotActive(active: boolean): void {
+    this.pathwayAutopilotActive = active;
   }
 
   public setLandmarkPinHooks(
@@ -722,6 +727,10 @@ export class CockpitInteractor {
           // Unlimited 360° yaw — no ±180° wall!
           this.targetLookYaw -= e.movementX * lookSens;
           this.targetLookPitch = THREE.MathUtils.clamp(this.targetLookPitch - e.movementY * lookSens, -1.48, 1.48);
+        } else if (this.pathwayAutopilotActive) {
+          // Extra-wide cockpit sightseeing free-look while Autopilot flies the pathway!
+          this.targetLookYaw = THREE.MathUtils.clamp(this.targetLookYaw - e.movementX * lookSens, -2.35, 2.35);
+          this.targetLookPitch = THREE.MathUtils.clamp(this.targetLookPitch - e.movementY * lookSens, -1.15, 1.05);
         } else {
           this.targetLookYaw = THREE.MathUtils.clamp(this.targetLookYaw - e.movementX * lookSens, -1.65, 1.65);
           this.targetLookPitch = THREE.MathUtils.clamp(this.targetLookPitch - e.movementY * lookSens, -1.05, 0.95);
@@ -1080,7 +1089,7 @@ export class CockpitInteractor {
     const inVr = this.renderer.xr.isPresenting;
     this.superTravelActive = false;
 
-    const nextDesktopSuperman = supermanMode && !inVr;
+    const nextDesktopSuperman = supermanMode && !inVr && !this.pathwayAutopilotActive;
     if (nextDesktopSuperman !== this.desktopSupermanActive) {
       if (nextDesktopSuperman) {
         // Fold any existing free-look offset seamlessly into direct Superman orientation (zero snap!)
@@ -1572,8 +1581,8 @@ export class CockpitInteractor {
       const kbYaw =
         (this.keysPressed.has('KeyE') ? 1 : 0) - (this.keysPressed.has('KeyQ') ? 1 : 0);
 
-      pitch = kbPitch !== 0 ? kbPitch : this.mouseArmsPitch * 0.75;
-      roll = kbRoll !== 0 ? kbRoll : this.mouseArmsRoll * 0.85;
+      pitch = kbPitch !== 0 ? kbPitch : this.pathwayAutopilotActive ? 0 : this.mouseArmsPitch * 0.75;
+      roll = kbRoll !== 0 ? kbRoll : this.pathwayAutopilotActive ? 0 : this.mouseArmsRoll * 0.85;
       yaw = kbYaw;
       if (this.keysPressed.has('Space') || this.keysPressed.has('ShiftLeft')) {
         manualBoost = 1;
@@ -1794,8 +1803,9 @@ export class CockpitInteractor {
       if (this.consumeOneShotKey('KeyB')) {
         this.desktopCruiseLocked = !this.desktopCruiseLocked;
       }
-      const mouseCruise = this.mouseRightDown;
-      const mouseBoost = (this.mouseRightDown && this.mouseLeftDown) || this.mouseMiddleDown;
+      const mouseCruise = !this.pathwayAutopilotActive && this.mouseRightDown;
+      const mouseBoost =
+        !this.pathwayAutopilotActive && ((this.mouseRightDown && this.mouseLeftDown) || this.mouseMiddleDown);
       const shiftHeld = this.keysPressed.has('ShiftLeft') || this.keysPressed.has('ShiftRight');
       const ctrlHeld = this.keysPressed.has('ControlLeft') || this.keysPressed.has('ControlRight');
       const spaceHeld = this.keysPressed.has('Space');
