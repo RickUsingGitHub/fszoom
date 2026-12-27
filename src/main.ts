@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { Scheduler } from '3d-tiles-renderer';
 import { AIRCRAFT_CONFIGS, LOCATION_PRESETS, LOCATION_REGIONS } from './aircraft/aircraftConfigs';
 import { AircraftRig, buildAircraftRig } from './aircraft/AircraftBuilder';
+import { loadCustomAircraftGlb } from './aircraft/GlbAircraftLoader';
 import { FlightAudio } from './audio/FlightAudio';
 import { CockpitInteractor, DesktopCameraPreset } from './input/CockpitInteractor';
 import { VoiceEngineMic } from './input/VoiceEngineMic';
@@ -550,6 +551,10 @@ class FszoomApp {
   private camera: THREE.PerspectiveCamera;
 
   private world: WorldManager;
+  private btnLoadGlb = document.getElementById('btn-load-glb') as HTMLButtonElement;
+  private inputCustomGlb = document.getElementById('input-custom-glb') as HTMLInputElement;
+  private glbStatusPill = document.getElementById('glb-status-pill')!;
+  private btnClearGlb = document.getElementById('btn-clear-glb') as HTMLButtonElement;
   private skyCourse: SkyCourseManager;
   private bushfire: BushfireManager;
   private pathwayAutopilot: PathwayAutopilot;
@@ -572,6 +577,8 @@ class FszoomApp {
   private guideBannerHint = '';
 
   private aircraftRig: AircraftRig | null = null;
+  private customGlbModel: THREE.Group | null = null;
+  private customGlbName = '';
   private vrPlaque: VrStatusPlaque;
   private vrGuideCard: VrGuideCard;
   private vrQuickPalette: VrQuickPalette;
@@ -889,6 +896,9 @@ class FszoomApp {
     });
     this.syncVoiceNavUi(false, this.voiceNav.statusText);
     this.world = new WorldManager(this.scene, this.camera, this.renderer);
+    this.world.setEnvMapListener((envMap) => {
+      this.aircraftRig?.setEnvironmentMap(envMap);
+    });
     this.scene.add(this.landmarkPins.root);
     this.scene.add(this.placeLabels.root);
     this.placeLabels.setEnabled(this.settings.enablePlaceLabels);
@@ -1324,6 +1334,59 @@ class FszoomApp {
         this.syncUiFromSettings();
         this.saveSettings();
       });
+    });
+
+    // Optional custom .glb / .gltf exterior airframe loader (pick or drag-and-drop onto Hangar!)
+    const handleGlbFile = async (file: File) => {
+      const targetSpan =
+        this.settings.aircraftId === 'fighter'
+          ? 11.4
+          : this.settings.aircraftId === 'bushplane'
+          ? 10.4
+          : 10.8;
+      this.btnLoadGlb.disabled = true;
+      this.btnLoadGlb.textContent = 'Loading…';
+      try {
+        const loaded = await loadCustomAircraftGlb(file, targetSpan);
+        this.disposeCustomGlb();
+        this.customGlbModel = loaded;
+        this.customGlbName = file.name;
+        this.aircraftRig?.setCustomExteriorModel(loaded);
+        this.aircraftRig?.setEnvironmentMap(this.world.getSkyEnvMap());
+        this.glbStatusPill.textContent = file.name;
+        this.glbStatusPill.classList.remove('hidden');
+        this.btnClearGlb.classList.remove('hidden');
+        this.fallbackBannerText = `📦 Loaded custom exterior: ${file.name}`;
+        this.fallbackBannerTimer = 3.0;
+      } catch (err) {
+        this.fallbackBannerText = `Could not load .glb: ${err instanceof Error ? err.message : String(err)}`;
+        this.fallbackBannerTimer = 4.0;
+      } finally {
+        this.btnLoadGlb.disabled = false;
+        this.btnLoadGlb.textContent = '📦 Load .GLB Exterior';
+      }
+    };
+    this.btnLoadGlb.addEventListener('click', () => this.inputCustomGlb.click());
+    this.inputCustomGlb.addEventListener('change', () => {
+      const file = this.inputCustomGlb.files?.[0];
+      if (file) void handleGlbFile(file);
+      this.inputCustomGlb.value = '';
+    });
+    this.btnClearGlb.addEventListener('click', () => {
+      this.disposeCustomGlb();
+      this.aircraftRig?.setCustomExteriorModel(null);
+      this.glbStatusPill.classList.add('hidden');
+      this.btnClearGlb.classList.add('hidden');
+    });
+    this.menuModal.addEventListener('dragover', (e) => {
+      e.preventDefault();
+    });
+    this.menuModal.addEventListener('drop', (e) => {
+      e.preventDefault();
+      const file = e.dataTransfer?.files?.[0];
+      if (file && /\.(glb|gltf)$/i.test(file.name)) {
+        void handleGlbFile(file);
+      }
     });
 
     // Mode cards (including 1-click Superman preset = Arms-Out + Hide Aircraft)
@@ -2817,6 +2880,10 @@ class FszoomApp {
 
     const cfg = AIRCRAFT_CONFIGS[this.settings.aircraftId];
     this.aircraftRig = buildAircraftRig(cfg);
+    this.aircraftRig.setEnvironmentMap(this.world.getSkyEnvMap());
+    if (this.customGlbModel) {
+      this.aircraftRig.setCustomExteriorModel(this.customGlbModel);
+    }
     this.aircraftRig.setAircraftVisible(!this.settings.hideAircraft);
     this.scene.add(this.aircraftRig.root);
 
@@ -2838,6 +2905,21 @@ class FszoomApp {
     this.physics.setAircraftAndMode(cfg, this.settings.flightMode);
     this.audio.configureAircraft(cfg);
     this.updateModeHudLabels();
+  }
+
+  private disposeCustomGlb(): void {
+    if (!this.customGlbModel) return;
+    this.customGlbModel.parent?.remove(this.customGlbModel);
+    this.customGlbModel.traverse((obj) => {
+      if ((obj as THREE.Mesh).isMesh) {
+        const mesh = obj as THREE.Mesh;
+        mesh.geometry.dispose();
+        const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+        mats.forEach((m) => m.dispose());
+      }
+    });
+    this.customGlbModel = null;
+    this.customGlbName = '';
   }
 
   private getSelectedCoords(): {

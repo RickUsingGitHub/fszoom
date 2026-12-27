@@ -4,6 +4,13 @@ let cachedPanelGrain: THREE.CanvasTexture | null = null;
 let cachedGripTex: THREE.CanvasTexture | null = null;
 let cachedRunwayTex: THREE.CanvasTexture | null = null;
 let cachedCloudPuffTex: THREE.CanvasTexture | null = null;
+let cachedLeatherTex: THREE.CanvasTexture | null = null;
+let cachedCarbonWeave: { map: THREE.CanvasTexture; bump: THREE.CanvasTexture } | null = null;
+let cachedPropBlurTex: THREE.CanvasTexture | null = null;
+const cachedLiveryMap = new Map<
+  'cessna172' | 'fighter' | 'bushplane',
+  { map: THREE.CanvasTexture; bump: THREE.CanvasTexture; roughness: THREE.CanvasTexture }
+>();
 
 /**
  * Brushed dark anodized aluminum / cockpit micro-grain bump & color texture (cached once).
@@ -258,4 +265,327 @@ export function getCloudPuffTexture(): THREE.CanvasTexture {
   tex.magFilter = THREE.LinearFilter;
   cachedCloudPuffTex = tex;
   return tex;
+}
+
+/**
+ * Fine pebbled anti-glare cockpit leather texture for glareshields, bolsters & headrests.
+ */
+export function getLeatherStitchTexture(): THREE.CanvasTexture {
+  if (cachedLeatherTex) return cachedLeatherTex;
+  const size = 256;
+  const c = document.createElement('canvas');
+  c.width = size;
+  c.height = size;
+  const ctx = c.getContext('2d')!;
+  ctx.fillStyle = '#707070';
+  ctx.fillRect(0, 0, size, size);
+
+  let s = 4471;
+  const rnd = () => {
+    s = (s * 16807) % 2147483647;
+    return (s - 1) / 2147483646;
+  };
+  for (let i = 0; i < 4200; i++) {
+    const x = rnd() * size;
+    const y = rnd() * size;
+    const r = 1.2 + rnd() * 2.4;
+    const v = Math.floor(82 + rnd() * 92);
+    ctx.fillStyle = `rgb(${v},${v},${v})`;
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  // Subtle perimeter stitch line
+  ctx.strokeStyle = 'rgba(220,220,220,0.45)';
+  ctx.setLineDash([7, 5]);
+  ctx.lineWidth = 2;
+  ctx.strokeRect(10, 10, size - 20, size - 20);
+  ctx.setLineDash([]);
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(3, 2);
+  cachedLeatherTex = tex;
+  return tex;
+}
+
+/**
+ * Diagonal 2x2 twill carbon-fiber weave (color + bump) for Carbon Cub cowling & F/A-18 accents.
+ */
+export function getCarbonWeaveTexture(): { map: THREE.CanvasTexture; bump: THREE.CanvasTexture } {
+  if (cachedCarbonWeave) return cachedCarbonWeave;
+  const size = 128;
+  const cMap = document.createElement('canvas');
+  const cBump = document.createElement('canvas');
+  cMap.width = cBump.width = size;
+  cMap.height = cBump.height = size;
+  const ctxM = cMap.getContext('2d')!;
+  const ctxB = cBump.getContext('2d')!;
+
+  const cell = 8;
+  for (let y = 0; y < size; y += cell) {
+    for (let x = 0; x < size; x += cell) {
+      const ix = Math.floor(x / cell);
+      const iy = Math.floor(y / cell);
+      const over = ((ix + iy) & 3) < 2;
+      const gM = ctxM.createLinearGradient(x, y, x + (over ? cell : 0), y + (over ? 0 : cell));
+      if (over) {
+        gM.addColorStop(0, '#141820');
+        gM.addColorStop(0.5, '#313946');
+        gM.addColorStop(1, '#141820');
+      } else {
+        gM.addColorStop(0, '#0f1218');
+        gM.addColorStop(0.5, '#252c36');
+        gM.addColorStop(1, '#0f1218');
+      }
+      ctxM.fillStyle = gM;
+      ctxM.fillRect(x, y, cell, cell);
+
+      ctxB.fillStyle = over ? '#cfcfcf' : '#585858';
+      ctxB.fillRect(x + 1, y + 1, cell - 2, cell - 2);
+      ctxB.fillStyle = '#303030';
+      ctxB.fillRect(x, y, cell, 1);
+      ctxB.fillRect(x, y, 1, cell);
+    }
+  }
+
+  const map = new THREE.CanvasTexture(cMap);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.wrapS = map.wrapT = THREE.RepeatWrapping;
+  map.repeat.set(6, 6);
+  const bump = new THREE.CanvasTexture(cBump);
+  bump.wrapS = bump.wrapT = THREE.RepeatWrapping;
+  bump.repeat.set(6, 6);
+  cachedCarbonWeave = { map, bump };
+  return cachedCarbonWeave;
+}
+
+/**
+ * Radial motion-blurred propeller disc with dual blade sweep & bright safety tip rings.
+ */
+export function getPropBlurTexture(): THREE.CanvasTexture {
+  if (cachedPropBlurTex) return cachedPropBlurTex;
+  const size = 256;
+  const c = document.createElement('canvas');
+  c.width = c.height = size;
+  const ctx = c.getContext('2d')!;
+  const cx = size / 2;
+  const cy = size / 2;
+
+  ctx.clearRect(0, 0, size, size);
+
+  // Subtle concentric motion-blur ring
+  const rad = ctx.createRadialGradient(cx, cy, 12, cx, cy, 124);
+  rad.addColorStop(0, 'rgba(30,36,44,0.0)');
+  rad.addColorStop(0.18, 'rgba(35,42,52,0.22)');
+  rad.addColorStop(0.75, 'rgba(40,48,60,0.18)');
+  rad.addColorStop(0.88, 'rgba(250,204,21,0.34)');
+  rad.addColorStop(0.95, 'rgba(241,245,249,0.28)');
+  rad.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.fillStyle = rad;
+  ctx.beginPath();
+  ctx.arc(cx, cy, 124, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Dual swept dark blade streaks
+  for (const ang of [0, Math.PI]) {
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(ang);
+    for (let k = -5; k <= 5; k++) {
+      ctx.save();
+      ctx.rotate(k * 0.085);
+      const alpha = 0.22 * (1 - Math.abs(k) / 6.2);
+      ctx.fillStyle = `rgba(18, 22, 30, ${alpha.toFixed(3)})`;
+      ctx.beginPath();
+      ctx.moveTo(14, -6);
+      ctx.quadraticCurveTo(64, -14, 118, -7);
+      ctx.lineTo(118, 7);
+      ctx.quadraticCurveTo(64, 14, 14, 6);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = `rgba(250, 204, 21, ${(alpha * 1.15).toFixed(3)})`;
+      ctx.fillRect(108, -7, 10, 14);
+      ctx.restore();
+    }
+    ctx.restore();
+  }
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  cachedPropBlurTex = tex;
+  return tex;
+}
+
+/**
+ * Photorealistic PBR aircraft skin textures (albedo + riveted panel bump + roughness).
+ */
+export function getAircraftLiveryTextures(id: 'cessna172' | 'fighter' | 'bushplane'): {
+  map: THREE.CanvasTexture;
+  bump: THREE.CanvasTexture;
+  roughness: THREE.CanvasTexture;
+} {
+  const existing = cachedLiveryMap.get(id);
+  if (existing) return existing;
+
+  const size = 512;
+  const cMap = document.createElement('canvas');
+  const cBump = document.createElement('canvas');
+  const cRough = document.createElement('canvas');
+  cMap.width = cBump.width = cRough.width = size;
+  cMap.height = cBump.height = cRough.height = size;
+  const m = cMap.getContext('2d')!;
+  const b = cBump.getContext('2d')!;
+  const r = cRough.getContext('2d')!;
+
+  let s = id === 'cessna172' ? 17201 : id === 'fighter' ? 18002 : 31003;
+  const rnd = () => {
+    s = (s * 16807) % 2147483647;
+    return (s - 1) / 2147483646;
+  };
+
+  if (id === 'cessna172') {
+    m.fillStyle = '#f2f5f9';
+    m.fillRect(0, 0, size, size);
+    r.fillStyle = '#4c4c4c'; // glossy clearcoat paint
+    r.fillRect(0, 0, size, size);
+    b.fillStyle = '#888888';
+    b.fillRect(0, 0, size, size);
+
+    // Classic Skyhawk navy & sky-cyan sweeping livery stripes
+    m.fillStyle = '#0c4a6e';
+    m.fillRect(0, 290, size, 44);
+    m.fillStyle = '#0ea5e9';
+    m.fillRect(0, 342, size, 18);
+    m.fillStyle = '#bae6fd';
+    m.fillRect(0, 278, size, 7);
+
+    // Subtle registration stencil
+    m.save();
+    m.fillStyle = '#0f172a';
+    m.font = 'bold 28px "Segoe UI", sans-serif';
+    m.fillText('VH-ZOM', 34, 258);
+    m.restore();
+  } else if (id === 'fighter') {
+    // Authentic two-tone low-vis tactical grey FS 36320 / 36375
+    m.fillStyle = '#7b8794';
+    m.fillRect(0, 0, size, size);
+    m.fillStyle = '#626f7d';
+    m.fillRect(0, 0, size, 236);
+    r.fillStyle = '#8a8a8a'; // tactical satin-matte finish
+    r.fillRect(0, 0, size, size);
+    b.fillStyle = '#848484';
+    b.fillRect(0, 0, size, size);
+
+    // Subtle metallic weathering streaks
+    for (let i = 0; i < 420; i++) {
+      const x = rnd() * size;
+      const y = rnd() * size;
+      const len = 14 + rnd() * 56;
+      const dark = rnd() > 0.4;
+      m.fillStyle = dark ? 'rgba(30,38,48,0.09)' : 'rgba(210,220,230,0.06)';
+      m.fillRect(x, y, 2 + rnd() * 4, len);
+      r.fillStyle = dark ? 'rgba(180,180,180,0.12)' : 'rgba(90,90,90,0.08)';
+      r.fillRect(x, y, 3, len);
+    }
+
+    // Danger/rescue markings
+    m.fillStyle = '#f59e0b';
+    m.fillRect(28, 392, 42, 8);
+    m.fillStyle = '#1e293b';
+    m.font = 'bold 16px monospace';
+    m.fillText('RESCUE', 24, 420);
+    m.fillStyle = 'rgba(30,41,59,0.75)';
+    m.font = 'bold 26px monospace';
+    m.fillText('1804', 380, 180);
+  } else {
+    // High-vis Carbon Cub saffron-yellow with black lightning stripe & subtle fabric ribs
+    m.fillStyle = '#f6c318';
+    m.fillRect(0, 0, size, size);
+    r.fillStyle = '#5e5e5e';
+    r.fillRect(0, 0, size, size);
+    b.fillStyle = '#828282';
+    b.fillRect(0, 0, size, size);
+
+    // Fabric rib-stitching horizontal relief
+    for (let y = 16; y < size; y += 32) {
+      b.fillStyle = '#9e9e9e';
+      b.fillRect(0, y, size, 4);
+      m.fillStyle = 'rgba(255,255,255,0.07)';
+      m.fillRect(0, y, size, 2);
+      m.fillStyle = 'rgba(120,78,0,0.08)';
+      m.fillRect(0, y + 4, size, 3);
+    }
+
+    // Classic bold Cub lightning bolt stripe
+    m.fillStyle = '#111827';
+    m.beginPath();
+    m.moveTo(0, 260);
+    m.lineTo(size, 224);
+    m.lineTo(size, 262);
+    m.lineTo(0, 304);
+    m.closePath();
+    m.fill();
+
+    m.fillStyle = '#111827';
+    m.font = 'bold 28px "Segoe UI", sans-serif';
+    m.fillText('VH-CUB', 32, 344);
+  }
+
+  // Riveted aluminum panel seams & fastener rows across all three aircraft
+  const grid = id === 'fighter' ? 64 : 128;
+  b.strokeStyle = '#383838';
+  b.lineWidth = id === 'fighter' ? 2.2 : 1.6;
+  r.strokeStyle = '#b4b4b4';
+  r.lineWidth = 2;
+  m.strokeStyle = id === 'fighter' ? 'rgba(20,26,34,0.38)' : 'rgba(30,41,59,0.14)';
+  m.lineWidth = 1.4;
+
+  for (let p = 0; p <= size; p += grid) {
+    m.beginPath(); m.moveTo(p, 0); m.lineTo(p, size); m.stroke();
+    m.beginPath(); m.moveTo(0, p); m.lineTo(size, p); m.stroke();
+    b.beginPath(); b.moveTo(p, 0); b.lineTo(p, size); b.stroke();
+    b.beginPath(); b.moveTo(0, p); b.lineTo(size, p); b.stroke();
+    r.beginPath(); r.moveTo(p, 0); r.lineTo(p, size); r.stroke();
+    r.beginPath(); r.moveTo(0, p); r.lineTo(size, p); r.stroke();
+
+    // Rivet dot lines along seams
+    if (id !== 'bushplane') {
+      for (let q = 8; q < size; q += 16) {
+        b.fillStyle = '#b8b8b8';
+        b.fillRect(p + 3, q, 2, 2);
+        b.fillRect(q, p + 3, 2, 2);
+        m.fillStyle = id === 'fighter' ? 'rgba(15,23,42,0.28)' : 'rgba(30,41,59,0.12)';
+        m.fillRect(p + 3, q, 1.5, 1.5);
+        m.fillRect(q, p + 3, 1.5, 1.5);
+      }
+    }
+  }
+
+  // Small inspection hatches
+  for (let h = 0; h < 4; h++) {
+    const hx = 40 + h * 116;
+    const hy = h % 2 === 0 ? 90 : 410;
+    b.strokeStyle = '#303030';
+    b.strokeRect(hx, hy, 28, 22);
+    m.strokeStyle = id === 'fighter' ? 'rgba(15,23,42,0.45)' : 'rgba(30,41,59,0.22)';
+    m.strokeRect(hx, hy, 28, 22);
+  }
+
+  const map = new THREE.CanvasTexture(cMap);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.anisotropy = 4;
+  map.wrapS = map.wrapT = THREE.RepeatWrapping;
+
+  const bump = new THREE.CanvasTexture(cBump);
+  bump.wrapS = bump.wrapT = THREE.RepeatWrapping;
+
+  const roughness = new THREE.CanvasTexture(cRough);
+  roughness.wrapS = roughness.wrapT = THREE.RepeatWrapping;
+
+  const pack = { map, bump, roughness };
+  cachedLiveryMap.set(id, pack);
+  return pack;
 }

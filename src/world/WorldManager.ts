@@ -170,6 +170,11 @@ export class WorldManager {
   };
   private currentWeather: LiveWeatherState = getPresetWeather('partly_cloudy');
   private currentNightFactor = 0;
+  private pmremGenerator: THREE.PMREMGenerator | null = null;
+  private skyEnvRT: THREE.WebGLRenderTarget | null = null;
+  private skyEnvCanvas: HTMLCanvasElement | null = null;
+  private lastEnvSig = '';
+  private onEnvMapUpdated?: (envMap: THREE.Texture | null) => void;
   private lightningCooldown = 5.5;
   private lightningFlash = 0;
   private onLightningCallback?: () => void;
@@ -804,6 +809,10 @@ export class WorldManager {
       this.cloudUniforms.uOvercast.value = overcast;
       this.cloudUniforms.uFogDensity.value = weather.fogDensity;
     }
+
+    // Regenerate lightweight live sky PMREM environment map for aircraft PBR reflections ONLY
+    // (never sets scene.environment so Google Maps 3D Tiles remain untouched & fast!)
+    this.updateSkyEnvironmentMap(zenith, mid, horizon, groundHaze, sunCol, activeDir, overcast, night);
 
     // Ocean reflection & sun glint colors
     if (this.oceanUniforms) {
@@ -1814,6 +1823,85 @@ if (uWaterEnabled > 0.5 && uWaterAltFade > 0.01) {
       lon: this.currentOriginLon,
       baseElevationM: this.currentBaseElevM
     };
+  }
+
+  public getSkyEnvMap(): THREE.Texture | null {
+    return this.skyEnvRT?.texture ?? null;
+  }
+
+  public setEnvMapListener(fn: (envMap: THREE.Texture | null) => void): void {
+    this.onEnvMapUpdated = fn;
+    if (this.skyEnvRT) {
+      fn(this.skyEnvRT.texture);
+    }
+  }
+
+  private updateSkyEnvironmentMap(
+    zenith: THREE.Color,
+    mid: THREE.Color,
+    horizon: THREE.Color,
+    groundHaze: THREE.Color,
+    sunCol: THREE.Color,
+    activeDir: THREE.Vector3,
+    overcast: number,
+    night: number
+  ): void {
+    const q = (v: number) => Math.round(v * 20);
+    const sig = `${zenith.getHexString()}|${horizon.getHexString()}|${q(activeDir.x)}|${q(activeDir.y)}|${q(activeDir.z)}|${q(overcast)}|${q(night)}`;
+    if (sig === this.lastEnvSig) return;
+    this.lastEnvSig = sig;
+
+    if (!this.skyEnvCanvas) {
+      this.skyEnvCanvas = document.createElement('canvas');
+      this.skyEnvCanvas.width = 256;
+      this.skyEnvCanvas.height = 128;
+    }
+    const c = this.skyEnvCanvas;
+    const ctx = c.getContext('2d');
+    if (!ctx) return;
+
+    const grad = ctx.createLinearGradient(0, 0, 0, c.height);
+    grad.addColorStop(0.0, `#${zenith.getHexString()}`);
+    grad.addColorStop(0.32, `#${mid.getHexString()}`);
+    grad.addColorStop(0.50, `#${horizon.getHexString()}`);
+    grad.addColorStop(0.58, `#${groundHaze.getHexString()}`);
+    const earth = groundHaze.clone().multiplyScalar(0.55);
+    grad.addColorStop(1.0, `#${earth.getHexString()}`);
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, c.width, c.height);
+
+    // Bright specular sun/moon hotspot so clearcoat canopies, spinners & chrome gleam realistically!
+    const az = Math.atan2(activeDir.x, -activeDir.z); // -pi..pi
+    const el = Math.asin(THREE.MathUtils.clamp(activeDir.y, -1, 1)); // -pi/2..pi/2
+    const sx = ((az / (Math.PI * 2)) + 0.5) * c.width;
+    const sy = (0.5 - el / Math.PI) * c.height;
+    const sunRad = THREE.MathUtils.lerp(28, 52, overcast);
+    const sunAlpha = THREE.MathUtils.lerp(0.95, 0.25, overcast) * (1 - night * 0.55);
+    const sunHex = `#${sunCol.getHexString()}`;
+    const sg = ctx.createRadialGradient(sx, sy, 2, sx, sy, sunRad);
+    sg.addColorStop(0.0, `rgba(255,255,255,${sunAlpha.toFixed(2)})`);
+    sg.addColorStop(0.28, sunHex);
+    sg.addColorStop(1.0, 'rgba(255,255,255,0)');
+    ctx.fillStyle = sg;
+    ctx.beginPath();
+    ctx.arc(sx, sy, sunRad, 0, Math.PI * 2);
+    ctx.fill();
+
+    if (!this.pmremGenerator) {
+      this.pmremGenerator = new THREE.PMREMGenerator(this.renderer);
+      this.pmremGenerator.compileEquirectangularShader();
+    }
+    const tempTex = new THREE.CanvasTexture(c);
+    tempTex.mapping = THREE.EquirectangularReflectionMapping;
+    tempTex.colorSpace = THREE.SRGBColorSpace;
+    const nextRT = this.pmremGenerator.fromEquirectangular(tempTex);
+    tempTex.dispose();
+
+    const oldRT = this.skyEnvRT;
+    this.skyEnvRT = nextRT;
+    if (oldRT) oldRT.dispose();
+
+    this.onEnvMapUpdated?.(nextRT.texture);
   }
 
   /**

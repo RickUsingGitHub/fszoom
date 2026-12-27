@@ -1,7 +1,7 @@
 # Fszoom — Flight Simulator Zoom (VR & Desktop)
 
 **Live Demo:** https://rickusinggithub.github.io/fszoom/  
-**Current Release:** `v2.0.0`
+**Current Release:** `v2.1.0`
 
 A Meta Quest 1 / 2 / 3 WebXR and Desktop / Mac flight & superhero simulator powered by **Three.js** and **Google Maps Photorealistic 3D Tiles** (`3d-tiles-renderer`). Fly three fully modeled 3D cockpits or ditch the plane to soar across a curved Earth up to **100 km** high — with an automatic built-in 3D **Procedural Coastal Bay** fallback when flying offline or when an API quota runs out.
 
@@ -21,10 +21,12 @@ A Meta Quest 1 / 2 / 3 WebXR and Desktop / Mac flight & superhero simulator powe
 - **Google-Style Map Place Names (`N` / VR Left Grip):**
   - Altitude-adaptive labels scale smoothly from continents and countries at orbital heights down to regions, cities, suburbs, and live nearby landmarks close to the ground.
 
-### ✈️ 3 Detailed Aircraft & Interactive 3D Cockpits
-1. **Cessna 172 Skyhawk** — Classic prop trainer with control yoke, push/pull throttle & mixture, analog six-pack gauges, GPS nav screen, flaps, pitch trim wheel, electrical/starter switches, spinning propeller, and side-wall **Seat Height** (`▲ UP` / `▼ DOWN`) buttons.
-2. **F/A-18 Hornet Jet** — Supersonic fighter with HOTAS flight stick, twin throttle + afterburner detent, glowing green **holographic HUD combiner**, dual MFDs, retractable landing gear, speedbrake, high-G blackout/redout, and side-wall **Seat Height** buttons.
-3. **Carbon Cub STOL** — Rugged high-wing bush plane with Garmin G3X Touch glass EFIS, floor control stick, big tundra tires, panoramic wing struts, low stall speed with STOL flaps, and side-wall **Seat Height** buttons.
+### ✈️ 3 Sculpted PBR Aircraft, Live Sky Reflections & Custom `.glb` Airframes
+1. **Cessna 172 Skyhawk (`VH-ZOM`)** — Glossy riveted clearcoat hull, sculpted cowling & twin intakes, cambered NACA 2412 wings, streamlined wheel pants, swept dorsal tail, parabolic spinner & motion-blurred prop disc, stitched-leather glareshield, six-pack gauges with glass reflection, GPS, flaps, trim & side-wall Seat Height buttons.
+2. **F/A-18 Hornet Jet (`1804`)** — Low-vis two-tone tactical grey weathered plating, sharp ogive radome, leading-edge extensions (LEX), twin D-intakes, canted twin vertical tails, wingtip AIM-9 Sidewinders, turkey-feather nozzles, volumetric Mach-diamond afterburners, retractable landing gear, HOTAS & holographic HUD.
+3. **Carbon Cub STOL (`VH-CUB`)** — Saffron-yellow ribbed fabric fuselage with lightning bolt stripe, carbon-fiber cowling crown & composite prop, dual V-strut NACA wings, tubular bungee gear with oversized 31″ tundra tires, tailwheel, Garmin G3X Touch EFIS & floor stick.
+- **Live PMREM Sky Reflections:** All metallic trim, brushed panels, clearcoat liveries, gauge glasses, and canopies reflect the live sky, sun, golden hour & night dome without slowing down Google 3D Tiles.
+- **Custom `.glb` / `.gltf` Exterior Loader:** Click **`📦 Load .GLB Exterior`** (or drag-and-drop any `.glb` onto the Hangar) to swap the exterior airframe while keeping Fszoom's flight physics and interactive VR cockpit!
 
 - **Cockpit Flight Modes:**
   - **Forgiving:** Pre-started engine, auto-rudder coordination, gentle stall protection, and relaxed G/ground limits.

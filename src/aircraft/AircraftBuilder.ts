@@ -1,7 +1,14 @@
 import * as THREE from 'three';
 import { AircraftConfig, ControlInputs, FlightMode, FlightState, InteractiveControl } from '../types';
 import { CockpitInstruments } from './CockpitInstruments';
-import { getGripTexture, getPanelGrainTexture } from './ProceduralTextures';
+import {
+  getAircraftLiveryTextures,
+  getCarbonWeaveTexture,
+  getGripTexture,
+  getLeatherStitchTexture,
+  getPanelGrainTexture,
+  getPropBlurTexture
+} from './ProceduralTextures';
 
 export interface AircraftRig {
   root: THREE.Group;
@@ -10,6 +17,8 @@ export interface AircraftRig {
   controls: InteractiveControl[];
   instruments: CockpitInstruments;
   setAircraftVisible: (visible: boolean) => void;
+  setEnvironmentMap: (envMap: THREE.Texture | null) => void;
+  setCustomExteriorModel: (model: THREE.Object3D | null) => void;
   updateVisuals: (
     dt: number,
     state: FlightState,
@@ -19,6 +28,137 @@ export interface AircraftRig {
     nightFactor?: number
   ) => void;
   dispose: () => void;
+}
+
+/**
+ * Generates a true cambered NACA 2412 airfoil wing lofted cleanly from root to tip.
+ */
+function createAirfoilWingGeometry(
+  span: number,
+  rootChord: number,
+  tipChord: number,
+  thicknessRatio: number,
+  sweepBackZ: number,
+  sideSign: 1 | -1,
+  dihedralRad = 0
+): THREE.BufferGeometry {
+  const spanSegs = 6;
+  const profPts = 18;
+  const positions: number[] = [];
+  const uvs: number[] = [];
+  const indices: number[] = [];
+
+  // Closed NACA-like loop around leading edge -> upper -> trailing edge -> lower -> leading edge
+  const profile: Array<[number, number]> = [];
+  for (let p = 0; p < profPts; p++) {
+    const theta = (p / profPts) * Math.PI * 2;
+    const u = 0.5 * (1 - Math.cos(theta)); // 0 at leading edge, 1 at trailing edge
+    const upper = theta <= Math.PI;
+    const yt =
+      5 *
+      thicknessRatio *
+      (0.2969 * Math.sqrt(Math.max(0, u)) -
+        0.126 * u -
+        0.3516 * u * u +
+        0.2843 * u * u * u -
+        0.1015 * u * u * u * u);
+    const yc = 0.025 * Math.sin(u * Math.PI); // subtle camber
+    profile.push([u - 0.38, yc + (upper ? yt : -yt * 0.78)]);
+  }
+
+  for (let s = 0; s <= spanSegs; s++) {
+    const f = s / spanSegs;
+    const x = sideSign * f * span;
+    const yOff = f * span * Math.sin(dihedralRad);
+    const chord = THREE.MathUtils.lerp(rootChord, tipChord, f);
+    const zShift = f * sweepBackZ;
+    for (let p = 0; p < profPts; p++) {
+      const [pu, py] = profile[p];
+      positions.push(x, yOff + py * chord, zShift + pu * chord);
+      uvs.push(f, p / profPts);
+    }
+  }
+
+  for (let s = 0; s < spanSegs; s++) {
+    for (let p = 0; p < profPts; p++) {
+      const pNext = (p + 1) % profPts;
+      const a = s * profPts + p;
+      const b = s * profPts + pNext;
+      const c = (s + 1) * profPts + pNext;
+      const d = (s + 1) * profPts + p;
+      if (sideSign > 0) {
+        indices.push(a, c, b, a, d, c);
+      } else {
+        indices.push(a, b, c, a, c, d);
+      }
+    }
+  }
+
+  // Cap tip cleanly
+  const tipCenterIdx = positions.length / 3;
+  const tipY = span * Math.sin(dihedralRad);
+  const tipZ = sweepBackZ + 0.12 * tipChord;
+  positions.push(sideSign * span, tipY, tipZ);
+  uvs.push(1, 0.5);
+  const base = spanSegs * profPts;
+  for (let p = 0; p < profPts; p++) {
+    const pNext = (p + 1) % profPts;
+    if (sideSign > 0) indices.push(tipCenterIdx, base + pNext, base + p);
+    else indices.push(tipCenterIdx, base + p, base + pNext);
+  }
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  geo.setIndex(indices);
+  geo.computeVertexNormals();
+  return geo;
+}
+
+/**
+ * Generates a smooth multi-station lofted fuselage/cowling/nacelle geometry with clean normals & UVs.
+ */
+function createLoftedFuselageGeometry(
+  stations: Array<{ z: number; rx: number; ry: number; yOffset: number; flatBottom?: number }>,
+  radialSegs = 20
+): THREE.BufferGeometry {
+  const positions: number[] = [];
+  const uvs: number[] = [];
+  const indices: number[] = [];
+
+  for (let i = 0; i < stations.length; i++) {
+    const st = stations[i];
+    const v = i / Math.max(1, stations.length - 1);
+    for (let j = 0; j <= radialSegs; j++) {
+      const u = j / radialSegs;
+      const ang = u * Math.PI * 2;
+      const x = Math.cos(ang) * st.rx;
+      let y = Math.sin(ang) * st.ry;
+      if (st.flatBottom && y < 0) {
+        y = Math.max(y, -st.ry * st.flatBottom);
+      }
+      positions.push(x, st.yOffset + y, st.z);
+      uvs.push(u, v);
+    }
+  }
+
+  const rowStride = radialSegs + 1;
+  for (let i = 0; i < stations.length - 1; i++) {
+    for (let j = 0; j < radialSegs; j++) {
+      const a = i * rowStride + j;
+      const b = a + 1;
+      const c = (i + 1) * rowStride + j + 1;
+      const d = (i + 1) * rowStride + j;
+      indices.push(a, d, b, b, d, c);
+    }
+  }
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  geo.setIndex(indices);
+  geo.computeVertexNormals();
+  return geo;
 }
 
 function makeLabelPlate(text: string, color = '#f1f5f9', width = 0.1): THREE.Mesh {
@@ -64,62 +204,132 @@ export function buildAircraftRig(config: AircraftConfig): AircraftRig {
   const instruments = new CockpitInstruments(config);
   const interactiveControls: InteractiveControl[] = [];
 
-  // Shared procedural PBR Materials (cached textures -> tactile machined panels & knurled grips!)
+  // Shared procedural PBR Materials (cached textures + live PMREM sky reflections!)
   const panelGrainTex = getPanelGrainTexture();
   const gripTex = getGripTexture();
-  const darkMetal = new THREE.MeshStandardMaterial({
+  const leatherTex = getLeatherStitchTexture();
+  const carbonWeave = getCarbonWeaveTexture();
+  const propBlurTex = getPropBlurTexture();
+  const livery = getAircraftLiveryTextures(config.id);
+  const pbrEnvMaterials: Array<THREE.MeshStandardMaterial | THREE.MeshPhysicalMaterial> = [];
+  const trackEnv = <T extends THREE.MeshStandardMaterial | THREE.MeshPhysicalMaterial>(m: T): T => {
+    pbrEnvMaterials.push(m);
+    return m;
+  };
+
+  const isCessnaMat = config.id === 'cessna172';
+  const isFighterMat = config.id === 'fighter';
+
+  const darkMetal = trackEnv(new THREE.MeshStandardMaterial({
     color: 0x242c37,
-    roughness: 0.52,
-    metalness: 0.48,
+    roughness: 0.42,
+    metalness: 0.62,
     bumpMap: panelGrainTex,
-    bumpScale: 0.004
-  });
-  const consoleMat = new THREE.MeshStandardMaterial({
+    bumpScale: 0.004,
+    envMapIntensity: 1.15
+  }));
+  const consoleMat = trackEnv(new THREE.MeshStandardMaterial({
     color: 0x1a212c,
-    roughness: 0.62,
-    metalness: 0.36,
+    roughness: 0.54,
+    metalness: 0.42,
     bumpMap: panelGrainTex,
-    bumpScale: 0.005
-  });
+    bumpScale: 0.005,
+    envMapIntensity: 0.9
+  }));
   const slotMat = new THREE.MeshStandardMaterial({ color: 0x090d14, roughness: 0.85, metalness: 0.2 });
-  const panelMat = new THREE.MeshStandardMaterial({
+  const panelMat = trackEnv(new THREE.MeshStandardMaterial({
     color: 0x141a24,
-    roughness: 0.58,
-    metalness: 0.34,
+    roughness: 0.50,
+    metalness: 0.40,
     bumpMap: panelGrainTex,
-    bumpScale: 0.004
-  });
-  const gripMat = new THREE.MeshStandardMaterial({
-    color: 0x11151b,
+    bumpScale: 0.004,
+    envMapIntensity: 0.95
+  }));
+  const gripMat = trackEnv(new THREE.MeshStandardMaterial({
+    color: 0x13171e,
     roughness: 0.84,
-    metalness: 0.12,
+    metalness: 0.08,
     bumpMap: gripTex,
-    bumpScale: 0.006
-  });
-  const chromeMat = new THREE.MeshStandardMaterial({ color: 0xdbe4ee, roughness: 0.22, metalness: 0.85 });
-  const redKnobMat = new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.32, metalness: 0.18 });
-  const blueKnobMat = new THREE.MeshStandardMaterial({ color: 0x2563eb, roughness: 0.32, metalness: 0.18 });
-  const yellowKnobMat = new THREE.MeshStandardMaterial({ color: 0xeab308, roughness: 0.32, metalness: 0.18 });
-  const greenKnobMat = new THREE.MeshStandardMaterial({ color: 0x10b981, roughness: 0.32, metalness: 0.18 });
-  const whiteKnobMat = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.35, metalness: 0.1 });
-  const accentMat = new THREE.MeshStandardMaterial({ color: config.accentColor, roughness: 0.4, metalness: 0.3 });
-  const bodyColor =
-    config.id === 'cessna172' ? 0xf1f5f9 : config.id === 'fighter' ? 0x64748b : 0xfacc15;
-  const bodyMat = new THREE.MeshStandardMaterial({ color: bodyColor, roughness: 0.42, metalness: 0.25 });
-  const glassMat = new THREE.MeshPhysicalMaterial({
-    color: 0xa5d8ff,
-    transparent: true,
-    opacity: 0.11,
-    roughness: 0.08,
+    bumpScale: 0.006,
+    envMapIntensity: 0.7
+  }));
+  const leatherMat = trackEnv(new THREE.MeshStandardMaterial({
+    color: 0x161b22,
+    roughness: 0.82,
     metalness: 0.05,
+    bumpMap: leatherTex,
+    bumpScale: 0.008,
+    envMapIntensity: 0.75
+  }));
+  const carbonMat = trackEnv(new THREE.MeshPhysicalMaterial({
+    map: carbonWeave.map,
+    bumpMap: carbonWeave.bump,
+    bumpScale: 0.005,
+    clearcoat: 0.65,
+    clearcoatRoughness: 0.18,
+    roughness: 0.34,
+    metalness: 0.28,
+    envMapIntensity: 1.25
+  }));
+  const chromeMat = trackEnv(new THREE.MeshStandardMaterial({
+    color: 0xe6eef8,
+    roughness: 0.14,
+    metalness: 0.94,
+    envMapIntensity: 1.5
+  }));
+  const redKnobMat = trackEnv(new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.28, metalness: 0.18, envMapIntensity: 1.0 }));
+  const blueKnobMat = trackEnv(new THREE.MeshStandardMaterial({ color: 0x2563eb, roughness: 0.28, metalness: 0.18, envMapIntensity: 1.0 }));
+  const yellowKnobMat = trackEnv(new THREE.MeshStandardMaterial({ color: 0xeab308, roughness: 0.28, metalness: 0.18, envMapIntensity: 1.0 }));
+  const greenKnobMat = trackEnv(new THREE.MeshStandardMaterial({ color: 0x10b981, roughness: 0.28, metalness: 0.18, envMapIntensity: 1.0 }));
+  const whiteKnobMat = trackEnv(new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.30, metalness: 0.12, envMapIntensity: 1.0 }));
+  const accentMat = trackEnv(new THREE.MeshPhysicalMaterial({
+    color: config.accentColor,
+    roughness: 0.26,
+    metalness: 0.32,
+    clearcoat: 0.78,
+    clearcoatRoughness: 0.16,
+    envMapIntensity: 1.2
+  }));
+  const bodyMat = trackEnv(new THREE.MeshPhysicalMaterial({
+    map: livery.map,
+    bumpMap: livery.bump,
+    bumpScale: isFighterMat ? 0.008 : 0.006,
+    roughnessMap: livery.roughness,
+    roughness: isFighterMat ? 0.52 : 0.34,
+    metalness: isFighterMat ? 0.36 : isCessnaMat ? 0.16 : 0.10,
+    clearcoat: isFighterMat ? 0.22 : 0.85,
+    clearcoatRoughness: isFighterMat ? 0.42 : 0.12,
+    envMapIntensity: 1.3
+  }));
+  const glassMat = trackEnv(new THREE.MeshPhysicalMaterial({
+    color: isFighterMat ? 0xc2e7ff : 0xb8e2ff,
+    transparent: true,
+    opacity: isFighterMat ? 0.14 : 0.11,
+    roughness: 0.04,
+    metalness: 0.08,
+    clearcoat: 1.0,
+    clearcoatRoughness: 0.04,
+    reflectivity: 0.95,
+    envMapIntensity: 1.8,
     depthWrite: false
-  });
+  }));
+  const gaugeGlassMat = trackEnv(new THREE.MeshPhysicalMaterial({
+    color: 0xe0f2fe,
+    transparent: true,
+    opacity: 0.055,
+    roughness: 0.04,
+    metalness: 0.1,
+    clearcoat: 1.0,
+    envMapIntensity: 1.4,
+    depthWrite: false
+  }));
 
   // Animated airframe references
   let propGroup: THREE.Group | null = null;
   let propBlurMesh: THREE.Mesh | null = null;
   let afterburnerLeft: THREE.Group | null = null;
   let afterburnerRight: THREE.Group | null = null;
+  let retractGearGroup: THREE.Group | null = null;
   let leftAileron: THREE.Mesh | null = null;
   let rightAileron: THREE.Mesh | null = null;
   let leftFlapMesh: THREE.Mesh | null = null;
@@ -358,10 +568,10 @@ export function buildAircraftRig(config: AircraftConfig): AircraftRig {
   firewall.position.set(0, -0.14, -0.68);
   cockpitGroup.add(firewall);
 
-  // Upholstered seat headrest & side bolsters for VR immersion when turning head
-  const seatCushion = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.08, 0.44), gripMat);
+  // Upholstered stitched-leather seat headrest & side bolsters for VR immersion when turning head
+  const seatCushion = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.08, 0.44), leatherMat);
   seatCushion.position.set(config.eyeOffset[0], -0.38, config.eyeOffset[2] + 0.10);
-  const headrest = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.16, 0.09), gripMat);
+  const headrest = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.16, 0.09), leatherMat);
   headrest.position.set(config.eyeOffset[0], 0.36, config.eyeOffset[2] + 0.34);
   cockpitGroup.add(seatCushion, headrest);
 
@@ -432,7 +642,7 @@ export function buildAircraftRig(config: AircraftConfig): AircraftRig {
     dashBody.position.set(0, 0, -0.07);
     panelGroup.add(dashBody);
 
-    const glareTop = new THREE.Mesh(new THREE.BoxGeometry(1.36, 0.04, 0.26), gripMat);
+    const glareTop = new THREE.Mesh(new THREE.BoxGeometry(1.36, 0.04, 0.26), leatherMat);
     glareTop.position.set(0, 0.20, -0.01);
     panelGroup.add(glareTop);
 
@@ -442,6 +652,9 @@ export function buildAircraftRig(config: AircraftConfig): AircraftRig {
     );
     panelScreen.position.set(-0.02, 0, 0.004);
     panelGroup.add(panelScreen);
+    const panelGlass = new THREE.Mesh(new THREE.PlaneGeometry(1.18, 0.35), gaugeGlassMat);
+    panelGlass.position.set(-0.02, 0, 0.008);
+    panelGroup.add(panelGlass);
 
     // Flush Lower Sub-Panel Bulkhead (front face strictly at z = -0.54)
     const subPanel = new THREE.Mesh(new THREE.BoxGeometry(1.32, 0.28, 0.06), consoleMat);
@@ -719,7 +932,7 @@ export function buildAircraftRig(config: AircraftConfig): AircraftRig {
     dashBody.position.set(0, -0.02, -0.08);
     frontPanel.add(dashBody);
 
-    const glareTop = new THREE.Mesh(new THREE.BoxGeometry(1.16, 0.04, 0.24), gripMat);
+    const glareTop = new THREE.Mesh(new THREE.BoxGeometry(1.16, 0.04, 0.24), leatherMat);
     glareTop.position.set(0, 0.19, -0.01);
     frontPanel.add(glareTop);
 
@@ -1033,7 +1246,7 @@ export function buildAircraftRig(config: AircraftConfig): AircraftRig {
     dashBody.position.set(0, 0, -0.07);
     panelGroup.add(dashBody);
 
-    const glareTop = new THREE.Mesh(new THREE.BoxGeometry(1.00, 0.038, 0.22), gripMat);
+    const glareTop = new THREE.Mesh(new THREE.BoxGeometry(1.00, 0.038, 0.22), leatherMat);
     glareTop.position.set(0, 0.175, -0.01);
     panelGroup.add(glareTop);
 
@@ -1043,6 +1256,9 @@ export function buildAircraftRig(config: AircraftConfig): AircraftRig {
     );
     panelScreen.position.set(0, 0, 0.004);
     panelGroup.add(panelScreen);
+    const panelGlass = new THREE.Mesh(new THREE.PlaneGeometry(0.90, 0.30), gaugeGlassMat);
+    panelGlass.position.set(0, 0, 0.008);
+    panelGroup.add(panelGlass);
 
     // Flush Lower Front Switch Bulkhead (strictly clear in center x = -0.18..+0.18 for stick!)
     const lowerBulkhead = new THREE.Mesh(new THREE.BoxGeometry(1.06, 0.18, 0.06), consoleMat);
@@ -1291,50 +1507,336 @@ export function buildAircraftRig(config: AircraftConfig): AircraftRig {
     cockpitGroup.add(windshield);
   }
 
-  // ==================== EXTERIOR AIRFRAME VISIBLE FROM COCKPIT ====================
+  // ==================== SCULPTED PHOTOREALISTIC EXTERIOR AIRFRAME ====================
   const airframe = new THREE.Group();
   root.add(airframe);
 
-  const noseLength = isFighter ? 2.8 : 1.55;
-  const nose = new THREE.Mesh(
-    new THREE.BoxGeometry(isFighter ? 0.84 : 0.98, isFighter ? 0.44 : 0.54, noseLength),
-    bodyMat
-  );
-  nose.position.set(0, isFighter ? -0.14 : -0.16, -0.78 - noseLength / 2);
-  airframe.add(nose);
+  // Sibling container for optional user-loaded custom .glb exterior airframe
+  const customExteriorGroup = new THREE.Group();
+  customExteriorGroup.name = 'custom_glb_exterior';
+  customExteriorGroup.visible = false;
+  root.add(customExteriorGroup);
 
-  const noseCone = new THREE.Mesh(
-    new THREE.ConeGeometry(isFighter ? 0.44 : 0.46, isFighter ? 1.5 : 0.65, 16),
-    isFighter ? darkMetal : accentMat
-  );
-  noseCone.rotation.x = -Math.PI / 2;
-  noseCone.position.set(0, isFighter ? -0.14 : -0.16, -0.78 - noseLength - (isFighter ? 0.75 : 0.3));
-  airframe.add(noseCone);
+  const exhaustMat = trackEnv(new THREE.MeshStandardMaterial({
+    color: 0x3b3f46,
+    roughness: 0.32,
+    metalness: 0.90,
+    envMapIntensity: 1.4
+  }));
+  const intakeDarkMat = new THREE.MeshStandardMaterial({ color: 0x0b0e14, roughness: 0.92, metalness: 0.15 });
+  const tireMat = trackEnv(new THREE.MeshStandardMaterial({
+    color: 0x181c22,
+    roughness: 0.92,
+    metalness: 0.04,
+    bumpMap: gripTex,
+    bumpScale: 0.005,
+    envMapIntensity: 0.4
+  }));
+  const missileBodyMat = trackEnv(new THREE.MeshPhysicalMaterial({
+    color: 0xe2e8f0,
+    roughness: 0.28,
+    metalness: 0.15,
+    clearcoat: 0.55,
+    envMapIntensity: 1.1
+  }));
+  const landingLensMat = new THREE.MeshBasicMaterial({ color: 0xfff8dc });
 
-  const wingY = isFighter ? -0.05 : 0.74;
-  const wingSpanHalf = isFighter ? 4.4 : isBush ? 5.1 : 5.4;
-  const wingChord = isFighter ? 2.4 : 1.45;
+  if (isCessna) {
+    // Sculpted Cessna 172 Skyhawk Cowling (lofted rounded nose + twin intake scoops + exhaust + landing light)
+    const cowlGeo = createLoftedFuselageGeometry([
+      { z: -0.72, rx: 0.62, ry: 0.44, yOffset: -0.14, flatBottom: 0.72 },
+      { z: -1.45, rx: 0.54, ry: 0.39, yOffset: -0.15, flatBottom: 0.76 },
+      { z: -2.08, rx: 0.46, ry: 0.33, yOffset: -0.16, flatBottom: 0.80 },
+      { z: -2.42, rx: 0.36, ry: 0.27, yOffset: -0.16, flatBottom: 0.86 },
+      { z: -2.56, rx: 0.19, ry: 0.17, yOffset: -0.16 }
+    ], 22);
+    airframe.add(new THREE.Mesh(cowlGeo, bodyMat));
 
-  for (const side of [-1, 1]) {
+    // Classic dark twin nose air intakes & landing light lens
+    for (const sx of [-0.18, 0.18]) {
+      const intake = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.10, 0.08), intakeDarkMat);
+      intake.position.set(sx, -0.15, -2.42);
+      airframe.add(intake);
+    }
+    const noseLight = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.065, 0.04, 16), landingLensMat);
+    noseLight.rotation.x = Math.PI / 2;
+    noseLight.position.set(0, -0.34, -2.40);
+    airframe.add(noseLight);
+
+    // Exhaust stack stub under cowling
+    const exhaust = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.032, 0.24, 10), exhaustMat);
+    exhaust.rotation.x = 0.55;
+    exhaust.position.set(-0.22, -0.50, -1.75);
+    airframe.add(exhaust);
+
+    // Tapered rear fuselage & classic Skyhawk tailcone
+    const rearGeo = createLoftedFuselageGeometry([
+      { z: 0.72, rx: 0.68, ry: 0.58, yOffset: 0.10, flatBottom: 0.65 },
+      { z: 1.95, rx: 0.52, ry: 0.44, yOffset: 0.04, flatBottom: 0.75 },
+      { z: 3.35, rx: 0.30, ry: 0.30, yOffset: 0.06 },
+      { z: 4.55, rx: 0.14, ry: 0.19, yOffset: 0.10 },
+      { z: 4.95, rx: 0.05, ry: 0.08, yOffset: 0.12 }
+    ], 20);
+    airframe.add(new THREE.Mesh(rearGeo, bodyMat));
+
+    // Swept dorsal-fillet vertical stabilizer & NACA horizontal tailplane
+    const vTailShape = new THREE.Shape();
+    vTailShape.moveTo(0, 0);
+    vTailShape.lineTo(1.75, 0);
+    vTailShape.lineTo(1.18, 1.55);
+    vTailShape.lineTo(0.62, 1.55);
+    vTailShape.lineTo(-0.35, 0.28);
+    vTailShape.closePath();
+    const vTailGeo = new THREE.ExtrudeGeometry(vTailShape, {
+      depth: 0.09,
+      bevelEnabled: true,
+      bevelThickness: 0.02,
+      bevelSize: 0.02,
+      bevelSegments: 2
+    });
+    vTailGeo.center();
+    vTailGeo.rotateY(Math.PI / 2);
+    const vTail = new THREE.Mesh(vTailGeo, accentMat);
+    vTail.position.set(0, 0.88, 4.10);
+    airframe.add(vTail);
+
+    for (const side of [-1, 1] as const) {
+      const hStab = new THREE.Mesh(createAirfoilWingGeometry(1.72, 0.92, 0.50, 0.11, 0.26, side, 0), bodyMat);
+      hStab.position.set(0, 0.14, 4.12);
+      airframe.add(hStab);
+    }
+
+    // Fixed tricycle landing gear with spring-steel legs & streamlined fiberglass wheel pants
+    for (const side of [-1, 1]) {
+      airframe.add(makeStrutBetween([side * 0.58, -0.42, 0.12], [side * 1.18, -1.04, 0.18], 0.032, darkMetal));
+      const pant = new THREE.Mesh(new THREE.SphereGeometry(0.18, 14, 12), bodyMat);
+      pant.scale.set(0.72, 0.95, 2.2);
+      pant.position.set(side * 1.18, -1.06, 0.18);
+      const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.11, 16), tireMat);
+      wheel.rotation.z = Math.PI / 2;
+      wheel.position.set(side * 1.18, -1.16, 0.18);
+      airframe.add(pant, wheel);
+    }
+    airframe.add(makeStrutBetween([0, -0.46, -2.02], [0, -1.10, -2.08], 0.026, chromeMat));
+    const nPant = new THREE.Mesh(new THREE.SphereGeometry(0.14, 14, 12), bodyMat);
+    nPant.scale.set(0.72, 0.95, 2.0);
+    nPant.position.set(0, -1.08, -2.08);
+    const nWheel = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.13, 0.09, 14), tireMat);
+    nWheel.rotation.z = Math.PI / 2;
+    nWheel.position.set(0, -1.16, -2.08);
+    airframe.add(nPant, nWheel);
+  } else if (isFighter) {
+    // Authentic F/A-18 Hornet: Sharp Ogive Radome + Sculpted LEX + Twin D-Intakes + Twin Canted Tails
+    const radomeGeo = createLoftedFuselageGeometry([
+      { z: -0.70, rx: 0.60, ry: 0.42, yOffset: -0.06, flatBottom: 0.85 },
+      { z: -2.00, rx: 0.50, ry: 0.34, yOffset: -0.08, flatBottom: 0.85 },
+      { z: -3.20, rx: 0.35, ry: 0.25, yOffset: -0.10 },
+      { z: -4.15, rx: 0.18, ry: 0.14, yOffset: -0.11 },
+      { z: -4.75, rx: 0.03, ry: 0.03, yOffset: -0.12 }
+    ], 22);
+    airframe.add(new THREE.Mesh(radomeGeo, bodyMat));
+
+    const radomeTip = new THREE.Mesh(new THREE.ConeGeometry(0.24, 0.85, 18), darkMetal);
+    radomeTip.rotation.x = -Math.PI / 2;
+    radomeTip.position.set(0, -0.115, -4.45);
+    airframe.add(radomeTip);
+
+    // Sculpted rear spine & blended fuselage nacelle
+    const spineGeo = createLoftedFuselageGeometry([
+      { z: 0.55, rx: 0.84, ry: 0.46, yOffset: 0.02, flatBottom: 0.72 },
+      { z: 1.95, rx: 0.96, ry: 0.44, yOffset: -0.02, flatBottom: 0.72 },
+      { z: 3.30, rx: 0.84, ry: 0.38, yOffset: -0.06, flatBottom: 0.75 },
+      { z: 4.18, rx: 0.68, ry: 0.32, yOffset: -0.08, flatBottom: 0.82 }
+    ], 22);
+    airframe.add(new THREE.Mesh(spineGeo, bodyMat));
+
+    // Leading-Edge Extensions (LEX) & Twin F404 D-Intakes flanking cockpit
+    for (const side of [-1, 1]) {
+      const lexShape = new THREE.Shape();
+      lexShape.moveTo(0, -2.0);
+      lexShape.quadraticCurveTo(side * 0.52, -0.7, side * 0.92, 0.6);
+      lexShape.lineTo(0, 0.6);
+      lexShape.closePath();
+      const lexGeo = new THREE.ExtrudeGeometry(lexShape, { depth: 0.06, bevelEnabled: true, bevelSize: 0.015, bevelThickness: 0.015, bevelSegments: 1 });
+      lexGeo.rotateX(Math.PI / 2);
+      const lex = new THREE.Mesh(lexGeo, bodyMat);
+      lex.position.set(side * 0.48, -0.02, 0);
+      airframe.add(lex);
+
+      const intakeShell = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.46, 2.2), bodyMat);
+      intakeShell.position.set(side * 0.68, -0.22, 0.2);
+      const intakeHole = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.36, 0.12), intakeDarkMat);
+      intakeHole.position.set(side * 0.68, -0.22, -0.88);
+      const splitter = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.44, 0.36), darkMetal);
+      splitter.position.set(side * 0.47, -0.22, -0.92);
+      airframe.add(intakeShell, intakeHole, splitter);
+
+      // Metallic turkey-feather exhaust nozzle
+      const nozzle = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.30, 0.62, 18), exhaustMat);
+      nozzle.rotation.x = Math.PI / 2;
+      nozzle.position.set(side * 0.34, -0.10, 4.18);
+      const nozzleRim = new THREE.Mesh(new THREE.CylinderGeometry(0.21, 0.23, 0.18, 16, 1, true), intakeDarkMat);
+      nozzleRim.rotation.x = Math.PI / 2;
+      nozzleRim.position.set(side * 0.34, -0.10, 4.46);
+      airframe.add(nozzle, nozzleRim);
+
+      // Signature F/A-18 Twin Canted Vertical Stabilizers (±20° outward cant)
+      const tailShape = new THREE.Shape();
+      tailShape.moveTo(0, 0);
+      tailShape.lineTo(1.65, 0);
+      tailShape.lineTo(0.88, 1.92);
+      tailShape.lineTo(0.28, 1.92);
+      tailShape.closePath();
+      const finGeo = new THREE.ExtrudeGeometry(tailShape, { depth: 0.08, bevelEnabled: true, bevelThickness: 0.02, bevelSize: 0.02, bevelSegments: 2 });
+      finGeo.center();
+      finGeo.rotateY(Math.PI / 2);
+      const fin = new THREE.Mesh(finGeo, bodyMat);
+      fin.position.set(side * 0.62, 0.92, 3.22);
+      fin.rotation.z = side * -0.34;
+      const finCap = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.14, 0.68), accentMat);
+      finCap.position.set(side * 0.92, 1.80, 3.30);
+      finCap.rotation.z = side * -0.34;
+      airframe.add(fin, finCap);
+
+      // Swept Horizontal Stabilators
+      const hStab = new THREE.Mesh(
+        createAirfoilWingGeometry(2.1, 1.45, 0.60, 0.08, 0.65, side as 1 | -1, 0),
+        bodyMat
+      );
+      hStab.position.set(side * 0.52, -0.10, 3.65);
+      airframe.add(hStab);
+    }
+
+    // Retractable Tricycle Landing Gear (moves smoothly with controls.gearDown!)
+    retractGearGroup = new THREE.Group();
+    for (const side of [-1, 1]) {
+      const leg = makeStrutBetween([side * 0.72, -0.32, 0.85], [side * 1.15, -1.08, 0.95], 0.045, chromeMat);
+      const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.26, 0.16, 18), tireMat);
+      wheel.rotation.z = Math.PI / 2;
+      wheel.position.set(side * 1.15, -1.16, 0.95);
+      retractGearGroup.add(leg, wheel);
+    }
+    const nLeg = makeStrutBetween([0, -0.30, -2.5], [0, -1.10, -2.6], 0.036, chromeMat);
+    const nW = new THREE.Mesh(new THREE.CylinderGeometry(0.19, 0.19, 0.12, 16), tireMat);
+    nW.rotation.z = Math.PI / 2;
+    nW.position.set(0, -1.18, -2.6);
+    retractGearGroup.add(nLeg, nW);
+    airframe.add(retractGearGroup);
+  } else {
+    // Carbon Cub STOL: Rounded Yellow + Carbon Cowling, Cheek Fairings, Ribbed Tailcone & Huge 31" Tundra Tires
+    const cowlGeo = createLoftedFuselageGeometry([
+      { z: -0.68, rx: 0.56, ry: 0.42, yOffset: -0.12, flatBottom: 0.75 },
+      { z: -1.42, rx: 0.50, ry: 0.37, yOffset: -0.13, flatBottom: 0.78 },
+      { z: -2.02, rx: 0.42, ry: 0.30, yOffset: -0.14, flatBottom: 0.82 },
+      { z: -2.34, rx: 0.28, ry: 0.22, yOffset: -0.15 }
+    ], 22);
+    airframe.add(new THREE.Mesh(cowlGeo, bodyMat));
+
+    // Exposed woven carbon-fiber cowl crown stripe
+    const cowlCap = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.08, 1.38), carbonMat);
+    cowlCap.position.set(0, 0.21, -1.42);
+    airframe.add(cowlCap);
+
+    // Lower carb heat/cooling intake scoop
+    const scoop = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.12, 0.42), carbonMat);
+    scoop.position.set(0, -0.44, -1.92);
+    airframe.add(scoop);
+
+    // Ribbed fabric-covered tapered tailcone
+    const rearGeo = createLoftedFuselageGeometry([
+      { z: 0.68, rx: 0.56, ry: 0.54, yOffset: 0.08, flatBottom: 0.72 },
+      { z: 1.90, rx: 0.40, ry: 0.38, yOffset: 0.06 },
+      { z: 3.30, rx: 0.22, ry: 0.26, yOffset: 0.08 },
+      { z: 4.45, rx: 0.08, ry: 0.16, yOffset: 0.10 }
+    ], 18);
+    airframe.add(new THREE.Mesh(rearGeo, bodyMat));
+
+    // Classic rounded Piper/Cub vertical fin
+    const vFin = new THREE.Mesh(new THREE.CylinderGeometry(0.68, 0.78, 0.09, 18, 1, false, 0, Math.PI), bodyMat);
+    vFin.rotation.z = Math.PI / 2;
+    vFin.scale.set(1.0, 1.0, 1.35);
+    vFin.position.set(0, 0.32, 4.05);
+    airframe.add(vFin);
+
+    for (const side of [-1, 1] as const) {
+      const hStab = new THREE.Mesh(createAirfoilWingGeometry(1.55, 0.85, 0.58, 0.09, 0.10, side, 0), bodyMat);
+      hStab.position.set(0, 0.16, 4.00);
+      airframe.add(hStab);
+    }
+
+    // Rugged tubular-steel bungee bush gear + oversized 31-inch Alaskan Bushwheel tundra tires!
+    for (const side of [-1, 1]) {
+      airframe.add(makeStrutBetween([side * 0.52, -0.38, -0.25], [side * 0.96, -1.02, -0.58], 0.028, darkMetal));
+      airframe.add(makeStrutBetween([side * 0.52, -0.38, -0.82], [side * 0.96, -1.02, -0.58], 0.024, darkMetal));
+      airframe.add(makeStrutBetween([side * 0.10, -0.44, -0.58], [side * 0.96, -1.02, -0.58], 0.022, darkMetal));
+      const tire = new THREE.Mesh(new THREE.TorusGeometry(0.28, 0.16, 14, 24), tireMat);
+      tire.rotation.y = Math.PI / 2;
+      tire.position.set(side * 0.98, -1.04, -0.58);
+      const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 0.22, 16), chromeMat);
+      hub.rotation.z = Math.PI / 2;
+      hub.position.set(side * 0.98, -1.04, -0.58);
+      airframe.add(tire, hub);
+    }
+    // Rear steerable tailwheel
+    airframe.add(makeStrutBetween([0, -0.02, 4.25], [0, -0.42, 4.45], 0.018, darkMetal));
+    const tailWheel = new THREE.Mesh(new THREE.CylinderGeometry(0.10, 0.10, 0.07, 14), tireMat);
+    tailWheel.rotation.z = Math.PI / 2;
+    tailWheel.position.set(0, -0.46, 4.48);
+    airframe.add(tailWheel);
+  }
+
+  // ==================== SCULPTED CAMBERED NACA WINGS (ALL 3 AIRCRAFT) ====================
+  const wingY = isFighter ? -0.04 : 0.72;
+  const wingSpanHalf = isFighter ? 4.7 : isBush ? 5.0 : 5.3;
+  const wingRootChord = isFighter ? 2.85 : isBush ? 1.65 : 1.55;
+  const wingTipChord = isFighter ? 1.10 : isBush ? 1.25 : 1.02;
+  const wingSweep = isFighter ? 1.65 : isBush ? 0.05 : 0.12;
+  const wingDihedral = isFighter ? -0.02 : isBush ? 0.025 : 0.035;
+
+  for (const side of [-1, 1] as const) {
     const wingGroup = new THREE.Group();
-    wingGroup.position.set(side * (wingSpanHalf / 2 + 0.55), wingY, isFighter ? 0.55 : -0.05);
-    if (isFighter) wingGroup.rotation.y = side * -0.34;
+    wingGroup.position.set(side * 0.52, wingY, isFighter ? 0.65 : -0.22);
 
-    const wing = new THREE.Mesh(new THREE.BoxGeometry(wingSpanHalf, 0.12, wingChord), bodyMat);
-    wingGroup.add(wing);
+    const wingGeo = createAirfoilWingGeometry(
+      wingSpanHalf,
+      wingRootChord,
+      wingTipChord,
+      isFighter ? 0.075 : 0.13,
+      wingSweep,
+      side,
+      wingDihedral
+    );
+    wingGroup.add(new THREE.Mesh(wingGeo, bodyMat));
 
-    const tipStripe = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.13, wingChord * 0.98), accentMat);
-    tipStripe.position.x = side * (wingSpanHalf / 2 - 0.22);
-    wingGroup.add(tipStripe);
+    const tipX = side * wingSpanHalf;
+    const tipY = wingSpanHalf * Math.sin(wingDihedral);
+    const tipZ = wingSweep + 0.15 * wingTipChord;
+
+    // Wingtip fairing / accent pod or F/A-18 LAU-7 rail + AIM-9 Sidewinder missile!
+    if (isFighter) {
+      const rail = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.10, 1.95), darkMetal);
+      rail.position.set(tipX, tipY, tipZ);
+      const mBody = new THREE.Mesh(new THREE.CylinderGeometry(0.068, 0.068, 2.75, 14), missileBodyMat);
+      mBody.rotation.x = Math.PI / 2;
+      mBody.position.set(tipX + side * 0.02, tipY - 0.06, tipZ - 0.15);
+      const mNose = new THREE.Mesh(new THREE.ConeGeometry(0.068, 0.24, 14), darkMetal);
+      mNose.rotation.x = -Math.PI / 2;
+      mNose.position.set(tipX + side * 0.02, tipY - 0.06, tipZ - 1.64);
+      wingGroup.add(rail, mBody, mNose);
+    } else {
+      const tipCap = new THREE.Mesh(new THREE.SphereGeometry(wingTipChord * 0.11, 14, 12), accentMat);
+      tipCap.scale.set(1.4, 0.55, 4.4);
+      tipCap.position.set(tipX, tipY, tipZ);
+      wingGroup.add(tipCap);
+    }
 
     const navLight = new THREE.Mesh(
-      new THREE.SphereGeometry(0.07, 10, 10),
+      new THREE.SphereGeometry(0.065, 10, 10),
       new THREE.MeshBasicMaterial({ color: side === -1 ? 0xff2222 : 0x22ff55 })
     );
-    navLight.position.set(side * (wingSpanHalf / 2 + 0.04), 0, -wingChord * 0.35);
+    navLight.position.set(tipX + side * 0.08, tipY + 0.01, tipZ - wingTipChord * 0.32);
     wingGroup.add(navLight);
 
-    // Aviation Wingtip Double-Flash Strobe Light
     const strobe = new THREE.Mesh(
       new THREE.SphereGeometry(0.11, 8, 8),
       new THREE.MeshBasicMaterial({
@@ -1344,12 +1846,11 @@ export function buildAircraftRig(config: AircraftConfig): AircraftRig {
         blending: THREE.AdditiveBlending
       })
     );
-    strobe.position.set(side * (wingSpanHalf / 2 + 0.06), 0.02, -wingChord * 0.12);
+    strobe.position.set(tipX + side * 0.09, tipY + 0.02, tipZ - wingTipChord * 0.10);
     strobe.visible = false;
     wingGroup.add(strobe);
     strobeLights.push(strobe);
 
-    // High-G / High-Speed Wingtip Vapor Contrail Ribbon on Fighter Jet
     if (isFighter) {
       const vaporMat = new THREE.MeshBasicMaterial({
         color: 0xe2f1ff,
@@ -1359,61 +1860,83 @@ export function buildAircraftRig(config: AircraftConfig): AircraftRig {
         depthWrite: false,
         side: THREE.DoubleSide
       });
-      const vapor = new THREE.Mesh(new THREE.ConeGeometry(0.11, 7.5, 8, 1, true), vaporMat);
+      const vapor = new THREE.Mesh(new THREE.ConeGeometry(0.12, 8.2, 10, 1, true), vaporMat);
       vapor.rotation.x = Math.PI / 2;
-      vapor.position.set(side * (wingSpanHalf / 2 + 0.02), 0, 4.4);
+      vapor.position.set(tipX + side * 0.02, tipY, tipZ + 4.4);
       wingGroup.add(vapor);
       contrails.push(vapor);
     }
 
-    const aileron = new THREE.Mesh(new THREE.BoxGeometry(wingSpanHalf * 0.38, 0.06, 0.32), darkMetal);
-    aileron.position.set(side * (wingSpanHalf * 0.28), -0.02, wingChord / 2 + 0.14);
+    const aileron = new THREE.Mesh(new THREE.BoxGeometry(wingSpanHalf * 0.34, 0.045, 0.28), darkMetal);
+    aileron.position.set(
+      side * wingSpanHalf * 0.72,
+      wingSpanHalf * 0.72 * Math.sin(wingDihedral) - 0.01,
+      wingSweep * 0.72 + wingTipChord * 0.62
+    );
     wingGroup.add(aileron);
     if (side === -1) leftAileron = aileron;
     else rightAileron = aileron;
 
-    const flapMesh = new THREE.Mesh(new THREE.BoxGeometry(wingSpanHalf * 0.36, 0.06, 0.34), accentMat);
-    flapMesh.position.set(side * (-wingSpanHalf * 0.18), -0.02, wingChord / 2 + 0.15);
+    const flapMesh = new THREE.Mesh(new THREE.BoxGeometry(wingSpanHalf * 0.34, 0.05, 0.32), accentMat);
+    flapMesh.position.set(
+      side * wingSpanHalf * 0.28,
+      wingSpanHalf * 0.28 * Math.sin(wingDihedral) - 0.015,
+      wingSweep * 0.28 + wingRootChord * 0.56
+    );
     wingGroup.add(flapMesh);
     if (side === -1) leftFlapMesh = flapMesh;
     else rightFlapMesh = flapMesh;
 
     airframe.add(wingGroup);
 
+    // Streamlined wing struts (dual V-struts on Carbon Cub!)
     if (!isFighter) {
-      // Exact point-to-point exterior wing strut anchored cleanly from lower cabin side to wing underside!
       const rootX = side * (innerHalfW + wallThick + 0.02);
       const wingAttachX = side * (isCessna ? 2.65 : 2.35);
-      airframe.add(makeStrutBetween([rootX, -0.18, -0.05], [wingAttachX, wingY - 0.04, -0.05], 0.024, darkMetal));
-    }
-
-    if (isBush) {
-      const tire = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.36, 0.24, 18), gripMat);
-      tire.rotation.z = Math.PI / 2;
-      tire.position.set(side * 0.94, -1.05, -0.55);
-      airframe.add(tire);
+      const wingAttachY = wingY + (2.1) * Math.sin(wingDihedral) - 0.04;
+      airframe.add(makeStrutBetween([rootX, -0.18, -0.05], [wingAttachX, wingAttachY, -0.08], 0.025, darkMetal));
+      if (isBush) {
+        airframe.add(makeStrutBetween([rootX, -0.18, -0.05], [wingAttachX, wingAttachY, 0.58], 0.020, darkMetal));
+      }
     }
   }
 
   if (config.propeller) {
     propGroup = new THREE.Group();
-    propGroup.position.set(0, -0.16, -2.68);
+    propGroup.position.set(0, isBush ? -0.14 : -0.16, isBush ? -2.42 : -2.62);
 
-    const spinner = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.32, 16), chromeMat);
-    spinner.rotation.x = -Math.PI / 2;
+    // Sculpted parabolic aluminum spinner cone
+    const spinner = new THREE.Mesh(
+      createLoftedFuselageGeometry([
+        { z: 0.14, rx: 0.17, ry: 0.17, yOffset: 0 },
+        { z: 0.02, rx: 0.14, ry: 0.14, yOffset: 0 },
+        { z: -0.12, rx: 0.08, ry: 0.08, yOffset: 0 },
+        { z: -0.22, rx: 0.015, ry: 0.015, yOffset: 0 }
+      ], 18),
+      chromeMat
+    );
     propGroup.add(spinner);
 
+    const bladeMat = isBush ? carbonMat : darkMetal;
     for (let i = 0; i < 2; i++) {
-      const blade = new THREE.Mesh(new THREE.BoxGeometry(0.11, 1.65, 0.025), darkMetal);
-      blade.rotation.z = (i * Math.PI) / 2;
-      propGroup.add(blade);
+      const bWrap = new THREE.Group();
+      bWrap.rotation.z = (i * Math.PI);
+      const blade = new THREE.Mesh(new THREE.BoxGeometry(0.115, 0.86, 0.024), bladeMat);
+      blade.position.y = 0.44;
+      blade.rotation.y = 0.24; // realistic blade pitch twist!
+      const tip = new THREE.Mesh(new THREE.BoxGeometry(0.105, 0.09, 0.026), yellowKnobMat);
+      tip.position.y = 0.83;
+      tip.rotation.y = 0.24;
+      bWrap.add(blade, tip);
+      propGroup.add(bWrap);
     }
+
     const blurDisc = new THREE.Mesh(
-      new THREE.CircleGeometry(0.84, 28),
+      new THREE.CircleGeometry(0.90, 32),
       new THREE.MeshBasicMaterial({
-        color: 0x94a3b8,
+        map: propBlurTex,
         transparent: true,
-        opacity: 0.16,
+        opacity: 0.88,
         side: THREE.DoubleSide,
         depthWrite: false
       })
@@ -1425,36 +1948,53 @@ export function buildAircraftRig(config: AircraftConfig): AircraftRig {
   }
 
   if (isFighter) {
-    // Dual-layer glowing F404 Afterburner plumes (outer amber flame + inner white-blue shock core!)
+    // Volumetric multi-ring F404 Afterburner Mach-diamond shock plumes!
     const makePlume = (px: number): THREE.Group => {
       const g = new THREE.Group();
-      g.position.set(px, -0.1, 4.35);
-      const outerGeo = new THREE.ConeGeometry(0.25, 2.5, 14);
+      g.position.set(px, -0.10, 4.48);
+      const outerGeo = new THREE.ConeGeometry(0.24, 3.1, 16);
       outerGeo.rotateX(Math.PI / 2);
       const outer = new THREE.Mesh(
         outerGeo,
         new THREE.MeshBasicMaterial({
           color: 0xff6b00,
           transparent: true,
-          opacity: 0.78,
+          opacity: 0.72,
           blending: THREE.AdditiveBlending,
           depthWrite: false
         })
       );
-      const innerGeo = new THREE.ConeGeometry(0.14, 1.5, 12);
-      innerGeo.rotateX(Math.PI / 2);
-      const inner = new THREE.Mesh(
-        innerGeo,
+      outer.position.z = 1.4;
+      const coreGeo = new THREE.ConeGeometry(0.15, 1.9, 14);
+      coreGeo.rotateX(Math.PI / 2);
+      const core = new THREE.Mesh(
+        coreGeo,
         new THREE.MeshBasicMaterial({
           color: 0xbae6fd,
           transparent: true,
-          opacity: 0.92,
+          opacity: 0.90,
           blending: THREE.AdditiveBlending,
           depthWrite: false
         })
       );
-      inner.position.z = -0.35;
-      g.add(outer, inner);
+      core.position.z = 0.85;
+      g.add(outer, core);
+      // 3 glowing shock diamonds down the plume centerline
+      for (let d = 0; d < 3; d++) {
+        const diamond = new THREE.Mesh(
+          new THREE.OctahedronGeometry(0.11 - d * 0.02, 0),
+          new THREE.MeshBasicMaterial({
+            color: 0xffffff,
+            transparent: true,
+            opacity: 0.95 - d * 0.22,
+            blending: THREE.AdditiveBlending,
+            depthWrite: false
+          })
+        );
+        diamond.scale.set(0.8, 0.8, 1.7);
+        diamond.position.z = 0.45 + d * 0.62;
+        g.add(diamond);
+      }
       g.visible = false;
       return g;
     };
@@ -1463,19 +2003,50 @@ export function buildAircraftRig(config: AircraftConfig): AircraftRig {
     airframe.add(afterburnerLeft, afterburnerRight);
   }
 
-  const tailBoom = new THREE.Mesh(new THREE.BoxGeometry(0.65, 0.45, 3.8), bodyMat);
-  tailBoom.position.set(0, -0.05, 2.4);
-  const vTail = new THREE.Mesh(new THREE.BoxGeometry(0.1, 1.5, 1.2), accentMat);
-  vTail.position.set(0, 0.85, 3.9);
-  const hTail = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.08, 0.8), bodyMat);
-  hTail.position.set(0, 0.15, 4.0);
-  airframe.add(tailBoom, vTail, hTail);
-
   let aircraftVisible = true;
+  let hasCustomExterior = false;
   const setAircraftVisible = (visible: boolean): void => {
     aircraftVisible = visible;
     cockpitGroup.visible = visible;
-    airframe.visible = visible;
+    airframe.visible = visible && !hasCustomExterior;
+    customExteriorGroup.visible = visible && hasCustomExterior;
+  };
+
+  let currentEnvMap: THREE.Texture | null = null;
+  const setEnvironmentMap = (envMap: THREE.Texture | null): void => {
+    currentEnvMap = envMap;
+    for (let i = 0; i < pbrEnvMaterials.length; i++) {
+      pbrEnvMaterials[i].envMap = envMap;
+      pbrEnvMaterials[i].needsUpdate = true;
+    }
+    if (hasCustomExterior) {
+      customExteriorGroup.traverse((obj) => {
+        if ((obj as THREE.Mesh).isMesh) {
+          const mats = Array.isArray((obj as THREE.Mesh).material)
+            ? ((obj as THREE.Mesh).material as THREE.Material[])
+            : [(obj as THREE.Mesh).material as THREE.Material];
+          mats.forEach((m) => {
+            if (m instanceof THREE.MeshStandardMaterial || m instanceof THREE.MeshPhysicalMaterial) {
+              m.envMap = envMap;
+              m.needsUpdate = true;
+            }
+          });
+        }
+      });
+    }
+  };
+
+  const setCustomExteriorModel = (model: THREE.Object3D | null): void => {
+    while (customExteriorGroup.children.length > 0) {
+      customExteriorGroup.remove(customExteriorGroup.children[0]);
+    }
+    hasCustomExterior = Boolean(model);
+    if (model) {
+      customExteriorGroup.add(model);
+      if (currentEnvMap) setEnvironmentMap(currentEnvMap);
+    }
+    airframe.visible = aircraftVisible && !hasCustomExterior;
+    customExteriorGroup.visible = aircraftVisible && hasCustomExterior;
   };
 
   // ==================== UPDATE VISUALS EACH FRAME ====================
@@ -1610,6 +2181,9 @@ export function buildAircraftRig(config: AircraftConfig): AircraftRig {
       leftFlapMesh.rotation.x = flapAngle;
       rightFlapMesh.rotation.x = flapAngle;
     }
+    if (retractGearGroup) {
+      retractGearGroup.visible = controls.gearDown;
+    }
 
     if (propGroup) {
       propGroup.rotation.z += state.engineRpmNorm * 62 * dt;
@@ -1632,11 +2206,22 @@ export function buildAircraftRig(config: AircraftConfig): AircraftRig {
     const sharedTextures = new Set<THREE.Texture | null>([
       panelGrainTex,
       gripTex,
+      leatherTex,
+      carbonWeave.map,
+      carbonWeave.bump,
+      propBlurTex,
+      livery.map,
+      livery.bump,
+      livery.roughness,
       instruments.panelTexture,
       instruments.hudTexture,
       instruments.mfdLeftTexture,
       instruments.mfdRightTexture
     ]);
+    // Detach any user-supplied .glb exterior so switching planes does not destroy it
+    while (customExteriorGroup.children.length > 0) {
+      customExteriorGroup.remove(customExteriorGroup.children[0]);
+    }
     instruments.dispose();
     root.traverse((obj) => {
       if ((obj as THREE.Mesh).isMesh) {
@@ -1661,6 +2246,8 @@ export function buildAircraftRig(config: AircraftConfig): AircraftRig {
     controls: interactiveControls,
     instruments,
     setAircraftVisible,
+    setEnvironmentMap,
+    setCustomExteriorModel,
     updateVisuals,
     dispose
   };
