@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
-    <title>Fszoom v2.2.2 — Flight Simulator Zoom (VR &amp; Desktop)</title>
+    <title>Fszoom v2.2.3 — Flight Simulator Zoom (VR &amp; Desktop)</title>
     <link
       rel="icon"
       type="image/svg+xml"
@@ -46,7 +46,7 @@
       <div id="hud-drawer-body" class="hud-drawer-body hidden">
         <div class="hud-card hud-telemetry">
         <div class="hud-title-row">
-          <span id="hud-version-badge" class="badge badge-muted">v2.2.2</span>
+          <span id="hud-version-badge" class="badge badge-muted">v2.2.3</span>
           <span id="hud-aircraft-name" class="badge">CESSNA 172</span>
           <span id="hud-mode-badge" class="badge badge-accent">COCKPIT · FORGIVING</span>
           <span id="hud-scenery-badge" class="badge badge-muted">PROCEDURAL BAY</span>
@@ -297,7 +297,7 @@
       <div class="modal-shell">
         <header class="modal-header">
           <div class="header-title-wrap">
-            <h1>Fszoom <span id="app-version-label" class="ver-tag">v2.2.2</span></h1>
+            <h1>Fszoom <span id="app-version-label" class="ver-tag">v2.2.3</span></h1>
             <p class="subtitle">Flight Simulator Zoom · WebXR &amp; Desktop</p>
             <span id="menu-status" class="menu-status-inline hidden"></span>
           </div>
@@ -317,53 +317,19 @@
         </header>
 
         <div class="modal-grid">
-          <!-- Left Column: Aircraft & Flight Mode -->
-          <section class="panel">
-            <h2>1. Aircraft</h2>
-            <div class="card-grid" id="aircraft-selector">
-              <button
-                class="select-card active"
-                data-aircraft="cessna172"
-                data-tip="Cessna 172 Skyhawk — Classic yoke trainer with analog six-pack instruments, flaps, fuel mixture, and 122 kt cruise."
-              >
-                <div class="card-icon">🛩️</div>
-                <div class="card-name">Cessna 172</div>
-                <div class="card-meta">Prop · 122 kt</div>
-              </button>
-              <button
-                class="select-card"
-                data-aircraft="fighter"
-                data-tip="F/A-18 Hornet — Supersonic carrier jet with HOTAS stick/throttle, holographic HUD, afterburner, speedbrake, and retractable gear."
-              >
-                <div class="card-icon">
-                  <svg class="fighter-svg-icon" viewBox="0 0 38 28" aria-hidden="true">
-                    <g transform="translate(20 14) rotate(-28)">
-                      <line x1="-10" y1="-9.8" x2="-18.5" y2="-9.8" stroke="#38bdf8" stroke-width="1.2" stroke-linecap="round" opacity="0.6" />
-                      <line x1="-10" y1="9.8" x2="-18.5" y2="9.8" stroke="#38bdf8" stroke-width="1.2" stroke-linecap="round" opacity="0.6" />
-                      <polygon points="-12,-1.35 -19.2,-0.75 -12,-0.15" fill="#f97316" />
-                      <polygon points="-12,-1.1 -16.2,-0.75 -12,-0.4" fill="#fde047" />
-                      <polygon points="-12,0.15 -19.2,0.75 -12,1.35" fill="#f97316" />
-                      <polygon points="-12,0.4 -16.2,0.75 -12,1.1" fill="#fde047" />
-                      <path
-                        d="M16 0 L7.2 -1.7 L2.4 -2.6 L-3.6 -10.4 L-6.2 -10.4 L-5.7 -2.4 L-8.6 -2.2 L-12.2 -6.2 L-13.8 -5.5 L-11.6 -1.6 L-12.3 -1.4 L-12.3 1.4 L-11.6 1.6 L-13.8 5.5 L-12.2 6.2 L-8.6 2.2 L-5.7 2.4 L-6.2 10.4 L-3.6 10.4 L2.4 2.6 L7.2 1.7 Z"
-                        fill="#e2e8f0"
-                      />
-                      <ellipse cx="6.2" cy="0" rx="3.4" ry="1.0" fill="#38bdf8" />
-                    </g>
-                  </svg>
-                </div>
-                <div class="card-name">F/A-18 Hornet</div>
-                <div class="card-meta">Jet · Supersonic</div>
-              </button>
-              <button
-                class="select-card"
-                data-aircraft="bushplane"
-                data-tip="Carbon Cub STOL — Backcountry bush plane with Garmin G3X Touch glass EFIS, floor stick, oversized tundra tires, and 32 kt stall speed."
-              >
-                <div class="card-icon">🏔️</div>
-                <div class="card-name">Carbon Cub</div>
-                <div class="card-meta">STOL · G3X EFIS</div>
-              </button>
+          <!-- Left Column: Aircraft, Flight Mode, Scenario & Engine Volume -->
+          <section class="panel panel-compact">
+            <div
+              id="row-aircraft"
+              class="inline-select-row"
+              data-tip="Choose your aircraft — Cessna 172, supersonic F/A-18 Hornet, or Carbon Cub STOL."
+            >
+              <label class="inline-section-label" for="select-aircraft">1. Aircraft</label>
+              <select id="select-aircraft">
+                <option value="cessna172">🛩️ Cessna 172 Skyhawk (Prop · 122 kt)</option>
+                <option value="fighter">✈️ F/A-18 Hornet (Supersonic Jet · HUD)</option>
+                <option value="bushplane">🏔️ Carbon Cub STOL (Bush · G3X EFIS)</option>
+              </select>
             </div>
             <div class="glb-loader-row">
               <div id="model-style-switcher" class="model-style-switcher" role="radiogroup" aria-label="Exterior 3D Model Style">
@@ -391,125 +357,98 @@
               <button id="btn-clear-glb" class="btn-mini hidden" type="button" data-tip="Clear custom upload and return to selected model style">✕ Clear</button>
             </div>
 
-            <h2 style="margin-top: 16px;">2. Flight Mode</h2>
-            <div class="mode-grid" id="mode-selector">
-              <button
-                class="select-card mode-card-compact"
-                data-mode="arms_out"
-                data-superman="true"
-                data-tip="No-plane Superman &amp; Arms-Out flight! Desktop: Left-Drag = unlimited 360° look/aim (where you look = where you go), Right-Click = 1000 km/h, hold Left+Right or Middle-Click = ramps 2,000 → 100,000 km/h over 20s, Scroll = Super-Sight zoom (up to 8×). VR: Touch BOTH hands together = 1000 km/h, hold Trigger = ramps 2,000 → 100,000 km/h over 20s, Arms wide = Eagle Glide (500 km/h), Hands apart = Hover."
-              >
-                <div class="card-name">🦸 Superman</div>
-              </button>
-              <button
-                class="select-card mode-card-compact active"
-                data-mode="cockpit_forgiving"
-                data-tip="All 3D cockpit controls rendered &amp; interactive. Engines auto-started with gentle stall protection and rudder assist."
-              >
-                <div class="card-name">🎛️ Forgiving</div>
-              </button>
-              <button
-                class="select-card mode-card-compact"
-                data-mode="cockpit_strict"
-                data-tip="Full cold/hot engine management, adverse yaw, true AoA wing-drop stalls, G-blackout, flap overspeed, and landing gear limits."
-              >
-                <div class="card-name">⚡ Strict</div>
-              </button>
-            </div>
-
-            <div class="toggle-row" id="strict-options">
-              <div class="field-group" style="margin-bottom: 2px;">
-                <label data-tip="Pick your launch scenario — Sky-Rings, Carrier, Bush Strip, and Runway only appear when needed.">Scenario</label>
-                <div id="scenario-grid" class="scenario-icon-grid" role="radiogroup" aria-label="Launch Scenario">
-                  <button type="button" class="scenario-chip active" data-value="free_flight" data-tip="Just in the air — clear skies, no extra rings or runways">
-                    <span>☁️</span><span>Free</span>
-                  </button>
-                  <button type="button" class="scenario-chip" data-value="pathway" data-tip="Famous Pathways Autopilot — 21 iconic global corridors + custom routes &amp; 500m smooth envelope">
-                    <span>🗺️</span><span>Pathway</span>
-                  </button>
-                  <button type="button" class="scenario-chip" data-value="bushfire" data-tip="Bushfire Season — hunt smoke plumes &amp; drop Water or Phos-Chek Pink Retardant">
-                    <span>🔥</span><span>Bushfire</span>
-                  </button>
-                  <button type="button" class="scenario-chip" data-value="airborne" data-tip="Airborne Scenic — 7-gate floating Sky-Ring timed air-race course">
-                    <span>⭕</span><span>Rings</span>
-                  </button>
-                  <button type="button" class="scenario-chip" data-value="carrier" data-tip="USS Fszoom Carrier — Catapult #1 launch &amp; 4-wire Fresnel Meatball landings">
-                    <span>⚓</span><span>Carrier</span>
-                  </button>
-                  <button type="button" class="scenario-chip" data-value="bush_strip" data-tip="STOL Gravel Bush Strip — 240m backcountry landing rollout challenge">
-                    <span>🏔️</span><span>Bush</span>
-                  </button>
-                  <button type="button" class="scenario-chip" data-value="runway" data-tip="Airport Runway 36 — full takeoff roll (or Cold &amp; Dark in Strict mode)">
-                    <span>🛫</span><span>Runway</span>
-                  </button>
-                </div>
-              </div>
-              <div id="pathway-picker-wrap" class="field-group hidden" style="margin-top: 6px; margin-bottom: 2px;">
-                <div class="pathway-picker-header">
-                  <label for="select-pathway" style="margin-bottom: 0;">Pathway <span id="pathway-atmo-tag" class="pathway-atmo-tag hidden"></span></label>
-                  <button id="btn-open-pathway-builder-menu" class="btn-mini" type="button" data-tip="Edit selected pathway or create, share &amp; save custom Start → Waypoints → End routes">+ Edit / Custom</button>
-                </div>
-                <select id="select-pathway"></select>
-                <div id="pathway-desc" class="pathway-desc"></div>
-              </div>
-              <div id="hangar-toggle-pills" class="pill-toggle-grid">
-                <label class="pill-toggle" data-tip="Strict Mode only: start battery, avionics &amp; engine off on Runway, Carrier, or Bush Strip">
-                  <input type="checkbox" id="chk-cold-dark" />
-                  <span>❄️ Cold</span>
-                </label>
-                <label class="pill-toggle" data-tip="Enable microphone engine-noise throttle automatically in Arms-Out mode">
-                  <input type="checkbox" id="chk-arms-mic" />
-                  <span>🎙️ Wing Mic</span>
-                </label>
-                <label class="pill-toggle" data-tip="Live OpenSky ADS-B aircraft &amp; regional AI airliners">
-                  <input type="checkbox" id="chk-air-traffic" checked />
-                  <span>✈️ Traffic</span>
-                </label>
-                <label class="pill-toggle" data-tip="Cockpit VHF aviation radio chatter with local neural voices">
-                  <input type="checkbox" id="chk-atc-radio" checked />
-                  <span>📻 ATC</span>
-                </label>
-                <label class="pill-toggle" data-tip="Spoken readouts for Where Am I, Facts &amp; Super-Superman travel">
-                  <input type="checkbox" id="chk-guide-voice" checked />
-                  <span>🗣️ Guide</span>
-                </label>
-                <label class="pill-toggle" data-tip="Auto-apply each Famous Pathway's signature golden-hour / mist weather &amp; lighting">
-                  <input type="checkbox" id="chk-pathway-atmo" checked />
-                  <span>✨ Trail Sky</span>
-                </label>
-              </div>
+            <div
+              id="row-flight-mode"
+              class="inline-select-row"
+              data-tip="Pick Superman (no-plane free flight up to 100,000 km/h), Forgiving cockpit, or Strict realistic cockpit."
+            >
+              <label class="inline-section-label" for="select-flight-mode">2. Mode</label>
+              <select id="select-flight-mode">
+                <option value="arms_out">🦸 Superman (No Plane · 100,000 km/h)</option>
+                <option value="cockpit_forgiving" selected>🎛️ Forgiving (Auto-Start · Stall Assist)</option>
+                <option value="cockpit_strict">⚡ Strict (Cold/Hot · True Stalls &amp; G)</option>
+              </select>
             </div>
 
             <div
-              class="slider-group"
-              style="margin-top: 12px;"
+              id="row-scenario"
+              class="inline-select-row"
+              data-tip="Pick your launch scenario — Sky-Rings, Carrier, Bush Strip, and Runway only appear when needed."
+            >
+              <label class="inline-section-label" for="select-scenario">Scenario</label>
+              <select id="select-scenario">
+                <option value="free_flight" selected>☁️ Free Flight — Just in the Air</option>
+                <option value="pathway">🗺️ Famous Pathways Autopilot (21+ Routes)</option>
+                <option value="bushfire">🔥 Bushfire Season — Aerial Water-Bomber</option>
+                <option value="airborne">⭕ Sky-Rings — 7-Gate Timed Air Race</option>
+                <option value="carrier">⚓ USS Fszoom Carrier — Catapult &amp; Trap</option>
+                <option value="bush_strip">🏔️ STOL Gravel Bush Strip — 240m Landing</option>
+                <option value="runway">🛫 Airport Runway 36 — Full Takeoff Roll</option>
+              </select>
+            </div>
+
+            <div id="pathway-picker-wrap" class="field-group hidden" style="margin-top: 2px; margin-bottom: 0;">
+              <div class="pathway-picker-header">
+                <label for="select-pathway" style="margin-bottom: 0;">Pathway <span id="pathway-atmo-tag" class="pathway-atmo-tag hidden"></span></label>
+                <button id="btn-open-pathway-builder-menu" class="btn-mini" type="button" data-tip="Edit selected pathway or create, share &amp; save custom Start → Waypoints → End routes">+ Edit / Custom</button>
+              </div>
+              <select id="select-pathway"></select>
+              <div id="pathway-desc" class="pathway-desc"></div>
+            </div>
+
+            <div id="hangar-toggle-pills" class="pill-toggle-grid">
+              <label class="pill-toggle" data-tip="Strict Mode only: start battery, avionics &amp; engine off on Runway, Carrier, or Bush Strip">
+                <input type="checkbox" id="chk-cold-dark" />
+                <span>❄️ Cold</span>
+              </label>
+              <label class="pill-toggle" data-tip="Enable microphone engine-noise throttle automatically in Arms-Out mode">
+                <input type="checkbox" id="chk-arms-mic" />
+                <span>🎙️ Wing Mic</span>
+              </label>
+              <label class="pill-toggle" data-tip="Live OpenSky ADS-B aircraft &amp; regional AI airliners">
+                <input type="checkbox" id="chk-air-traffic" checked />
+                <span>✈️ Traffic</span>
+              </label>
+              <label class="pill-toggle" data-tip="Cockpit VHF aviation radio chatter with local neural voices">
+                <input type="checkbox" id="chk-atc-radio" checked />
+                <span>📻 ATC</span>
+              </label>
+              <label class="pill-toggle" data-tip="Spoken readouts for Where Am I, Facts &amp; Super-Superman travel">
+                <input type="checkbox" id="chk-guide-voice" checked />
+                <span>🗣️ Guide</span>
+              </label>
+              <label class="pill-toggle" data-tip="Auto-apply each Famous Pathway's signature golden-hour / mist weather &amp; lighting">
+                <input type="checkbox" id="chk-pathway-atmo" checked />
+                <span>✨ Trail Sky</span>
+              </label>
+            </div>
+
+            <div
+              class="slider-group inline-slider-row"
               data-tip="ANC headset slider to dial down engine noise so VHF ATC radio stays crystal clear. Engine also ducks automatically during ATC calls."
             >
-              <div class="slider-header">
-                <label for="input-engine-vol">Engine Volume</label>
-                <div class="slider-val-row">
-                  <span id="label-engine-vol" class="slider-val">45%</span>
-                  <button id="btn-test-atc" class="btn-mini" type="button" data-tip="Play a sample Pilot ↔ Tower VHF radio exchange">Test VHF</button>
-                  <button id="btn-engine-mute-menu" class="btn-mini" type="button">Mute</button>
-                </div>
-              </div>
-              <input id="input-engine-vol" type="range" min="0" max="100" step="5" value="45" />
+              <label class="inline-slider-label" for="input-engine-vol">Engine</label>
+              <input id="input-engine-vol" class="compact-range" type="range" min="0" max="100" step="5" value="45" />
+              <span id="label-engine-vol" class="slider-val compact-slider-val">45%</span>
+              <button id="btn-test-atc" class="btn-mini" type="button" data-tip="Play a sample Pilot ↔ Tower VHF radio exchange">Test VHF</button>
+              <button id="btn-engine-mute-menu" class="btn-mini" type="button">Mute</button>
             </div>
           </section>
 
           <!-- Right Column: Scenery, Location & Google 3D Tiles API Key -->
-          <section class="panel">
-            <h2>3. World &amp; Weather</h2>
-            <div class="field-group">
+          <section class="panel panel-compact">
+            <div class="panel-heading-row">
+              <h2>3. World &amp; Weather</h2>
+              <span id="bundled-key-pill" class="mini-status-pill hidden">Built-in key active</span>
+            </div>
+
+            <div class="field-group" style="margin-bottom: 0;">
               <div
                 id="tip-google-key"
-                class="label-row"
+                class="key-row"
                 data-tip="Stored locally in your browser only. Enable Map Tiles API in Google Cloud Console for Photorealistic 3D Cities. Leave blank to use the built-in Procedural Coastal Bay."
               >
-                <label for="input-google-key" style="margin-bottom: 0;">Google Maps API Key</label>
-                <span id="bundled-key-pill" class="mini-status-pill hidden">Built-in key active</span>
-              </div>
-              <div class="key-row" style="margin-top: 5px;">
+                <label class="inline-slider-label" for="input-google-key">API Key</label>
                 <input
                   id="input-google-key"
                   type="password"
@@ -524,29 +463,32 @@
                   data-tip="Instructions for dummies: how to get your own free Google Map Tiles API key and cap the daily quota so you never pay a cent ever."
                 >? Free Key</button>
               </div>
+            </div>
+
+            <div class="detail-bay-row">
+              <div
+                class="inline-select-row"
+                style="grid-template-columns: 74px 1fr;"
+                data-tip="Ultra: maximum building crispness (desktop / fast Wi-Fi). High: sharp skyline (recommended). Balanced: fastest streaming &amp; highest Quest 2 VR FPS."
+              >
+                <label class="inline-slider-label" for="select-tiles-quality">3D Detail</label>
+                <select id="select-tiles-quality">
+                  <option value="ultra">Ultra — Max Crispness</option>
+                  <option value="high" selected>High — Recommended</option>
+                  <option value="balanced">Balanced — Best VR FPS</option>
+                </select>
+              </div>
               <label
                 class="checkbox-label"
-                style="margin-top: 7px;"
+                style="white-space: nowrap;"
                 data-tip="Use the built-in 3D Procedural Coastal Bay instead of streaming Google Maps 3D Tiles."
               >
                 <input type="checkbox" id="chk-procedural-bay" />
-                <span>Procedural Coastal Bay</span>
+                <span>Procedural Bay</span>
               </label>
             </div>
 
-            <div
-              class="field-group"
-              data-tip="Ultra: maximum building crispness (desktop / fast Wi-Fi). High: sharp skyline (recommended). Balanced: fastest streaming &amp; highest Quest 2 VR FPS."
-            >
-              <label for="select-tiles-quality">3D Buildings Detail</label>
-              <select id="select-tiles-quality">
-                <option value="ultra">Ultra — Max Crispness</option>
-                <option value="high" selected>High — Recommended</option>
-                <option value="balanced">Balanced — Best VR FPS</option>
-              </select>
-            </div>
-
-            <div class="env-grid" style="margin-bottom: 12px;">
+            <div class="env-grid" style="margin-bottom: 0;">
               <div class="field-group" style="margin-bottom: 0;">
                 <label for="select-region">State / Region</label>
                 <select id="select-region"></select>
@@ -572,7 +514,7 @@
               </div>
             </div>
 
-            <div class="env-grid">
+            <div class="env-grid" style="margin-bottom: 0;">
               <div class="field-group" style="margin-bottom: 0;">
                 <label for="select-weather">Weather</label>
                 <select id="select-weather">
@@ -597,12 +539,10 @@
               </div>
             </div>
 
-            <div class="slider-group" style="margin-top: 10px;">
-              <div class="slider-header">
-                <label for="input-time-slider">Time of Day</label>
-                <span id="label-env-summary" class="slider-val">Live Sun &amp; Weather</span>
-              </div>
-              <input id="input-time-slider" type="range" min="0" max="23.75" step="0.25" value="13" />
+            <div class="slider-group inline-slider-row">
+              <label class="inline-slider-label" for="input-time-slider">Time</label>
+              <input id="input-time-slider" class="compact-range" type="range" min="0" max="23.75" step="0.25" value="13" />
+              <span id="label-env-summary" class="slider-val compact-env-val">Live Sun &amp; Weather</span>
             </div>
           </section>
         </div>

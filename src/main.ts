@@ -701,7 +701,12 @@ class FszoomApp {
   private skyTooltip = document.getElementById('sky-tooltip')!;
   private tooltipTarget: HTMLElement | null = null;
   private tooltipPinned = false;
-  private scenarioGrid = document.getElementById('scenario-grid')!;
+  private selectAircraft = document.getElementById('select-aircraft') as HTMLSelectElement;
+  private selectFlightMode = document.getElementById('select-flight-mode') as HTMLSelectElement;
+  private selectScenario = document.getElementById('select-scenario') as HTMLSelectElement;
+  private rowAircraft = document.getElementById('row-aircraft')!;
+  private rowFlightMode = document.getElementById('row-flight-mode')!;
+  private rowScenario = document.getElementById('row-scenario')!;
   private pathwayAtmoTag = document.getElementById('pathway-atmo-tag')!;
   private btnScenicCamFab = document.getElementById('btn-scenic-cam-fab') as HTMLButtonElement;
   private btnApCam = document.getElementById('btn-ap-cam') as HTMLButtonElement;
@@ -1329,14 +1334,14 @@ class FszoomApp {
   }
 
   private bindUiEvents(): void {
-    // Aircraft cards
-    document.querySelectorAll('#aircraft-selector .select-card').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        const id = (btn as HTMLElement).dataset.aircraft as AircraftId;
-        this.settings.aircraftId = id;
-        this.syncUiFromSettings();
-        this.saveSettings();
-      });
+    // Aircraft dropdown
+    this.selectAircraft.addEventListener('change', () => {
+      this.settings.aircraftId = this.selectAircraft.value as AircraftId;
+      this.syncUiFromSettings();
+      this.saveSettings();
+      if (this.simRunning) {
+        this.rebuildAircraft();
+      }
     });
 
     // Optional custom .glb / .gltf exterior airframe loader (pick or drag-and-drop onto Hangar!)
@@ -1404,36 +1409,30 @@ class FszoomApp {
       }
     });
 
-    // Mode cards (including 1-click Superman preset = Arms-Out + Hide Aircraft)
-    document.querySelectorAll('#mode-selector .select-card').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        const el = btn as HTMLElement;
-        const mode = el.dataset.mode as FlightMode;
-        const isSupermanCard = el.dataset.superman === 'true';
-        this.settings.flightMode = mode;
-        this.settings.hideAircraft = isSupermanCard;
-        this.chkHideAircraft.checked = this.settings.hideAircraft;
-        this.aircraftRig?.setAircraftVisible(!this.settings.hideAircraft);
-        this.interactor.setHideAircraft(this.settings.hideAircraft);
-        this.syncScenarioWorldObjects();
-        this.syncUiFromSettings();
-        this.saveSettings();
-      });
+    // Flight mode dropdown (Superman = Arms-Out + Hide Aircraft)
+    this.selectFlightMode.addEventListener('change', () => {
+      const mode = this.selectFlightMode.value as FlightMode;
+      this.settings.flightMode = mode;
+      this.settings.hideAircraft = mode === 'arms_out';
+      this.chkHideAircraft.checked = this.settings.hideAircraft;
+      this.aircraftRig?.setAircraftVisible(!this.settings.hideAircraft);
+      this.interactor.setHideAircraft(this.settings.hideAircraft);
+      this.syncScenarioWorldObjects();
+      this.syncUiFromSettings();
+      this.saveSettings();
     });
 
-    // Icon-first Scenario Grid
-    this.scenarioGrid.querySelectorAll('.scenario-chip').forEach((chipBtn) => {
-      chipBtn.addEventListener('click', () => {
-        const val = (chipBtn as HTMLElement).dataset.value as LaunchScenario;
-        this.settings.launchScenario = val;
-        if (val === 'pathway') {
-          const pw = this.pathwayAutopilot.loadPathway(this.settings.pathwayId);
-          this.applyPathwayAtmosphereIfEnabled(pw);
-        }
-        this.syncScenarioUi();
-        this.syncScenarioWorldObjects();
-        this.saveSettings();
-      });
+    // Launch Scenario dropdown
+    this.selectScenario.addEventListener('change', () => {
+      const val = this.selectScenario.value as LaunchScenario;
+      this.settings.launchScenario = val;
+      if (val === 'pathway') {
+        const pw = this.pathwayAutopilot.loadPathway(this.settings.pathwayId);
+        this.applyPathwayAtmosphereIfEnabled(pw);
+      }
+      this.syncScenarioUi();
+      this.syncScenarioWorldObjects();
+      this.saveSettings();
     });
 
     this.populatePathwaySelects();
@@ -2086,19 +2085,28 @@ class FszoomApp {
   }
 
   private syncUiFromSettings(): void {
-    document.querySelectorAll('#aircraft-selector .select-card').forEach((el) => {
-      el.classList.toggle('active', (el as HTMLElement).dataset.aircraft === this.settings.aircraftId);
-    });
+    this.selectAircraft.value = this.settings.aircraftId;
+    this.rowAircraft.dataset.tip =
+      this.settings.aircraftId === 'fighter'
+        ? 'F/A-18 Hornet — Supersonic carrier jet with HOTAS stick/throttle, holographic HUD, afterburner, speedbrake, and retractable gear.'
+        : this.settings.aircraftId === 'bushplane'
+        ? 'Carbon Cub STOL — Backcountry bush plane with Garmin G3X Touch glass EFIS, floor stick, oversized tundra tires, and 32 kt stall speed.'
+        : 'Cessna 172 Skyhawk — Classic yoke trainer with analog six-pack instruments, flaps, fuel mixture, and 122 kt cruise.';
+
     document.querySelectorAll('#model-style-switcher .model-style-btn').forEach((el) => {
       el.classList.toggle(
         'active',
         (el as HTMLElement).dataset.modelStyle === this.settings.aircraftModelStyle
       );
     });
-    document.querySelectorAll('#mode-selector .select-card').forEach((el) => {
-      const card = el as HTMLElement;
-      card.classList.toggle('active', card.dataset.mode === this.settings.flightMode);
-    });
+
+    this.selectFlightMode.value = this.settings.flightMode;
+    this.rowFlightMode.dataset.tip =
+      this.settings.flightMode === 'arms_out'
+        ? 'No-plane Superman & Arms-Out flight! Desktop: Left-Drag = unlimited 360° look/aim, Right-Click = 1000 km/h, Left+Right or Middle-Click = ramps 2,000 → 100,000 km/h over 20s, Scroll = Super-Sight zoom (8×).'
+        : this.settings.flightMode === 'cockpit_strict'
+        ? 'Full cold/hot engine management, adverse yaw, true AoA wing-drop stalls, G-blackout, flap overspeed, and landing gear limits.'
+        : 'All 3D cockpit controls rendered & interactive. Engines auto-started with gentle stall protection and rudder assist.';
 
     this.syncScenarioUi();
     (document.getElementById('chk-cold-dark') as HTMLInputElement).checked = this.settings.coldAndDark;
@@ -3867,10 +3875,17 @@ class FszoomApp {
 
   private syncScenarioUi(): void {
     const val = this.settings.launchScenario;
-    this.scenarioGrid.querySelectorAll('.scenario-chip').forEach((chipEl) => {
-      const el = chipEl as HTMLElement;
-      el.classList.toggle('active', el.dataset.value === val);
-    });
+    this.selectScenario.value = val;
+    const scenarioTips: Record<LaunchScenario, string> = {
+      free_flight: 'Just in the air — clear skies, no extra rings or runways.',
+      pathway: 'Famous Pathways Autopilot — 21 iconic global corridors + custom routes & 500m smooth envelope.',
+      bushfire: 'Bushfire Season — hunt smoke plumes & drop Water or Phos-Chek Pink Retardant.',
+      airborne: 'Airborne Scenic — 7-gate floating Sky-Ring timed air-race course.',
+      carrier: 'USS Fszoom Carrier — Catapult #1 launch & 4-wire Fresnel Meatball landings.',
+      bush_strip: 'STOL Gravel Bush Strip — 240m backcountry landing rollout challenge.',
+      runway: 'Airport Runway 36 — full takeoff roll (or Cold & Dark in Strict mode).'
+    };
+    this.rowScenario.dataset.tip = scenarioTips[val] || scenarioTips.free_flight;
     const isPathway = val === 'pathway';
     this.pathwayPickerWrap.classList.toggle('hidden', !isPathway);
     const pw = getPathwayById(this.settings.pathwayId);
