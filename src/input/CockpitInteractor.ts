@@ -221,7 +221,7 @@ export class CockpitInteractor {
   }
 
   public setSeatHeightOffset(offsetM: number): void {
-    this.seatHeightOffsetM = THREE.MathUtils.clamp(offsetM, -0.1, 0.3);
+    this.seatHeightOffsetM = THREE.MathUtils.clamp(offsetM, -0.18, 0.28);
   }
 
   public setToggleHideAircraftHook(fn: () => void): void {

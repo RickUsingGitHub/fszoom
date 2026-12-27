@@ -476,14 +476,14 @@ export function buildAircraftRig(config: AircraftConfig): AircraftRig {
     mount.rotation.y = facingSign > 0 ? Math.PI / 2 : -Math.PI / 2;
 
     const inner = new THREE.Group();
-    inner.rotation.x = -0.22; // Tilt gently upward toward pilot eyes
+    inner.rotation.x = -0.34; // Tilt upward toward pilot eyes for crisp click/tap angle
     mount.add(inner);
 
-    const bezel = new THREE.Mesh(new THREE.BoxGeometry(0.135, 0.145, 0.014), panelMat);
+    const bezel = new THREE.Mesh(new THREE.BoxGeometry(0.135, 0.17, 0.014), panelMat);
     inner.add(bezel);
 
     const titleLbl = makeLabelPlate('SEAT', '#7dd3fc', 0.105);
-    titleLbl.position.set(0, 0.052, 0.0085);
+    titleLbl.position.set(0, 0.062, 0.0085);
     inner.add(titleLbl);
 
     const addSeatBtn = (
@@ -508,11 +508,12 @@ export function buildAircraftRig(config: AircraftConfig): AircraftRig {
       cap.position.set(0, btnY, 0.0245);
       inner.add(cap);
 
+      // Thin flush hitbox so steep downward view rays NEVER cross hitUp when clicking hitDown!
       const hit = new THREE.Mesh(
-        new THREE.BoxGeometry(0.11, 0.048, 0.06),
+        new THREE.BoxGeometry(0.108, 0.040, 0.022),
         new THREE.MeshBasicMaterial({ visible: false })
       );
-      hit.position.set(0, btnY, 0.025);
+      hit.position.set(0, btnY, 0.016);
       inner.add(hit);
 
       registerInteractive({
@@ -529,7 +530,7 @@ export function buildAircraftRig(config: AircraftConfig): AircraftRig {
       'seat_up',
       'Raise Pilot Seat (+3 cm)',
       '▲ UP',
-      0.008,
+      0.014,
       0x10b981,
       '#d1fae5',
       'Click / tap to raise seat (+3 cm)'
@@ -538,7 +539,7 @@ export function buildAircraftRig(config: AircraftConfig): AircraftRig {
       'seat_down',
       'Lower Pilot Seat (-3 cm)',
       '▼ DOWN',
-      -0.04,
+      -0.046,
       0x0284c7,
       '#e0f2fe',
       'Click / tap to lower seat (-3 cm)'
@@ -901,7 +902,7 @@ export function buildAircraftRig(config: AircraftConfig): AircraftRig {
     });
 
     // Left-side wall Seat Height adjuster buttons (clear of switches & yoke)
-    createSeatAdjusterPanel([-0.668, -0.06, -0.26], 1);
+    createSeatAdjusterPanel([-0.668, -0.02, -0.26], 1);
 
     // Point-to-point anchored Windshield Pillars connecting Cabin Sills -> Glareshield -> Roof (ZERO floating struts!)
     for (const sx of [-0.65, 0.65]) {
@@ -914,8 +915,8 @@ export function buildAircraftRig(config: AircraftConfig): AircraftRig {
     cockpitGroup.add(makeStrutBetween([0, 0.34, -0.59], [0, 0.72, -0.37], 0.011, darkMetal, true));
     // Upper windshield roof header bar
     cockpitGroup.add(makeStrutBetween([-0.66, 0.71, -0.38], [0.66, 0.71, -0.38], 0.018, darkMetal, true));
-    const roof = new THREE.Mesh(new THREE.BoxGeometry(1.42, 0.04, 1.04), bodyMat);
-    roof.position.set(0, 0.72, 0.13);
+    const roof = new THREE.Mesh(new THREE.BoxGeometry(1.42, 0.024, 1.04), panelMat);
+    roof.position.set(0, 0.735, 0.13);
     cockpitGroup.add(roof);
     const windshield = new THREE.Mesh(new THREE.PlaneGeometry(1.28, 0.45), glassMat);
     windshield.position.set(0, 0.53, -0.48);
@@ -1222,7 +1223,7 @@ export function buildAircraftRig(config: AircraftConfig): AircraftRig {
     });
 
     // Left inner wall Seat Height adjuster buttons just above left console
-    createSeatAdjusterPanel([-0.548, -0.05, -0.14], 1);
+    createSeatAdjusterPanel([-0.548, -0.02, -0.14], 1);
 
     // Anchored Fighter Bubble Canopy bow connecting solidly into the side sills!
     const arch = new THREE.Mesh(new THREE.TorusGeometry(0.58, 0.02, 8, 28, Math.PI), darkMetal);
@@ -1463,7 +1464,7 @@ export function buildAircraftRig(config: AircraftConfig): AircraftRig {
     });
 
     // Open right inner wall Seat Height adjuster buttons
-    createSeatAdjusterPanel([0.548, -0.06, -0.22], -1);
+    createSeatAdjusterPanel([0.548, -0.02, -0.22], -1);
 
     // Pitch Trim Wheel mounted cleanly on the INNER side face of the left shelf (x = -0.312, ZERO clipping!)
     const trimMount = new THREE.Group();
@@ -1504,8 +1505,8 @@ export function buildAircraftRig(config: AircraftConfig): AircraftRig {
     }
     // Overhead tubular windshield crossbar
     cockpitGroup.add(makeStrutBetween([-0.50, 0.71, -0.35], [0.50, 0.71, -0.35], 0.016, tubeMat));
-    const roof = new THREE.Mesh(new THREE.BoxGeometry(1.18, 0.038, 0.96), bodyMat);
-    roof.position.set(0, 0.72, 0.11);
+    const roof = new THREE.Mesh(new THREE.BoxGeometry(1.18, 0.024, 0.96), panelMat);
+    roof.position.set(0, 0.735, 0.11);
     cockpitGroup.add(roof);
     const windshield = new THREE.Mesh(new THREE.PlaneGeometry(0.96, 0.45), glassMat);
     windshield.position.set(0, 0.52, -0.465);
@@ -2074,9 +2075,9 @@ export function buildAircraftRig(config: AircraftConfig): AircraftRig {
     if (activeEffectsMode === 'flightgear_glb') {
       if (propGroup) {
         if (isCessna) {
-          propGroup.position.set(0, 0.102, -2.33);
+          propGroup.position.set(0, 0.142, -1.91);
         } else if (isBush) {
-          propGroup.position.set(0, -0.184, -1.966);
+          propGroup.position.set(0, 0.176, -1.646);
         }
         propGroup.scale.setScalar(1);
       }

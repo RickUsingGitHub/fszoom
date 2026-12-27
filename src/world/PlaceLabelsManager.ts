@@ -9,6 +9,8 @@ interface PlaceLabelEntry {
   lon: number;
   tier: PlaceTier;
   priority: number;
+  cachedGroundY?: number | null;
+  cachedGroundAt?: number;
 }
 
 const EARTH_RADIUS_M = 6371000;
@@ -325,6 +327,7 @@ export class PlaceLabelsManager {
   private lastFetchLat = 999;
   private lastFetchLon = 999;
   private fetchedCells = new Set<string>();
+  private lastOriginSig = '';
   private updateAccum = 0;
 
   private readonly _toLabel = new THREE.Vector3();
@@ -354,13 +357,13 @@ export class PlaceLabelsManager {
       const mat = new THREE.SpriteMaterial({
         transparent: true,
         opacity: 1,
-        depthTest: false,
+        depthTest: true,
         depthWrite: false,
         fog: false
       });
       const sprite = new THREE.Sprite(mat);
       sprite.visible = false;
-      sprite.renderOrder = 60;
+      sprite.renderOrder = 5;
       sprite.frustumCulled = false;
       this.spritePool.push(sprite);
       this.root.add(sprite);
@@ -454,13 +457,26 @@ export class PlaceLabelsManager {
     dt: number,
     camera: THREE.Camera,
     origin: { lat: number; lon: number; baseElevationM: number },
-    aircraftPos: THREE.Vector3
+    aircraftPos: THREE.Vector3,
+    sampleSurfaceY?: (x: number, z: number) => number | null
   ): void {
     if (!this.enabled) return;
 
     this.updateAccum += dt;
     if (this.updateAccum < 0.08) return;
     this.updateAccum = 0;
+
+    const originSig = `${origin.lat.toFixed(4)}|${origin.lon.toFixed(4)}|${origin.baseElevationM.toFixed(0)}`;
+    if (originSig !== this.lastOriginSig) {
+      this.lastOriginSig = originSig;
+      for (let i = 0; i < this.entries.length; i++) {
+        this.entries[i].cachedGroundY = undefined;
+        this.entries[i].cachedGroundAt = 0;
+      }
+    }
+
+    const nowMs = performance.now();
+    let sampleBudget = 8;
 
     const altM = Math.max(0, aircraftPos.y);
     const originCosLat = Math.max(0.1, Math.cos(THREE.MathUtils.degToRad(origin.lat)));
@@ -506,13 +522,30 @@ export class PlaceLabelsManager {
       const horizSq = wx * wx + wz * wz;
       if (horizSq > maxDist * maxDist) continue;
 
-      // Project onto curved WGS84 globe surface with gentle lift so labels float cleanly over buildings/water
+      // Project onto curved WGS84 globe surface (or live sampled 3D-Tiles terrain when nearby)
+      // so labels hug terrain tops without cutting into hills/buildings and stay occluded behind the plane!
       const sphereDrop =
         horizSq < EARTH_RADIUS_M * EARTH_RADIUS_M * 0.9
           ? EARTH_RADIUS_M - Math.sqrt(EARTH_RADIUS_M * EARTH_RADIUS_M - horizSq)
           : EARTH_RADIUS_M * 0.68;
-      const lift = e.tier === 'local' ? 75 : e.tier === 'city' ? 280 : 600;
-      const wy = lift - sphereDrop;
+
+      let sampledGroundY: number | null = e.cachedGroundY ?? null;
+      if (
+        sampleSurfaceY &&
+        horizSq <= 28000 * 28000 &&
+        sampleBudget > 0 &&
+        (e.cachedGroundY === undefined || nowMs - (e.cachedGroundAt ?? 0) > 2500)
+      ) {
+        sampledGroundY = sampleSurfaceY(wx, wz);
+        e.cachedGroundY = sampledGroundY;
+        e.cachedGroundAt = nowMs;
+        sampleBudget--;
+      }
+
+      const wy =
+        sampledGroundY !== null
+          ? sampledGroundY + (e.tier === 'local' ? 75 : e.tier === 'city' ? 240 : 520)
+          : (e.tier === 'local' ? 90 : e.tier === 'city' ? 280 : 650) - sphereDrop;
 
       this._toLabel.set(wx - this._camWorldPos.x, wy - this._camWorldPos.y, wz - this._camWorldPos.z);
       const dist = this._toLabel.length();
@@ -558,10 +591,18 @@ export class PlaceLabelsManager {
         mat.needsUpdate = true;
       }
       mat.opacity = c.alpha * 0.94;
-      sprite.position.set(c.wx, c.wy, c.wz);
+      // Pull slightly toward camera (staying >=80m away!) so labels sit cleanly above terrain slopes
+      // while hardware depthTest keeps them 100% behind the cockpit, panel, wings, and cowling!
+      const pullDist = Math.min(c.dist * 0.04, Math.max(0, c.dist - 80));
+      const renderDist = Math.max(80, c.dist - pullDist);
+      sprite.position.set(
+        this._camWorldPos.x + c.dirX * renderDist,
+        this._camWorldPos.y + c.dirY * renderDist,
+        this._camWorldPos.z + c.dirZ * renderDist
+      );
 
       // Constant crisp angular height on screen regardless of distance or altitude!
-      const hWorld = c.dist * TIER_BANDS[c.entry.tier].angularHeight;
+      const hWorld = renderDist * TIER_BANDS[c.entry.tier].angularHeight;
       sprite.scale.set(hWorld * aspect, hWorld, 1);
       sprite.visible = true;
     }

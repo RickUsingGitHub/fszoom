@@ -2200,7 +2200,7 @@ class FszoomApp {
   }
 
   private setSeatHeight(offsetM: number): void {
-    this.settings.seatHeightOffsetM = THREE.MathUtils.clamp(Math.round(offsetM * 100) / 100, -0.1, 0.3);
+    this.settings.seatHeightOffsetM = THREE.MathUtils.clamp(Math.round(offsetM * 100) / 100, -0.18, 0.28);
     this.interactor.setSeatHeightOffset(this.settings.seatHeightOffsetM);
     const seatCm = Math.round(this.settings.seatHeightOffsetM * 100);
     this.hudSeatVal.textContent = `${seatCm >= 0 ? '+' : ''}${seatCm}cm`;
@@ -2210,6 +2210,9 @@ class FszoomApp {
 
   private adjustSeatHeight(deltaM: number): void {
     this.setSeatHeight(this.settings.seatHeightOffsetM + deltaM);
+    const seatCm = Math.round(this.settings.seatHeightOffsetM * 100);
+    this.fallbackBannerText = `💺 Seat Height: ${seatCm >= 0 ? '+' : ''}${seatCm} cm`;
+    this.fallbackBannerTimer = 1.4;
   }
 
   private setEngineVolume(vol: number): void {
@@ -5073,7 +5076,8 @@ class FszoomApp {
         dt,
         this.camera,
         this.world.getOriginCoords(),
-        this.physics.state.position
+        this.physics.state.position,
+        (x, z) => this.world.sampleSurfaceAt(x, z)
       );
       const earthR = 6371000;
       const altM = Math.max(0, this.physics.state.position.y);

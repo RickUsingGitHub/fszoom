@@ -177,7 +177,7 @@ export class LandmarkPinsManager {
       const labelMat = new THREE.SpriteMaterial({
         map: labelTex,
         transparent: true,
-        depthTest: false,
+        depthTest: true,
         depthWrite: false
       });
       const labelSprite = new THREE.Sprite(labelMat);
