@@ -18,7 +18,10 @@ export interface AircraftRig {
   instruments: CockpitInstruments;
   setAircraftVisible: (visible: boolean) => void;
   setEnvironmentMap: (envMap: THREE.Texture | null) => void;
-  setCustomExteriorModel: (model: THREE.Object3D | null) => void;
+  setCustomExteriorModel: (
+    model: THREE.Object3D | null,
+    effectsMode?: 'builtin_pbr' | 'flightgear_glb' | 'custom_upload'
+  ) => void;
   updateVisuals: (
     dt: number,
     state: FlightState,
@@ -327,8 +330,11 @@ export function buildAircraftRig(config: AircraftConfig): AircraftRig {
   // Animated airframe references
   let propGroup: THREE.Group | null = null;
   let propBlurMesh: THREE.Mesh | null = null;
+  let propBladeMat: THREE.MeshStandardMaterial | null = null;
+  let propTipMat: THREE.MeshStandardMaterial | null = null;
   let afterburnerLeft: THREE.Group | null = null;
   let afterburnerRight: THREE.Group | null = null;
+  let abBaseScale = 1;
   let retractGearGroup: THREE.Group | null = null;
   let leftAileron: THREE.Mesh | null = null;
   let rightAileron: THREE.Mesh | null = null;
@@ -1511,6 +1517,11 @@ export function buildAircraftRig(config: AircraftConfig): AircraftRig {
   const airframe = new THREE.Group();
   root.add(airframe);
 
+  // Sibling container for live animated effects (spinning prop & afterburners) kept active for FlightGear .GLBs
+  const animatedEffectsGroup = new THREE.Group();
+  animatedEffectsGroup.name = 'animated_effects';
+  root.add(animatedEffectsGroup);
+
   // Sibling container for optional user-loaded custom .glb exterior airframe
   const customExteriorGroup = new THREE.Group();
   customExteriorGroup.name = 'custom_glb_exterior';
@@ -1919,14 +1930,19 @@ export function buildAircraftRig(config: AircraftConfig): AircraftRig {
     );
     propGroup.add(spinner);
 
-    const bladeMat = isBush ? carbonMat : darkMetal;
+    propBladeMat = (isBush ? carbonMat : darkMetal).clone();
+    propBladeMat.transparent = true;
+    propBladeMat.opacity = 1.0;
+    propTipMat = yellowKnobMat.clone();
+    propTipMat.transparent = true;
+    propTipMat.opacity = 1.0;
     for (let i = 0; i < 2; i++) {
       const bWrap = new THREE.Group();
       bWrap.rotation.z = (i * Math.PI);
-      const blade = new THREE.Mesh(new THREE.BoxGeometry(0.115, 0.86, 0.024), bladeMat);
+      const blade = new THREE.Mesh(new THREE.BoxGeometry(0.115, 0.86, 0.024), propBladeMat);
       blade.position.y = 0.44;
       blade.rotation.y = 0.24; // realistic blade pitch twist!
-      const tip = new THREE.Mesh(new THREE.BoxGeometry(0.105, 0.09, 0.026), yellowKnobMat);
+      const tip = new THREE.Mesh(new THREE.BoxGeometry(0.105, 0.09, 0.026), propTipMat);
       tip.position.y = 0.83;
       tip.rotation.y = 0.24;
       bWrap.add(blade, tip);
@@ -1938,7 +1954,7 @@ export function buildAircraftRig(config: AircraftConfig): AircraftRig {
       new THREE.MeshBasicMaterial({
         map: propBlurTex,
         transparent: true,
-        opacity: 0.88,
+        opacity: 0.48,
         side: THREE.DoubleSide,
         depthWrite: false
       })
@@ -1946,7 +1962,7 @@ export function buildAircraftRig(config: AircraftConfig): AircraftRig {
     blurDisc.name = 'propBlur';
     propBlurMesh = blurDisc;
     propGroup.add(blurDisc);
-    airframe.add(propGroup);
+    animatedEffectsGroup.add(propGroup);
   }
 
   if (isFighter) {
@@ -2002,15 +2018,17 @@ export function buildAircraftRig(config: AircraftConfig): AircraftRig {
     };
     afterburnerLeft = makePlume(-0.34);
     afterburnerRight = makePlume(0.34);
-    airframe.add(afterburnerLeft, afterburnerRight);
+    animatedEffectsGroup.add(afterburnerLeft, afterburnerRight);
   }
 
   let aircraftVisible = true;
   let hasCustomExterior = false;
+  let activeEffectsMode: 'builtin_pbr' | 'flightgear_glb' | 'custom_upload' = 'builtin_pbr';
   const setAircraftVisible = (visible: boolean): void => {
     aircraftVisible = visible;
     cockpitGroup.visible = visible;
     airframe.visible = visible && !hasCustomExterior;
+    animatedEffectsGroup.visible = visible && activeEffectsMode !== 'custom_upload';
     customExteriorGroup.visible = visible && hasCustomExterior;
   };
 
@@ -2038,16 +2056,53 @@ export function buildAircraftRig(config: AircraftConfig): AircraftRig {
     }
   };
 
-  const setCustomExteriorModel = (model: THREE.Object3D | null): void => {
+  const setCustomExteriorModel = (
+    model: THREE.Object3D | null,
+    effectsMode: 'builtin_pbr' | 'flightgear_glb' | 'custom_upload' = 'custom_upload'
+  ): void => {
     while (customExteriorGroup.children.length > 0) {
       customExteriorGroup.remove(customExteriorGroup.children[0]);
     }
     hasCustomExterior = Boolean(model);
+    activeEffectsMode = model ? effectsMode : 'builtin_pbr';
+
     if (model) {
       customExteriorGroup.add(model);
       if (currentEnvMap) setEnvironmentMap(currentEnvMap);
     }
+
+    if (activeEffectsMode === 'flightgear_glb') {
+      if (propGroup) {
+        if (isCessna) {
+          propGroup.position.set(0, 0.102, -2.33);
+        } else if (isBush) {
+          propGroup.position.set(0, -0.184, -1.966);
+        }
+        propGroup.scale.setScalar(1);
+      }
+      if (afterburnerLeft && afterburnerRight) {
+        afterburnerLeft.position.set(-0.45, -0.564, 10.50);
+        afterburnerRight.position.set(0.45, -0.564, 10.50);
+        abBaseScale = 1.35;
+        afterburnerLeft.scale.setScalar(abBaseScale);
+        afterburnerRight.scale.setScalar(abBaseScale);
+      }
+    } else if (activeEffectsMode === 'builtin_pbr') {
+      if (propGroup) {
+        propGroup.position.set(0, isBush ? -0.14 : -0.16, isBush ? -2.42 : -2.62);
+        propGroup.scale.setScalar(1);
+      }
+      if (afterburnerLeft && afterburnerRight) {
+        afterburnerLeft.position.set(-0.34, -0.10, 4.48);
+        afterburnerRight.position.set(0.34, -0.10, 4.48);
+        abBaseScale = 1;
+        afterburnerLeft.scale.setScalar(abBaseScale);
+        afterburnerRight.scale.setScalar(abBaseScale);
+      }
+    }
+
     airframe.visible = aircraftVisible && !hasCustomExterior;
+    animatedEffectsGroup.visible = aircraftVisible && activeEffectsMode !== 'custom_upload';
     customExteriorGroup.visible = aircraftVisible && hasCustomExterior;
   };
 
@@ -2189,7 +2244,14 @@ export function buildAircraftRig(config: AircraftConfig): AircraftRig {
 
     if (propGroup) {
       propGroup.rotation.z += state.engineRpmNorm * 62 * dt;
-      if (propBlurMesh) propBlurMesh.visible = state.engineRpmNorm > 0.28;
+      const bladeOpacity = THREE.MathUtils.clamp(1 - (state.engineRpmNorm - 0.18) * 1.4, 0.16, 1.0);
+      if (propBladeMat) propBladeMat.opacity = bladeOpacity;
+      if (propTipMat) propTipMat.opacity = bladeOpacity;
+      if (propBlurMesh) {
+        const blurAlpha = 0.46 * THREE.MathUtils.clamp((state.engineRpmNorm - 0.2) * 2.0, 0, 1);
+        propBlurMesh.visible = blurAlpha > 0.01;
+        (propBlurMesh.material as THREE.MeshBasicMaterial).opacity = blurAlpha;
+      }
     }
 
     if (afterburnerLeft && afterburnerRight) {
@@ -2198,8 +2260,8 @@ export function buildAircraftRig(config: AircraftConfig): AircraftRig {
       afterburnerRight.visible = showAb;
       if (showAb) {
         const flicker = 0.85 + Math.random() * 0.35;
-        afterburnerLeft.scale.set(1, 1, flicker);
-        afterburnerRight.scale.set(1, 1, flicker);
+        afterburnerLeft.scale.set(abBaseScale, abBaseScale, abBaseScale * flicker);
+        afterburnerRight.scale.set(abBaseScale, abBaseScale, abBaseScale * flicker);
       }
     }
   };

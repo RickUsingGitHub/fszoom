@@ -1354,7 +1354,7 @@ class FszoomApp {
         this.disposeCustomGlb();
         this.customGlbModel = loaded;
         this.customGlbName = file.name;
-        this.aircraftRig?.setCustomExteriorModel(loaded);
+        this.aircraftRig?.setCustomExteriorModel(loaded, 'custom_upload');
         this.aircraftRig?.setEnvironmentMap(this.world.getSkyEnvMap());
         this.glbStatusPill.textContent = file.name;
         this.glbStatusPill.classList.remove('hidden');
@@ -1421,45 +1421,6 @@ class FszoomApp {
       });
     });
 
-    // 1-Click Quick-Launch Presets Bar
-    document.querySelectorAll('#quick-presets-bar .preset-chip').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        const preset = (btn as HTMLElement).dataset.preset;
-        if (preset === 'superman') {
-          this.settings.flightMode = 'arms_out';
-          this.settings.hideAircraft = true;
-          this.settings.launchScenario = 'free_flight';
-        } else if (preset === 'pathway') {
-          this.settings.flightMode = 'cockpit_forgiving';
-          this.settings.hideAircraft = false;
-          this.settings.launchScenario = 'pathway';
-          const pw = this.pathwayAutopilot.loadPathway(this.settings.pathwayId);
-          this.applyPathwayAtmosphereIfEnabled(pw);
-        } else if (preset === 'bushfire') {
-          this.settings.aircraftId = 'bushplane';
-          this.settings.flightMode = 'cockpit_forgiving';
-          this.settings.hideAircraft = false;
-          this.settings.launchScenario = 'bushfire';
-        } else if (preset === 'carrier') {
-          this.settings.aircraftId = 'fighter';
-          this.settings.flightMode = 'cockpit_forgiving';
-          this.settings.hideAircraft = false;
-          this.settings.launchScenario = 'carrier';
-        } else if (preset === 'free') {
-          this.settings.aircraftId = 'cessna172';
-          this.settings.flightMode = 'cockpit_forgiving';
-          this.settings.hideAircraft = false;
-          this.settings.launchScenario = 'free_flight';
-        }
-        this.aircraftRig?.setAircraftVisible(!this.settings.hideAircraft);
-        this.interactor.setHideAircraft(this.settings.hideAircraft);
-        this.syncScenarioWorldObjects();
-        this.syncUiFromSettings();
-        this.saveSettings();
-        this.syncQuickPresetHighlights();
-      });
-    });
-
     // Icon-first Scenario Grid
     this.scenarioGrid.querySelectorAll('.scenario-chip').forEach((chipBtn) => {
       chipBtn.addEventListener('click', () => {
@@ -1471,7 +1432,6 @@ class FszoomApp {
         }
         this.syncScenarioUi();
         this.syncScenarioWorldObjects();
-        this.syncQuickPresetHighlights();
         this.saveSettings();
       });
     });
@@ -2152,7 +2112,6 @@ class FszoomApp {
     this.chkCogAnimatedWater.checked = this.settings.enableAnimatedWater;
     this.chkPathwayAtmo.checked = this.settings.pathwayAutoAtmosphere;
     this.chkCogPathwayAtmo.checked = this.settings.pathwayAutoAtmosphere;
-    this.syncQuickPresetHighlights();
     this.chkHide2dHud.checked = this.settings.hide2dHud;
     this.chkHideAircraft.checked = this.settings.hideAircraft;
     this.interactor.setHideAircraft(this.settings.hideAircraft);
@@ -2904,7 +2863,7 @@ class FszoomApp {
     this.aircraftRig.setEnvironmentMap(this.world.getSkyEnvMap());
     const loadSeq = ++this.glbLoadSeq;
     if (this.customGlbModel) {
-      this.aircraftRig.setCustomExteriorModel(this.customGlbModel);
+      this.aircraftRig.setCustomExteriorModel(this.customGlbModel, 'custom_upload');
     } else if (this.settings.aircraftModelStyle === 'glb') {
       const rigRef = this.aircraftRig;
       void loadBuiltInAircraftGlb(cfg.id)
@@ -2912,7 +2871,7 @@ class FszoomApp {
           if (loadSeq !== this.glbLoadSeq || this.aircraftRig !== rigRef || this.customGlbModel) {
             return;
           }
-          rigRef.setCustomExteriorModel(glbGroup);
+          rigRef.setCustomExteriorModel(glbGroup, 'flightgear_glb');
           rigRef.setEnvironmentMap(this.world.getSkyEnvMap());
         })
         .catch((err) => {
@@ -3567,19 +3526,6 @@ class FszoomApp {
     (document.getElementById('select-lighting') as HTMLSelectElement).value = this.settings.lightingMode;
     (document.getElementById('input-time-slider') as HTMLInputElement).value = String(this.settings.customTimeHour);
     this.refreshEnvironment(false);
-  }
-
-  private syncQuickPresetHighlights(): void {
-    const s = this.settings;
-    let active = '';
-    if (s.flightMode === 'arms_out' && s.hideAircraft) active = 'superman';
-    else if (s.launchScenario === 'pathway') active = 'pathway';
-    else if (s.launchScenario === 'bushfire') active = 'bushfire';
-    else if (s.launchScenario === 'carrier') active = 'carrier';
-    else if (s.launchScenario === 'free_flight') active = 'free';
-    document.querySelectorAll('#quick-presets-bar .preset-chip').forEach((el) => {
-      el.classList.toggle('active', (el as HTMLElement).dataset.preset === active);
-    });
   }
 
   private cycleScenicCam(): void {
