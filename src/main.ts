@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { Scheduler } from '3d-tiles-renderer';
 import { AIRCRAFT_CONFIGS, LOCATION_PRESETS, LOCATION_REGIONS } from './aircraft/aircraftConfigs';
 import { AircraftRig, buildAircraftRig } from './aircraft/AircraftBuilder';
-import { loadCustomAircraftGlb } from './aircraft/GlbAircraftLoader';
+import { loadBuiltInAircraftGlb, loadCustomAircraftGlb } from './aircraft/GlbAircraftLoader';
 import { FlightAudio } from './audio/FlightAudio';
 import { CockpitInteractor, DesktopCameraPreset } from './input/CockpitInteractor';
 import { VoiceEngineMic } from './input/VoiceEngineMic';
@@ -10,6 +10,7 @@ import { VoiceNavCommand } from './input/VoiceNavCommand';
 import { FlightDynamics, SupermanPose } from './physics/FlightDynamics';
 import {
   AircraftId,
+  AircraftModelStyle,
   ControlInputs,
   FlightMode,
   InteractiveControl,
@@ -579,6 +580,7 @@ class FszoomApp {
   private aircraftRig: AircraftRig | null = null;
   private customGlbModel: THREE.Group | null = null;
   private customGlbName = '';
+  private glbLoadSeq = 0;
   private vrPlaque: VrStatusPlaque;
   private vrGuideCard: VrGuideCard;
   private vrQuickPalette: VrQuickPalette;
@@ -1199,6 +1201,7 @@ class FszoomApp {
   private loadSettings(): SimSettings {
     const defaults: SimSettings = {
       aircraftId: 'cessna172',
+      aircraftModelStyle: 'glb',
       flightMode: 'cockpit_forgiving',
       launchScenario: 'free_flight',
       coldAndDark: false,
@@ -1363,9 +1366,21 @@ class FszoomApp {
         this.fallbackBannerTimer = 4.0;
       } finally {
         this.btnLoadGlb.disabled = false;
-        this.btnLoadGlb.textContent = '📦 Load .GLB Exterior';
+        this.btnLoadGlb.textContent = '📦 Custom .GLB';
       }
     };
+    document.querySelectorAll('#model-style-switcher .model-style-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const style = (btn as HTMLElement).dataset.modelStyle as AircraftModelStyle;
+        if (style !== 'pbr' && style !== 'glb') return;
+        this.settings.aircraftModelStyle = style;
+        this.saveSettings();
+        this.syncUiFromSettings();
+        if (this.simRunning) {
+          this.rebuildAircraft();
+        }
+      });
+    });
     this.btnLoadGlb.addEventListener('click', () => this.inputCustomGlb.click());
     this.inputCustomGlb.addEventListener('change', () => {
       const file = this.inputCustomGlb.files?.[0];
@@ -1374,9 +1389,9 @@ class FszoomApp {
     });
     this.btnClearGlb.addEventListener('click', () => {
       this.disposeCustomGlb();
-      this.aircraftRig?.setCustomExteriorModel(null);
       this.glbStatusPill.classList.add('hidden');
       this.btnClearGlb.classList.add('hidden');
+      this.rebuildAircraft();
     });
     this.menuModal.addEventListener('dragover', (e) => {
       e.preventDefault();
@@ -2113,6 +2128,12 @@ class FszoomApp {
   private syncUiFromSettings(): void {
     document.querySelectorAll('#aircraft-selector .select-card').forEach((el) => {
       el.classList.toggle('active', (el as HTMLElement).dataset.aircraft === this.settings.aircraftId);
+    });
+    document.querySelectorAll('#model-style-switcher .model-style-btn').forEach((el) => {
+      el.classList.toggle(
+        'active',
+        (el as HTMLElement).dataset.modelStyle === this.settings.aircraftModelStyle
+      );
     });
     document.querySelectorAll('#mode-selector .select-card').forEach((el) => {
       const card = el as HTMLElement;
@@ -2881,8 +2902,22 @@ class FszoomApp {
     const cfg = AIRCRAFT_CONFIGS[this.settings.aircraftId];
     this.aircraftRig = buildAircraftRig(cfg);
     this.aircraftRig.setEnvironmentMap(this.world.getSkyEnvMap());
+    const loadSeq = ++this.glbLoadSeq;
     if (this.customGlbModel) {
       this.aircraftRig.setCustomExteriorModel(this.customGlbModel);
+    } else if (this.settings.aircraftModelStyle === 'glb') {
+      const rigRef = this.aircraftRig;
+      void loadBuiltInAircraftGlb(cfg.id)
+        .then((glbGroup) => {
+          if (loadSeq !== this.glbLoadSeq || this.aircraftRig !== rigRef || this.customGlbModel) {
+            return;
+          }
+          rigRef.setCustomExteriorModel(glbGroup);
+          rigRef.setEnvironmentMap(this.world.getSkyEnvMap());
+        })
+        .catch((err) => {
+          console.warn('Built-in GLB load failed, keeping sculpted PBR:', err);
+        });
     }
     this.aircraftRig.setAircraftVisible(!this.settings.hideAircraft);
     this.scene.add(this.aircraftRig.root);

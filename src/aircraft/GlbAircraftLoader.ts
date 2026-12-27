@@ -1,8 +1,16 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
+import { AircraftId } from '../types';
 
 let cachedDraco: DRACOLoader | null = null;
+const builtInCache = new Map<AircraftId, THREE.Group>();
+
+const BUILT_IN_GLB_FILES: Record<AircraftId, string> = {
+  cessna172: 'models/cessna172.glb',
+  fighter: 'models/fa18.glb',
+  bushplane: 'models/cub.glb'
+};
 
 function getDracoLoader(): DRACOLoader {
   if (!cachedDraco) {
@@ -10,6 +18,45 @@ function getDracoLoader(): DRACOLoader {
     cachedDraco.setDecoderPath('https://www.gstatic.com/draco/versioned/decoders/1.5.7/');
   }
   return cachedDraco;
+}
+
+function enhanceMaterials(root: THREE.Object3D): void {
+  root.traverse((obj) => {
+    if ((obj as THREE.Mesh).isMesh) {
+      const mesh = obj as THREE.Mesh;
+      const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+      for (const m of mats) {
+        if (
+          m instanceof THREE.MeshStandardMaterial ||
+          m instanceof THREE.MeshPhysicalMaterial
+        ) {
+          m.envMapIntensity = 1.2;
+          m.needsUpdate = true;
+        }
+      }
+    }
+  });
+}
+
+/**
+ * Loads one of the 3 bundled open-source FlightGear .glb exterior airframes (cached in memory).
+ */
+export async function loadBuiltInAircraftGlb(aircraftId: AircraftId): Promise<THREE.Group> {
+  const existing = builtInCache.get(aircraftId);
+  if (existing) {
+    return existing.clone(true);
+  }
+  const base = (import.meta.env.BASE_URL || '/').replace(/\/?$/, '/');
+  const url = `${base}${BUILT_IN_GLB_FILES[aircraftId]}`;
+  const loader = new GLTFLoader();
+  loader.setDRACOLoader(getDracoLoader());
+  const gltf = await loader.loadAsync(url);
+  const root = new THREE.Group();
+  root.name = `builtin_glb_${aircraftId}`;
+  enhanceMaterials(gltf.scene);
+  root.add(gltf.scene);
+  builtInCache.set(aircraftId, root);
+  return root.clone(true);
 }
 
 /**
@@ -46,22 +93,7 @@ export async function loadCustomAircraftGlb(
       -center.z * scale
     );
 
-    scene.traverse((obj) => {
-      if ((obj as THREE.Mesh).isMesh) {
-        const mesh = obj as THREE.Mesh;
-        const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
-        for (const m of mats) {
-          if (
-            m instanceof THREE.MeshStandardMaterial ||
-            m instanceof THREE.MeshPhysicalMaterial
-          ) {
-            m.envMapIntensity = 1.25;
-            m.needsUpdate = true;
-          }
-        }
-      }
-    });
-
+    enhanceMaterials(scene);
     root.add(scene);
     return root;
   } finally {

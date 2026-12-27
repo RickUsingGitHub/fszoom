@@ -1,7 +1,7 @@
 # Fszoom — Flight Simulator Zoom (VR & Desktop)
 
 **Live Demo:** https://rickusinggithub.github.io/fszoom/  
-**Current Release:** `v2.1.0`
+**Current Release:** `v2.2.0`
 
 A Meta Quest 1 / 2 / 3 WebXR and Desktop / Mac flight & superhero simulator powered by **Three.js** and **Google Maps Photorealistic 3D Tiles** (`3d-tiles-renderer`). Fly three fully modeled 3D cockpits or ditch the plane to soar across a curved Earth up to **100 km** high — with an automatic built-in 3D **Procedural Coastal Bay** fallback when flying offline or when an API quota runs out.
 
@@ -26,7 +26,7 @@ A Meta Quest 1 / 2 / 3 WebXR and Desktop / Mac flight & superhero simulator powe
 2. **F/A-18 Hornet Jet (`1804`)** — Low-vis two-tone tactical grey weathered plating, sharp ogive radome, leading-edge extensions (LEX), twin D-intakes, canted twin vertical tails, wingtip AIM-9 Sidewinders, turkey-feather nozzles, volumetric Mach-diamond afterburners, retractable landing gear, HOTAS & holographic HUD.
 3. **Carbon Cub STOL (`VH-CUB`)** — Saffron-yellow ribbed fabric fuselage with lightning bolt stripe, carbon-fiber cowling crown & composite prop, dual V-strut NACA wings, tubular bungee gear with oversized 31″ tundra tires, tailwheel, Garmin G3X Touch EFIS & floor stick.
 - **Live PMREM Sky Reflections:** All metallic trim, brushed panels, clearcoat liveries, gauge glasses, and canopies reflect the live sky, sun, golden hour & night dome without slowing down Google 3D Tiles.
-- **Custom `.glb` / `.gltf` Exterior Loader:** Click **`📦 Load .GLB Exterior`** (or drag-and-drop any `.glb` onto the Hangar) to swap the exterior airframe while keeping Fszoom's flight physics and interactive VR cockpit!
+- **Built-in Open-Source FlightGear `.GLB` Exteriors (`✈️ FlightGear .GLB`, default) + PBR Fallback (`✨ Built-in PBR`):** Bundles compact, cockpit-cleared real-world FlightGear `.glb` models (`cessna172.glb` 0.44 MB · `fa18.glb` 1.11 MB · `cub.glb` 0.30 MB, see [public/models/CREDITS.md](public/models/CREDITS.md) for GPL attributions), plus instant switching to sculpted procedural PBR airframes or any custom uploaded/dragged **`.glb` / `.gltf`** model!
 
 - **Cockpit Flight Modes:**
   - **Forgiving:** Pre-started engine, auto-rudder coordination, gentle stall protection, and relaxed G/ground limits.

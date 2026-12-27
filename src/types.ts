@@ -2,6 +2,8 @@ import * as THREE from 'three';
 
 export type AircraftId = 'cessna172' | 'fighter' | 'bushplane';
 
+export type AircraftModelStyle = 'pbr' | 'glb';
+
 export type FlightMode = 'arms_out' | 'cockpit_forgiving' | 'cockpit_strict';
 
 export type LocationRegionId =
@@ -190,6 +192,7 @@ export interface LiveWeatherState {
 
 export interface SimSettings {
   aircraftId: AircraftId;
+  aircraftModelStyle: AircraftModelStyle;
   flightMode: FlightMode;
   launchScenario: LaunchScenario;
   coldAndDark: boolean;

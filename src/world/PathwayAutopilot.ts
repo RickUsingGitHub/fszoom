@@ -153,6 +153,10 @@ export class PathwayAutopilot {
   private manualOverrideTimer = 0;
   private apAuthority = 1.0;
   private currentBankRad = 0;
+  private currentTurnRate = 0;
+  private apYaw = 0;
+  private apYawInit = false;
+  private turnaroundSign = 0;
   private smoothedGroundY = 0;
   private groundInit = false;
   private terrainSampleAccum = 0;
@@ -255,6 +259,9 @@ export class PathwayAutopilot {
     this.envelopeClock = 0;
     this.currentVy = 0;
     this.smoothedPitchRad = 0;
+    this.currentTurnRate = 0;
+    this.apYawInit = false;
+    this.turnaroundSign = 0;
     this.setBanner(
       this.reversed ? `⇄ Reversed: ${this.pathway.name}` : `⇄ Forward: ${this.pathway.name}`,
       2.6
@@ -279,6 +286,9 @@ export class PathwayAutopilot {
     this.envelopeClock = 0;
     this.currentVy = 0;
     this.smoothedPitchRad = 0;
+    this.currentTurnRate = 0;
+    this.apYawInit = false;
+    this.turnaroundSign = 0;
     this.status = 'on_route';
 
     const wps = this.getOrderedWaypoints();
@@ -318,6 +328,8 @@ export class PathwayAutopilot {
     this.groundInit = false;
     this.envelopeHoldBuffer.length = 0;
     this.envelopeClock = 0;
+    this.apYawInit = false;
+    this.turnaroundSign = 0;
     this.rebuildVisualPositions();
   }
 
@@ -495,6 +507,43 @@ export class PathwayAutopilot {
     return bestIdx;
   }
 
+  /**
+   * Continuous sub-segment projection onto the spline so curS & crossTrackM never jump discretely!
+   */
+  private projectOntoSpline(px: number, pz: number): { curS: number; crossTrackM: number } {
+    const n = this.samples.length;
+    if (n < 2) return { curS: 0, crossTrackM: 0 };
+    const idx = this.findNearestIdxAround(px, pz, false);
+    this.nearestIdx = idx;
+
+    let bestS = this.samples[idx].cumDistM;
+    let bestD2 =
+      (this.samples[idx].x - px) * (this.samples[idx].x - px) +
+      (this.samples[idx].z - pz) * (this.samples[idx].z - pz);
+
+    const checkSeg = (i0: number, i1: number) => {
+      if (i0 < 0 || i1 >= n) return;
+      const a = this.samples[i0];
+      const b = this.samples[i1];
+      const vx = b.x - a.x;
+      const vz = b.z - a.z;
+      const len2 = vx * vx + vz * vz;
+      if (len2 < 0.0001) return;
+      const t = THREE.MathUtils.clamp(((px - a.x) * vx + (pz - a.z) * vz) / len2, 0, 1);
+      const qx = a.x + vx * t;
+      const qz = a.z + vz * t;
+      const d2 = (qx - px) * (qx - px) + (qz - pz) * (qz - pz);
+      if (d2 < bestD2) {
+        bestD2 = d2;
+        bestS = THREE.MathUtils.lerp(a.cumDistM, b.cumDistM, t);
+      }
+    };
+
+    checkSeg(idx - 1, idx);
+    checkSeg(idx, idx + 1);
+    return { curS: bestS, crossTrackM: Math.sqrt(bestD2) };
+  }
+
   private sampleAtDistance(targetS: number): SplineSample {
     const clamped = THREE.MathUtils.clamp(targetS, 0, this.totalLengthM);
     const n = this.samples.length;
@@ -569,11 +618,10 @@ export class PathwayAutopilot {
       }
     }
 
-    // Locate aircraft on spline
-    this.nearestIdx = this.findNearestIdxAround(state.position.x, state.position.z, false);
-    const nearest = this.samples[this.nearestIdx];
-    this.curS = nearest.cumDistM;
-    const crossTrackM = Math.hypot(nearest.x - state.position.x, nearest.z - state.position.z);
+    // Locate aircraft continuously along spline (eliminates discrete segment hops!)
+    const proj = this.projectOntoSpline(state.position.x, state.position.z);
+    this.curS = proj.curS;
+    const crossTrackM = proj.crossTrackM;
 
     // Find next named landmark ahead
     let nextLandmark = '';
@@ -616,13 +664,22 @@ export class PathwayAutopilot {
     if (this.paused) {
       this.status = 'paused';
       this.apAuthority = 0;
+      this.currentTurnRate = 0;
+      this.apYawInit = false;
+      this.turnaroundSign = 0;
     } else if (userSteering) {
       this.manualOverrideTimer = 1.6;
       this.apAuthority *= Math.exp(-dt * 7.5);
+      this.currentTurnRate = 0;
+      this.apYawInit = false;
+      this.turnaroundSign = 0;
       this.status = 'exploring';
     } else if (this.manualOverrideTimer > 0) {
       this.manualOverrideTimer = Math.max(0, this.manualOverrideTimer - dt);
       this.apAuthority *= Math.exp(-dt * 2.5);
+      this.currentTurnRate = 0;
+      this.apYawInit = false;
+      this.turnaroundSign = 0;
       this.status = 'exploring';
     } else {
       // Gently take back control over ~3s after player lets go, smoothly returning to route!
@@ -730,27 +787,46 @@ export class PathwayAutopilot {
       }
       const desiredAltY = this.smoothedGroundY + this.targetAglM;
 
-      // Horizontal bearing steering (Three.js yaw = -atan2(dx, -dz))
+      // Smooth angular-acceleration-limited bearing steering with U-turn sign latching!
       const toAimX = aimX - state.position.x;
       const toAimZ = aimZ - state.position.z;
       const desiredYaw = Math.atan2(-toAimX, -toAimZ);
 
       this._euler.setFromQuaternion(state.quaternion, 'YXZ');
-      const curYaw = this._euler.y;
-      const yawErr = wrapAngleRad(desiredYaw - curYaw);
-      const maxTurnRate = inVr ? 0.34 : 0.48;
-      const turnCmd = THREE.MathUtils.clamp(yawErr * 1.1, -maxTurnRate, maxTurnRate);
-      const nextYaw = curYaw + turnCmd * dt;
+      if (!this.apYawInit) {
+        this.apYaw = this._euler.y;
+        this.apYawInit = true;
+      }
+      const yawErr = wrapAngleRad(desiredYaw - this.apYaw);
+      if (Math.abs(yawErr) > 2.35 && this.turnaroundSign === 0) {
+        this.turnaroundSign = yawErr >= 0 ? 1 : -1;
+      } else if (Math.abs(yawErr) < 1.15) {
+        this.turnaroundSign = 0;
+      }
+      const effectiveYawErr =
+        this.turnaroundSign !== 0 ? this.turnaroundSign * Math.abs(yawErr) : yawErr;
 
-      // Gentle coordinated bank angle proportional to turn rate
-      const maxBank = inVr ? 0.32 : 0.46;
+      const maxTurnRate = inVr ? 0.28 : 0.38;
+      const targetTurnRate = THREE.MathUtils.clamp(effectiveYawErr * 0.72, -maxTurnRate, maxTurnRate);
+      const maxTurnAccel = 0.26;
+      const dTurn = THREE.MathUtils.clamp(
+        targetTurnRate - this.currentTurnRate,
+        -maxTurnAccel * dt,
+        maxTurnAccel * dt
+      );
+      this.currentTurnRate += dTurn;
+      this.apYaw = wrapAngleRad(this.apYaw + this.currentTurnRate * dt);
+      const nextYaw = this.apYaw;
+
+      // Gentle coordinated bank angle proportional to smoothed turn rate
+      const maxBank = inVr ? 0.30 : 0.42;
       const targetBank = supermanActive
-        ? THREE.MathUtils.clamp(turnCmd * 0.35, -0.22, 0.22)
-        : THREE.MathUtils.clamp((turnCmd * speedMps) / 9.81, -maxBank, maxBank);
+        ? THREE.MathUtils.clamp(this.currentTurnRate * 0.35, -0.22, 0.22)
+        : THREE.MathUtils.clamp((this.currentTurnRate * speedMps) / 9.81, -maxBank, maxBank);
       this.currentBankRad = THREE.MathUtils.lerp(
         this.currentBankRad,
         targetBank,
-        1 - Math.exp(-dt * 4.5)
+        1 - Math.exp(-dt * 2.6)
       );
 
       // Jerk- & acceleration-limited vertical velocity (sailplane / airliner feel!)
@@ -792,8 +868,17 @@ export class PathwayAutopilot {
       const prevY = state.position.y - state.velocity.y * dt;
       const prevZ = state.position.z - state.velocity.z * dt;
 
-      state.velocity.lerp(this._targetVel, auth * (1 - Math.exp(-dt * 4.8)));
-      state.quaternion.slerp(this._targetQuat, auth * (1 - Math.exp(-dt * 5.2)));
+      state.velocity.lerp(this._targetVel, auth * (1 - Math.exp(-dt * 4.5)));
+      state.quaternion.slerp(this._targetQuat, auth * (1 - Math.exp(-dt * 4.5)));
+      state.angularVelocity.multiplyScalar(Math.exp(-dt * 10 * auth));
+
+      // Bleed residual cockpit stick/yoke deflection smoothly to neutral when autopilot flies
+      if (auth > 0.15) {
+        const bleed = Math.exp(-dt * 6);
+        controls.roll *= bleed;
+        controls.pitch *= bleed;
+        controls.yaw *= bleed;
+      }
 
       const blendedX = prevX + state.velocity.x * dt;
       const blendedY = prevY + state.velocity.y * dt;

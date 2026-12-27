@@ -1569,9 +1569,9 @@ export function buildAircraftRig(config: AircraftConfig): AircraftRig {
     exhaust.position.set(-0.22, -0.50, -1.75);
     airframe.add(exhaust);
 
-    // Tapered rear fuselage & classic Skyhawk tailcone
+    // Tapered rear fuselage & classic Skyhawk tailcone (starts cleanly behind rear cockpit bulkhead)
     const rearGeo = createLoftedFuselageGeometry([
-      { z: 0.72, rx: 0.68, ry: 0.58, yOffset: 0.10, flatBottom: 0.65 },
+      { z: 0.84, rx: 0.68, ry: 0.58, yOffset: 0.10, flatBottom: 0.65 },
       { z: 1.95, rx: 0.52, ry: 0.44, yOffset: 0.04, flatBottom: 0.75 },
       { z: 3.35, rx: 0.30, ry: 0.30, yOffset: 0.06 },
       { z: 4.55, rx: 0.14, ry: 0.19, yOffset: 0.10 },
@@ -1641,34 +1641,34 @@ export function buildAircraftRig(config: AircraftConfig): AircraftRig {
     radomeTip.position.set(0, -0.115, -4.45);
     airframe.add(radomeTip);
 
-    // Sculpted rear spine & blended fuselage nacelle
+    // Sculpted rear spine & blended fuselage nacelle (strictly behind rear cockpit bulkhead z = 0.82)
     const spineGeo = createLoftedFuselageGeometry([
-      { z: 0.55, rx: 0.84, ry: 0.46, yOffset: 0.02, flatBottom: 0.72 },
+      { z: 0.82, rx: 0.84, ry: 0.46, yOffset: 0.02, flatBottom: 0.72 },
       { z: 1.95, rx: 0.96, ry: 0.44, yOffset: -0.02, flatBottom: 0.72 },
       { z: 3.30, rx: 0.84, ry: 0.38, yOffset: -0.06, flatBottom: 0.75 },
       { z: 4.18, rx: 0.68, ry: 0.32, yOffset: -0.08, flatBottom: 0.82 }
     ], 22);
     airframe.add(new THREE.Mesh(spineGeo, bodyMat));
 
-    // Leading-Edge Extensions (LEX) & Twin F404 D-Intakes flanking cockpit
+    // Leading-Edge Extensions (LEX) & Twin F404 D-Intakes strictly OUTSIDE outer cockpit skin (±0.63)!
     for (const side of [-1, 1]) {
       const lexShape = new THREE.Shape();
-      lexShape.moveTo(0, -2.0);
-      lexShape.quadraticCurveTo(side * 0.52, -0.7, side * 0.92, 0.6);
-      lexShape.lineTo(0, 0.6);
+      lexShape.moveTo(0, -1.9);
+      lexShape.quadraticCurveTo(side * 0.48, -0.7, side * 0.88, 0.65);
+      lexShape.lineTo(0, 0.65);
       lexShape.closePath();
       const lexGeo = new THREE.ExtrudeGeometry(lexShape, { depth: 0.06, bevelEnabled: true, bevelSize: 0.015, bevelThickness: 0.015, bevelSegments: 1 });
       lexGeo.rotateX(Math.PI / 2);
       const lex = new THREE.Mesh(lexGeo, bodyMat);
-      lex.position.set(side * 0.48, -0.02, 0);
+      lex.position.set(side * 0.635, -0.04, 0);
       airframe.add(lex);
 
-      const intakeShell = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.46, 2.2), bodyMat);
-      intakeShell.position.set(side * 0.68, -0.22, 0.2);
-      const intakeHole = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.36, 0.12), intakeDarkMat);
-      intakeHole.position.set(side * 0.68, -0.22, -0.88);
-      const splitter = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.44, 0.36), darkMetal);
-      splitter.position.set(side * 0.47, -0.22, -0.92);
+      const intakeShell = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.44, 2.2), bodyMat);
+      intakeShell.position.set(side * 0.84, -0.22, 0.25);
+      const intakeHole = new THREE.Mesh(new THREE.BoxGeometry(0.30, 0.34, 0.12), intakeDarkMat);
+      intakeHole.position.set(side * 0.84, -0.22, -0.83);
+      const splitter = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.42, 0.36), darkMetal);
+      splitter.position.set(side * 0.64, -0.22, -0.87);
       airframe.add(intakeShell, intakeHole, splitter);
 
       // Metallic turkey-feather exhaust nozzle
@@ -1742,9 +1742,9 @@ export function buildAircraftRig(config: AircraftConfig): AircraftRig {
     scoop.position.set(0, -0.44, -1.92);
     airframe.add(scoop);
 
-    // Ribbed fabric-covered tapered tailcone
+    // Ribbed fabric-covered tapered tailcone (starts cleanly behind rear cockpit bulkhead)
     const rearGeo = createLoftedFuselageGeometry([
-      { z: 0.68, rx: 0.56, ry: 0.54, yOffset: 0.08, flatBottom: 0.72 },
+      { z: 0.84, rx: 0.56, ry: 0.54, yOffset: 0.08, flatBottom: 0.72 },
       { z: 1.90, rx: 0.40, ry: 0.38, yOffset: 0.06 },
       { z: 3.30, rx: 0.22, ry: 0.26, yOffset: 0.08 },
       { z: 4.45, rx: 0.08, ry: 0.16, yOffset: 0.10 }
@@ -1786,16 +1786,18 @@ export function buildAircraftRig(config: AircraftConfig): AircraftRig {
   }
 
   // ==================== SCULPTED CAMBERED NACA WINGS (ALL 3 AIRCRAFT) ====================
-  const wingY = isFighter ? -0.04 : 0.72;
+  // Strictly clear of cockpit walls (Cessna ±0.75, Cub ±0.63, F/A-18 ±0.66) & roof (0.74 > 0.72)!
+  const wingY = isFighter ? -0.08 : 0.74;
   const wingSpanHalf = isFighter ? 4.7 : isBush ? 5.0 : 5.3;
   const wingRootChord = isFighter ? 2.85 : isBush ? 1.65 : 1.55;
   const wingTipChord = isFighter ? 1.10 : isBush ? 1.25 : 1.02;
   const wingSweep = isFighter ? 1.65 : isBush ? 0.05 : 0.12;
   const wingDihedral = isFighter ? -0.02 : isBush ? 0.025 : 0.035;
+  const wingRootX = isFighter ? 0.66 : innerHalfW + wallThick;
 
   for (const side of [-1, 1] as const) {
     const wingGroup = new THREE.Group();
-    wingGroup.position.set(side * 0.52, wingY, isFighter ? 0.65 : -0.22);
+    wingGroup.position.set(side * wingRootX, wingY, isFighter ? 0.80 : -0.22);
 
     const wingGeo = createAirfoilWingGeometry(
       wingSpanHalf,
