@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
-    <title>Fszoom v1.9.1 — Flight Simulator Zoom (VR &amp; Desktop)</title>
+    <title>Fszoom v1.9.2 — Flight Simulator Zoom (VR &amp; Desktop)</title>
     <link
       rel="icon"
       type="image/svg+xml"
@@ -17,9 +17,34 @@
     <!-- G-Force Blackout / Redout & Stall Vignette -->
     <div id="gforce-overlay"></div>
 
-    <!-- Top-left Compact Flight HUD (Desktop / Non-VR) -->
-    <div id="hud-overlay" class="hidden">
-      <div class="hud-card hud-telemetry">
+    <!-- Top-left Collapsible & Pinnable Flight HUD (Desktop / Non-VR) -->
+    <div id="hud-overlay" class="hud-drawer-wrap hidden">
+      <div class="hud-drawer-trigger-row">
+        <button
+          id="btn-hud-drawer"
+          class="fab-icon-btn"
+          type="button"
+          aria-label="Flight Stats, Hover &amp; Route HUD"
+          aria-expanded="false"
+          data-tip="Stats, Hover &amp; Route Info (hover to peek · click to pin)"
+        >
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12 14l4-4" />
+            <path d="M3.34 19a10 10 0 1 1 17.32 0" />
+          </svg>
+        </button>
+        <button
+          id="btn-hud-pin"
+          class="fab-pin-btn hidden"
+          type="button"
+          aria-label="Pin Flight HUD open"
+          aria-pressed="false"
+          data-tip="Pin Stats &amp; Route cards open (or unpin to auto-hide)"
+        >📌</button>
+      </div>
+
+      <div id="hud-drawer-body" class="hud-drawer-body hidden">
+        <div class="hud-card hud-telemetry">
         <div class="hud-title-row">
           <span id="hud-version-badge" class="badge badge-muted">v1.5.9</span>
           <span id="hud-aircraft-name" class="badge">CESSNA 172</span>
@@ -97,6 +122,7 @@
           <button id="btn-open-pathway-builder-hud" class="btn-mini" type="button" data-tip="Create, edit, or manage your saved custom autopilot pathways">✏️ Custom</button>
         </div>
         <select id="hud-select-pathway" class="pathway-hud-select" aria-label="Switch Famous Pathway"></select>
+        </div>
       </div>
 
       <!-- Cockpit Control Quick Status & Interaction Tooltip -->
@@ -277,7 +303,7 @@
       <div class="modal-shell">
         <header class="modal-header">
           <div class="header-title-wrap">
-            <h1>Fszoom <span id="app-version-label" class="ver-tag">v1.9.1</span></h1>
+            <h1>Fszoom <span id="app-version-label" class="ver-tag">v1.9.2</span></h1>
             <p class="subtitle">Flight Simulator Zoom · WebXR &amp; Desktop</p>
             <span id="menu-status" class="menu-status-inline hidden"></span>
           </div>

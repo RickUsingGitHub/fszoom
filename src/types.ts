@@ -198,6 +198,7 @@ export interface SimSettings {
   enableGuideVoice: boolean;
   enablePlaceLabels: boolean;
   enableAnimatedWater: boolean;
+  hudDrawerPinned: boolean;
   hide2dHud: boolean;
   hideAircraft: boolean;
   engineVolume: number;      // 0..1 (ANC headset engine noise level)

@@ -48,17 +48,76 @@ html, body {
   transition: background 0.1s linear;
 }
 
-/* HUD */
+/* HUD — Collapsible & Pinnable Top-Left Drawer */
 #hud-overlay {
   position: fixed;
   top: 14px;
   left: 14px;
-  z-index: 15;
+  z-index: 16;
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  max-width: min(365px, 45vw);
+  align-items: flex-start;
+  gap: 8px;
+  max-width: min(365px, 46vw);
   pointer-events: none;
+}
+
+/* Invisible hover bridge between top-left gauge icon and dropped-down cards */
+#hud-overlay.open::after {
+  content: '';
+  position: absolute;
+  top: 34px;
+  left: 0;
+  width: 220px;
+  height: 16px;
+  pointer-events: auto;
+}
+
+.hud-drawer-trigger-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  pointer-events: auto;
+}
+
+.fab-pin-btn {
+  width: 32px;
+  height: 32px;
+  border-radius: 999px;
+  border: 1px solid rgba(148, 163, 184, 0.4);
+  background: rgba(7, 17, 30, 0.78);
+  color: #cbd5e1;
+  font-size: 13px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  backdrop-filter: blur(8px);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
+  transition: transform 0.14s ease, border-color 0.14s ease, background 0.14s ease;
+}
+
+.fab-pin-btn:hover {
+  transform: scale(1.06);
+  border-color: rgba(56, 189, 248, 0.75);
+}
+
+.fab-pin-btn.pinned {
+  background: rgba(14, 165, 233, 0.32);
+  border-color: rgba(125, 211, 252, 0.88);
+  color: #e0f2fe;
+  box-shadow: 0 0 12px rgba(56, 189, 248, 0.38);
+}
+
+.hud-drawer-body {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  width: 100%;
+  max-height: calc(100vh - 80px);
+  overflow-y: auto;
+  pointer-events: none;
+  padding-right: 2px;
 }
 
 @media (max-width: 960px) {

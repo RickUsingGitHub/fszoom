@@ -112,6 +112,7 @@ export class CockpitInteractor {
   private supermanBoostHoldSec = 0;
   private desktopCruiseLocked = false;
   private desktopSupermanActive = false;
+  private supermanActiveDesktop = false;
   private superTravelActive = false;
   private pathwayAutopilotActive = false;
   private hideAircraftDesktop = false;
@@ -619,7 +620,7 @@ export class CockpitInteractor {
 
     this.domElement.addEventListener('contextmenu', (e) => e.preventDefault());
     this.domElement.addEventListener('auxclick', (e) => {
-      if (e.button === 1 && this.desktopSupermanActive) e.preventDefault();
+      if (e.button === 1 && (this.desktopSupermanActive || this.supermanActiveDesktop)) e.preventDefault();
     });
 
     this.domElement.addEventListener('pointerdown', (e) => {
@@ -633,22 +634,53 @@ export class CockpitInteractor {
         this.updatePointerNdc(e);
         this.leftDownPinIdx = this.raycastLandmarkPinFromCamera();
       }
-      if (this.desktopSupermanActive && !this.superTravelActive) {
-        if (e.button === 0) {
-          this.mouseLeftDown = true;
-          this.isFreeLooking = true;
-          return;
-        }
-        if (e.button === 2) {
-          this.mouseRightDown = true;
-          this.isFreeLooking = true;
-          return;
-        }
-        if (e.button === 1) {
-          e.preventDefault();
-          this.mouseMiddleDown = true;
-          this.isFreeLooking = true;
-          return;
+      if (this.supermanActiveDesktop && !this.superTravelActive) {
+        if (this.pathwayAutopilotActive) {
+          if (e.button === 2) {
+            this.mouseRightDown = true;
+            this.pendingSteerYaw += this.lookYaw;
+            this.pendingSteerPitch += this.lookPitch;
+            this.lookYaw = 0;
+            this.targetLookYaw = 0;
+            this.lookPitch = 0;
+            this.targetLookPitch = 0;
+            this.isFreeLooking = true;
+            return;
+          }
+          if (e.button === 1) {
+            e.preventDefault();
+            this.mouseMiddleDown = true;
+            this.pendingSteerYaw += this.lookYaw;
+            this.pendingSteerPitch += this.lookPitch;
+            this.lookYaw = 0;
+            this.targetLookYaw = 0;
+            this.lookPitch = 0;
+            this.targetLookPitch = 0;
+            this.isFreeLooking = true;
+            return;
+          }
+          if (e.button === 0) {
+            this.mouseLeftDown = true;
+            this.isFreeLooking = true;
+            return;
+          }
+        } else {
+          if (e.button === 0) {
+            this.mouseLeftDown = true;
+            this.isFreeLooking = true;
+            return;
+          }
+          if (e.button === 2) {
+            this.mouseRightDown = true;
+            this.isFreeLooking = true;
+            return;
+          }
+          if (e.button === 1) {
+            e.preventDefault();
+            this.mouseMiddleDown = true;
+            this.isFreeLooking = true;
+            return;
+          }
         }
       }
       if (e.button === 2) {
@@ -697,7 +729,12 @@ export class CockpitInteractor {
       );
       const lookSens = 0.0042 * fovScale;
 
-      if (this.desktopSupermanActive && !this.superTravelActive) {
+      const steeringSupermanMouse =
+        this.supermanActiveDesktop &&
+        !this.superTravelActive &&
+        (!this.pathwayAutopilotActive || this.mouseRightDown || this.mouseMiddleDown);
+
+      if (steeringSupermanMouse) {
         if (this.mouseLeftDown || this.mouseRightDown || this.mouseMiddleDown) {
           if (this.lastHoveredPinIdx !== -1) {
             this.lastHoveredPinIdx = -1;
@@ -769,7 +806,7 @@ export class CockpitInteractor {
       if (e.button === 2 || (e.buttons & 2) === 0) this.mouseRightDown = false;
       if (e.button === 1 || (e.buttons & 4) === 0) this.mouseMiddleDown = false;
 
-      if (this.desktopSupermanActive && !this.superTravelActive) {
+      if (this.supermanActiveDesktop && !this.superTravelActive) {
         this.isFreeLooking = this.mouseLeftDown || this.mouseRightDown || this.mouseMiddleDown;
         this.endGrab(-1);
         if (clickedPinIdx >= 0) this.onPinClick?.(clickedPinIdx);
@@ -1089,7 +1126,10 @@ export class CockpitInteractor {
     const inVr = this.renderer.xr.isPresenting;
     this.superTravelActive = false;
 
-    const nextDesktopSuperman = supermanMode && !inVr && !this.pathwayAutopilotActive;
+    this.supermanActiveDesktop = supermanMode && !inVr;
+    const nextDesktopSuperman =
+      this.supermanActiveDesktop &&
+      (!this.pathwayAutopilotActive || this.mouseRightDown || this.mouseMiddleDown);
     if (nextDesktopSuperman !== this.desktopSupermanActive) {
       if (nextDesktopSuperman) {
         // Fold any existing free-look offset seamlessly into direct Superman orientation (zero snap!)
@@ -1803,9 +1843,8 @@ export class CockpitInteractor {
       if (this.consumeOneShotKey('KeyB')) {
         this.desktopCruiseLocked = !this.desktopCruiseLocked;
       }
-      const mouseCruise = !this.pathwayAutopilotActive && this.mouseRightDown;
-      const mouseBoost =
-        !this.pathwayAutopilotActive && ((this.mouseRightDown && this.mouseLeftDown) || this.mouseMiddleDown);
+      const mouseCruise = this.mouseRightDown;
+      const mouseBoost = (this.mouseRightDown && this.mouseLeftDown) || this.mouseMiddleDown;
       const shiftHeld = this.keysPressed.has('ShiftLeft') || this.keysPressed.has('ShiftRight');
       const ctrlHeld = this.keysPressed.has('ControlLeft') || this.keysPressed.has('ControlRight');
       const spaceHeld = this.keysPressed.has('Space');

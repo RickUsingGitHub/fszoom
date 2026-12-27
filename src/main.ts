@@ -628,6 +628,11 @@ class FszoomApp {
   private editingPathwayId: string | null = null;
   private draftWaypoints: PathwayWaypoint[] = [];
   private hudOverlay = document.getElementById('hud-overlay')!;
+  private btnHudDrawer = document.getElementById('btn-hud-drawer') as HTMLButtonElement;
+  private btnHudPin = document.getElementById('btn-hud-pin') as HTMLButtonElement;
+  private hudDrawerBody = document.getElementById('hud-drawer-body')!;
+  private hudDrawerOpen = false;
+  private hudDrawerCloseTimer: number | null = null;
   private topbarActions = document.getElementById('topbar-actions')!;
   private cogMenuWrap = document.getElementById('cog-menu-wrap')!;
   private btnCogMenu = document.getElementById('btn-cog-menu') as HTMLButtonElement;
@@ -1005,6 +1010,7 @@ class FszoomApp {
 
     this.bindUiEvents();
     this.initTooltips();
+    this.initHudDrawer();
     this.initCogMenu();
     this.syncUiFromSettings();
     this.detectWebXr();
@@ -1056,6 +1062,7 @@ class FszoomApp {
       enableGuideVoice: true,
       enablePlaceLabels: false,
       enableAnimatedWater: true,
+      hudDrawerPinned: false,
       hide2dHud: false,
       hideAircraft: false,
       engineVolume: 0.45,
@@ -2247,6 +2254,73 @@ class FszoomApp {
     window.addEventListener('resize', () => hideTip(true));
   }
 
+  private initHudDrawer(): void {
+    const cancelClose = () => {
+      if (this.hudDrawerCloseTimer !== null) {
+        window.clearTimeout(this.hudDrawerCloseTimer);
+        this.hudDrawerCloseTimer = null;
+      }
+    };
+
+    const setOpen = (open: boolean) => {
+      this.hudDrawerOpen = open;
+      const show = open || this.settings.hudDrawerPinned;
+      this.hudDrawerBody.classList.toggle('hidden', !show);
+      this.hudOverlay.classList.toggle('open', show);
+      this.btnHudDrawer.setAttribute('aria-expanded', String(show));
+      this.btnHudPin.classList.toggle('hidden', !show);
+      this.btnHudPin.classList.toggle('pinned', this.settings.hudDrawerPinned);
+      this.btnHudPin.setAttribute('aria-pressed', String(this.settings.hudDrawerPinned));
+    };
+
+    this.hudOverlay.addEventListener('pointerenter', (e) => {
+      if (e.pointerType === 'touch') return;
+      cancelClose();
+      setOpen(true);
+    });
+
+    this.hudOverlay.addEventListener('pointerleave', (e) => {
+      if (e.pointerType === 'touch' || this.settings.hudDrawerPinned) return;
+      if (document.activeElement && this.hudDrawerBody.contains(document.activeElement)) return;
+      cancelClose();
+      this.hudDrawerCloseTimer = window.setTimeout(() => {
+        if (this.settings.hudDrawerPinned) return;
+        if (document.activeElement && this.hudDrawerBody.contains(document.activeElement)) return;
+        setOpen(false);
+      }, 240);
+    });
+
+    this.btnHudDrawer.addEventListener('click', (e) => {
+      e.stopPropagation();
+      cancelClose();
+      if (this.settings.hudDrawerPinned) {
+        this.settings.hudDrawerPinned = false;
+        this.saveSettings();
+        setOpen(false);
+      } else {
+        this.settings.hudDrawerPinned = true;
+        this.saveSettings();
+        setOpen(true);
+      }
+    });
+
+    this.btnHudPin.addEventListener('click', (e) => {
+      e.stopPropagation();
+      cancelClose();
+      this.settings.hudDrawerPinned = !this.settings.hudDrawerPinned;
+      this.saveSettings();
+      setOpen(this.settings.hudDrawerPinned);
+    });
+
+    document.addEventListener('pointerdown', (e) => {
+      if (!this.hudDrawerOpen || this.settings.hudDrawerPinned) return;
+      if (e.target instanceof Node && this.hudOverlay.contains(e.target)) return;
+      setOpen(false);
+    });
+
+    setOpen(this.settings.hudDrawerPinned);
+  }
+
   private initCogMenu(): void {
     const cancelClose = () => {
       if (this.cogCloseTimer !== null) {
@@ -2377,6 +2451,12 @@ class FszoomApp {
     if (!inFlightUi) return;
     const hide = this.settings.hide2dHud || this.pureMapView;
     this.hudOverlay.classList.toggle('hidden', hide);
+    const showBody = !hide && (this.hudDrawerOpen || this.settings.hudDrawerPinned);
+    this.hudDrawerBody.classList.toggle('hidden', !showBody);
+    this.hudOverlay.classList.toggle('open', showBody);
+    this.btnHudPin.classList.toggle('hidden', !showBody);
+    this.btnHudPin.classList.toggle('pinned', this.settings.hudDrawerPinned);
+    this.btnHudPin.setAttribute('aria-pressed', String(this.settings.hudDrawerPinned));
     this.cameraViewsBar.classList.toggle('hidden', hide || this.settings.flightMode === 'arms_out');
     this.topbarActions.classList.toggle('clean-mode', hide);
     if (hide) {
