@@ -1082,6 +1082,54 @@ export function buildAmbientAtcExchange(ctx: AmbientAtcContext): AtcLine[] {
     return marsExchanges[pickNonRepeatingIndex('mars_dsn', marsExchanges.length)];
   }
 
+  if (ctx.celestialBody === 'titan') {
+    const titanExchanges: AtcLine[][] = [
+      [
+        { text: `Titan Relay, Cassini-Huygens telemetry locked over ${ctx.cityLabel}. Surface pressure one point four five atmospheres.`, role: 'tower' },
+        { text: `Roger Relay, thick nitrogen air makes gliding effortless. Amber haze clear ahead.`, role: 'pilot' }
+      ],
+      [
+        { text: `Flight, climb above six kilometers if you want to spot Saturn's rings glowing through the upper tholin deck.`, role: 'approach' }
+      ],
+      [
+        { text: `Titan Flight, hydrocarbon dune ridges below, ambient temperature minus one seventy-nine Celsius. Keep wing heaters nominal.`, role: 'tower' }
+      ]
+    ];
+    return titanExchanges[pickNonRepeatingIndex('titan_relay', titanExchanges.length)];
+  }
+
+  if (ctx.celestialBody === 'enceladus') {
+    const encExchanges: AtcLine[][] = [
+      [
+        { text: `Saturn Cryo Ops, microgravity caution near ${ctx.cityLabel}. Surface pull zero point one one meters per second squared.`, role: 'tower' },
+        { text: `Copy Cryo Ops, feathering main thruster. Active ice plumes climbing past one kilometer straight ahead.`, role: 'pilot' }
+      ],
+      [
+        { text: `Flight, ringed Saturn is centered in your forward sector. Watch for fresh E-ring ice crystals rising out of Baghdad Sulcus.`, role: 'approach' }
+      ],
+      [
+        { text: `Enceladus Control, you are clear across the south polar Tiger Stripes. Easy on the RCS jets.`, role: 'tower' }
+      ]
+    ];
+    return encExchanges[pickNonRepeatingIndex('enc_cryo', encExchanges.length)];
+  }
+
+  if (ctx.celestialBody === 'europa') {
+    const eurExchanges: AtcLine[][] = [
+      [
+        { text: `Europa Clipper Control, Jovian orbit relay active over ${ctx.cityLabel}. Vacuum RCS nominal.`, role: 'tower' },
+        { text: `Copy Clipper Control, Great Red Spot is huge on the horizon. Reddish chaos ice ridges crisp below.`, role: 'pilot' }
+      ],
+      [
+        { text: `Flight, you are flying above a global saltwater ocean buried beneath roughly twenty kilometers of solid ice.`, role: 'approach' }
+      ],
+      [
+        { text: `Clipper Control, Pwyll fresh-ice ray field visible ahead. Radiation shielding holding green.`, role: 'tower' }
+      ]
+    ];
+    return eurExchanges[pickNonRepeatingIndex('europa_clipper', eurExchanges.length)];
+  }
+
   if (ctx.onCarrier) {
     const carrierExchanges: AtcLine[][] = [
       [

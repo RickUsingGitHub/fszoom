@@ -1,5 +1,13 @@
-import { CelestialBody, LocationPreset } from '../types';
+import { CelestialBody, LocationPreset, PlanetaryBody } from '../types';
 import type { FamousPathway } from './FamousPathways';
+
+export const PLANETARY_BODIES: readonly PlanetaryBody[] = [
+  'moon',
+  'mars',
+  'titan',
+  'enceladus',
+  'europa'
+];
 
 export interface PlanetConfig {
   id: CelestialBody;
@@ -142,6 +150,111 @@ export const PLANET_CONFIGS: Record<CelestialBody, PlanetConfig> = {
     ambientHex: 0xc89a78,
     ambientIntensity: 0.52,
     attribution: 'NASA Viking MDIM 2.1 & MGS MOLA DEM (Solar System Treks)'
+  },
+  titan: {
+    id: 'titan',
+    label: 'Titan (Saturn)',
+    shortLabel: 'Titan',
+    emoji: '🪐',
+    radiusM: 2574700,
+    gravityMps2: 1.35,
+    airDensityRatio: 2.6,
+    mPerDegLat: 44937,
+    defaultLocationId: 'huygens_site',
+    landerLocationId: 'huygens_site',
+    imageryUrlTemplate:
+      'https://trek.nasa.gov/tiles/Titan/EQ/Titan_ISS_Globe_65Sto45N_450M_AvgMos/1.0.0/default/default028mm/{z}/{row}/{col}.png',
+    imageryMaxZoom: 6,
+    imageryInnerZoom: 6,
+    imageryMidZoom: 4,
+    imageryGlobalZoom: 1,
+    demUrlTemplate: '',
+    demMaxZoom: 0,
+    demInnerZoom: 0,
+    demMidZoom: 0,
+    demMinM: -600,
+    demMaxM: 1200,
+    demByteOffset: 0,
+    hasAtmosphere: true,
+    skyTopHex: 0x5e3610,
+    skyHorizonHex: 0xd99b38,
+    fogHex: 0xc98a2c,
+    baseColorHex: 0xc58e42,
+    sunHex: 0xffd58a,
+    sunIntensity: 1.9,
+    ambientHex: 0xe3a857,
+    ambientIntensity: 0.65,
+    attribution: 'NASA Cassini ISS Titan Mosaic (450 m)'
+  },
+  enceladus: {
+    id: 'enceladus',
+    label: 'Enceladus (Saturn)',
+    shortLabel: 'Enceladus',
+    emoji: '❄️',
+    radiusM: 252100,
+    gravityMps2: 0.113,
+    airDensityRatio: 0.0,
+    mPerDegLat: 4400,
+    defaultLocationId: 'tiger_stripes',
+    landerLocationId: 'tiger_stripes',
+    imageryUrlTemplate:
+      'https://trek.nasa.gov/tiles/Enceladus/EQ/Enceladus_Cassini_ISS_Global_Mosaic_100m_HPF/1.0.0/default/default028mm/{z}/{row}/{col}.png',
+    imageryMaxZoom: 5,
+    imageryInnerZoom: 5,
+    imageryMidZoom: 3,
+    imageryGlobalZoom: 1,
+    demUrlTemplate: '',
+    demMaxZoom: 0,
+    demInnerZoom: 0,
+    demMidZoom: 0,
+    demMinM: -600,
+    demMaxM: 800,
+    demByteOffset: 0,
+    hasAtmosphere: false,
+    skyTopHex: 0x010205,
+    skyHorizonHex: 0x03050c,
+    fogHex: 0x000000,
+    baseColorHex: 0xdbeafe,
+    sunHex: 0xf8fbff,
+    sunIntensity: 2.8,
+    ambientHex: 0x7dd3fc,
+    ambientIntensity: 0.42,
+    attribution: 'NASA Cassini ISS Enceladus Mosaic (100 m)'
+  },
+  europa: {
+    id: 'europa',
+    label: 'Europa (Jupiter)',
+    shortLabel: 'Europa',
+    emoji: '🧊',
+    radiusM: 1560800,
+    gravityMps2: 1.315,
+    airDensityRatio: 0.0,
+    mPerDegLat: 27241,
+    defaultLocationId: 'conamara_chaos',
+    landerLocationId: 'conamara_chaos',
+    imageryUrlTemplate:
+      'https://trek.nasa.gov/tiles/Europa/EQ/Europa_Voyager_GalileoSSI_global_mosaic_500m/1.0.0/default/default028mm/{z}/{row}/{col}.png',
+    imageryMaxZoom: 5,
+    imageryInnerZoom: 5,
+    imageryMidZoom: 3,
+    imageryGlobalZoom: 1,
+    demUrlTemplate: '',
+    demMaxZoom: 0,
+    demInnerZoom: 0,
+    demMidZoom: 0,
+    demMinM: -500,
+    demMaxM: 700,
+    demByteOffset: 0,
+    hasAtmosphere: false,
+    skyTopHex: 0x010205,
+    skyHorizonHex: 0x03050c,
+    fogHex: 0x000000,
+    baseColorHex: 0xe6ddd0,
+    sunHex: 0xfff8eb,
+    sunIntensity: 2.7,
+    ambientHex: 0xc4b5a0,
+    ambientIntensity: 0.38,
+    attribution: 'NASA Voyager & Galileo Europa Mosaic (500 m)'
   }
 };
 
@@ -158,13 +271,13 @@ export function getMetersPerDegLon(body: CelestialBody = 'earth', latDeg = 0): n
   return getMetersPerDegLat(body) * cosLat;
 }
 
-export function isPlanetaryBody(body: CelestialBody | undefined | null): body is 'moon' | 'mars' {
-  return body === 'moon' || body === 'mars';
+export function isPlanetaryBody(body: CelestialBody | undefined | null): body is PlanetaryBody {
+  return Boolean(body && body !== 'earth');
 }
 
 export interface PlanetaryLandmark {
   id: string;
-  body: 'moon' | 'mars';
+  body: PlanetaryBody;
   name: string;
   shortLabel: string;
   category: 'landing_site' | 'crater' | 'volcano' | 'canyon' | 'mare' | 'basin' | 'ridge';
@@ -182,9 +295,9 @@ export const PLANETARY_LOCATIONS: Record<string, LocationPreset> = {
   // ==================== MOON (LUNA) ====================
   apollo_11: {
     id: 'apollo_11',
-    region: 'moon',
+    region: 'solar_system',
     body: 'moon',
-    name: 'Apollo 11 — Tranquility Base',
+    name: '🌙 Moon — Apollo 11 (Tranquility Base)',
     subtitle: 'Sea of Tranquility · First Human Moon Landing (1969)',
     atcName: 'Houston CAPCOM',
     lat: 0.6741,
@@ -195,9 +308,9 @@ export const PLANETARY_LOCATIONS: Record<string, LocationPreset> = {
   },
   hadley_rille: {
     id: 'hadley_rille',
-    region: 'moon',
+    region: 'solar_system',
     body: 'moon',
-    name: 'Hadley Rille — Apollo 15',
+    name: '🌙 Moon — Hadley Rille (Apollo 15)',
     subtitle: 'Apennine Mountains & Sinuous Lunar Channel',
     atcName: 'Houston CAPCOM',
     lat: 26.1322,
@@ -208,9 +321,9 @@ export const PLANETARY_LOCATIONS: Record<string, LocationPreset> = {
   },
   tycho_crater: {
     id: 'tycho_crater',
-    region: 'moon',
+    region: 'solar_system',
     body: 'moon',
-    name: 'Tycho Crater',
+    name: '🌙 Moon — Tycho Crater',
     subtitle: '85 km Ray Crater & Central Peak',
     atcName: 'Houston CAPCOM',
     lat: -43.3100,
@@ -221,9 +334,9 @@ export const PLANETARY_LOCATIONS: Record<string, LocationPreset> = {
   },
   copernicus_crater: {
     id: 'copernicus_crater',
-    region: 'moon',
+    region: 'solar_system',
     body: 'moon',
-    name: 'Copernicus Crater',
+    name: '🌙 Moon — Copernicus Crater',
     subtitle: 'Oceanus Procellarum Terraced Rim Walls',
     atcName: 'Houston CAPCOM',
     lat: 9.6200,
@@ -234,9 +347,9 @@ export const PLANETARY_LOCATIONS: Record<string, LocationPreset> = {
   },
   taurus_littrow: {
     id: 'taurus_littrow',
-    region: 'moon',
+    region: 'solar_system',
     body: 'moon',
-    name: 'Taurus–Littrow (Apollo 17)',
+    name: '🌙 Moon — Taurus–Littrow (Apollo 17)',
     subtitle: 'Deep Lunar Valley & Last Apollo Landing',
     atcName: 'Houston CAPCOM',
     lat: 20.1908,
@@ -247,9 +360,9 @@ export const PLANETARY_LOCATIONS: Record<string, LocationPreset> = {
   },
   shackleton_crater: {
     id: 'shackleton_crater',
-    region: 'moon',
+    region: 'solar_system',
     body: 'moon',
-    name: 'Shackleton Rim (South Pole)',
+    name: '🌙 Moon — Shackleton Rim (South Pole)',
     subtitle: 'Artemis Region · Peaks of Eternal Light',
     atcName: 'Houston CAPCOM',
     lat: -89.5400,
@@ -262,9 +375,9 @@ export const PLANETARY_LOCATIONS: Record<string, LocationPreset> = {
   // ==================== MARS ====================
   valles_marineris: {
     id: 'valles_marineris',
-    region: 'mars',
+    region: 'solar_system',
     body: 'mars',
-    name: 'Valles Marineris',
+    name: '🔴 Mars — Valles Marineris',
     subtitle: '4,000 km Grand Canyon of Mars · 7 km Deep',
     atcName: 'Mars Control',
     lat: -13.9000,
@@ -275,9 +388,9 @@ export const PLANETARY_LOCATIONS: Record<string, LocationPreset> = {
   },
   olympus_mons: {
     id: 'olympus_mons',
-    region: 'mars',
+    region: 'solar_system',
     body: 'mars',
-    name: 'Olympus Mons',
+    name: '🔴 Mars — Olympus Mons',
     subtitle: 'Solar System’s Tallest Volcano (21.9 km)',
     atcName: 'Mars Control',
     lat: 18.6500,
@@ -288,9 +401,9 @@ export const PLANETARY_LOCATIONS: Record<string, LocationPreset> = {
   },
   jezero_crater: {
     id: 'jezero_crater',
-    region: 'mars',
+    region: 'solar_system',
     body: 'mars',
-    name: 'Jezero Crater (Perseverance)',
+    name: '🔴 Mars — Jezero Crater (Perseverance)',
     subtitle: 'Ancient River Delta & Ingenuity Airfield',
     atcName: 'Mars Control',
     lat: 18.3800,
@@ -301,9 +414,9 @@ export const PLANETARY_LOCATIONS: Record<string, LocationPreset> = {
   },
   gale_crater: {
     id: 'gale_crater',
-    region: 'mars',
+    region: 'solar_system',
     body: 'mars',
-    name: 'Gale Crater (Curiosity)',
+    name: '🔴 Mars — Gale Crater (Curiosity)',
     subtitle: 'Mount Sharp (Aeolis Mons) Layered Peaks',
     atcName: 'Mars Control',
     lat: -5.4000,
@@ -314,9 +427,9 @@ export const PLANETARY_LOCATIONS: Record<string, LocationPreset> = {
   },
   hellas_basin: {
     id: 'hellas_basin',
-    region: 'mars',
+    region: 'solar_system',
     body: 'mars',
-    name: 'Hellas Planitia',
+    name: '🔴 Mars — Hellas Planitia',
     subtitle: 'Deepest Impact Basin on Mars (−7.2 km)',
     atcName: 'Mars Control',
     lat: -42.4000,
@@ -327,9 +440,9 @@ export const PLANETARY_LOCATIONS: Record<string, LocationPreset> = {
   },
   viking_1: {
     id: 'viking_1',
-    region: 'mars',
+    region: 'solar_system',
     body: 'mars',
-    name: 'Chryse Planitia (Viking 1)',
+    name: '🔴 Mars — Chryse Planitia (Viking 1)',
     subtitle: 'First Successful Mars Lander (1976)',
     atcName: 'Mars Control',
     lat: 22.4800,
@@ -337,10 +450,172 @@ export const PLANETARY_LOCATIONS: Record<string, LocationPreset> = {
     baseElevationM: -3600,
     startAltM: 650,
     headingDeg: 245
+  },
+
+  // ==================== TITAN (SATURN) ====================
+  huygens_site: {
+    id: 'huygens_site',
+    region: 'solar_system',
+    body: 'titan',
+    name: '🪐 Titan — Huygens Landing Site',
+    subtitle: 'Adiri Dunes & River Channels (2005 ESA Lander)',
+    atcName: 'Titan Relay',
+    lat: -10.2,
+    lon: 167.9,
+    baseElevationM: 0,
+    startAltM: 380,
+    headingDeg: 260
+  },
+  xanadu_titan: {
+    id: 'xanadu_titan',
+    region: 'solar_system',
+    body: 'titan',
+    name: '🪐 Titan — Xanadu Highlands',
+    subtitle: 'Bright Continent-Sized Water-Ice Plateau',
+    atcName: 'Titan Relay',
+    lat: -15.0,
+    lon: -100.0,
+    baseElevationM: 180,
+    startAltM: 520,
+    headingDeg: 90
+  },
+  menrva_crater: {
+    id: 'menrva_crater',
+    region: 'solar_system',
+    body: 'titan',
+    name: '🪐 Titan — Menrva Basin',
+    subtitle: '425 km Ancient Multi-Ring Impact Crater',
+    atcName: 'Titan Relay',
+    lat: 20.1,
+    lon: -87.2,
+    baseElevationM: -120,
+    startAltM: 700,
+    headingDeg: 210
+  },
+  sotra_patera: {
+    id: 'sotra_patera',
+    region: 'solar_system',
+    body: 'titan',
+    name: '🪐 Titan — Sotra Patera',
+    subtitle: 'Suspected 1,500 m Cryo-Volcano & Deep Pit',
+    atcName: 'Titan Relay',
+    lat: -12.5,
+    lon: -40.0,
+    baseElevationM: 220,
+    startAltM: 640,
+    headingDeg: 320
+  },
+
+  // ==================== ENCELADUS (SATURN) ====================
+  tiger_stripes: {
+    id: 'tiger_stripes',
+    region: 'solar_system',
+    body: 'enceladus',
+    name: '❄️ Enceladus — Tiger Stripe Cryo-Geysers',
+    subtitle: 'South Polar Ice Plumes & Giant Ringed Saturn',
+    atcName: 'Saturn Cryo Ops',
+    lat: -74.0,
+    lon: -120.0,
+    baseElevationM: 0,
+    startAltM: 420,
+    headingDeg: 180
+  },
+  samarkand_sulci: {
+    id: 'samarkand_sulci',
+    region: 'solar_system',
+    body: 'enceladus',
+    name: '❄️ Enceladus — Samarkand Sulci',
+    subtitle: '350 km Parallel Fractured Ice Ridges',
+    atcName: 'Saturn Cryo Ops',
+    lat: 30.0,
+    lon: 148.0,
+    baseElevationM: 0,
+    startAltM: 460,
+    headingDeg: 25
+  },
+  ali_baba_crater: {
+    id: 'ali_baba_crater',
+    region: 'solar_system',
+    body: 'enceladus',
+    name: '❄️ Enceladus — Ali Baba & Aladdin',
+    subtitle: 'Dome-Floored Twin Craters on Ice Plains',
+    atcName: 'Saturn Cryo Ops',
+    lat: 55.1,
+    lon: -22.3,
+    baseElevationM: 0,
+    startAltM: 520,
+    headingDeg: 300
+  },
+  cairo_sulcus: {
+    id: 'cairo_sulcus',
+    region: 'solar_system',
+    body: 'enceladus',
+    name: '❄️ Enceladus — Cairo Sulcus',
+    subtitle: 'Active Ice-Jet Fracture Canyon',
+    atcName: 'Saturn Cryo Ops',
+    lat: -81.5,
+    lon: -154.0,
+    baseElevationM: 0,
+    startAltM: 380,
+    headingDeg: 65
+  },
+
+  // ==================== EUROPA (JUPITER) ====================
+  conamara_chaos: {
+    id: 'conamara_chaos',
+    region: 'solar_system',
+    body: 'europa',
+    name: '🧊 Europa — Conamara Chaos',
+    subtitle: 'Rafted Icebergs Beneath Giant Swirling Jupiter',
+    atcName: 'Clipper Control',
+    lat: 9.7,
+    lon: 87.3,
+    baseElevationM: 0,
+    startAltM: 460,
+    headingDeg: 240
+  },
+  pwyll_crater: {
+    id: 'pwyll_crater',
+    region: 'solar_system',
+    body: 'europa',
+    name: '🧊 Europa — Pwyll Ray Crater',
+    subtitle: '1,000 km Bright White Fresh-Ice Splash Rays',
+    atcName: 'Clipper Control',
+    lat: -25.2,
+    lon: 88.6,
+    baseElevationM: 0,
+    startAltM: 760,
+    headingDeg: 15
+  },
+  thera_macula: {
+    id: 'thera_macula',
+    region: 'solar_system',
+    body: 'europa',
+    name: '🧊 Europa — Thera Macula',
+    subtitle: 'Dark Reddish Chaos Terrain Over Hidden Lakes',
+    atcName: 'Clipper Control',
+    lat: -46.7,
+    lon: 178.8,
+    baseElevationM: 0,
+    startAltM: 680,
+    headingDeg: 120
+  },
+  tyre_basin: {
+    id: 'tyre_basin',
+    region: 'solar_system',
+    body: 'europa',
+    name: '🧊 Europa — Tyre Multi-Ring Basin',
+    subtitle: 'Concentric Fractures Over Subsurface Ocean',
+    atcName: 'Clipper Control',
+    lat: 33.6,
+    lon: -146.6,
+    baseElevationM: 0,
+    startAltM: 720,
+    headingDeg: 295
   }
 };
 
-export const PLANETARY_LANDMARKS: Record<'moon' | 'mars', PlanetaryLandmark[]> = {
+export const PLANETARY_LANDMARKS: Record<PlanetaryBody, PlanetaryLandmark[]> = {
   moon: [
     {
       id: 'moon_apollo_11',
@@ -749,6 +1024,248 @@ export const PLANETARY_LANDMARKS: Record<'moon' | 'mars', PlanetaryLandmark[]> =
         'A steep-sided volcanic cone dominating Mars’s second largest volcanic province, rising 12.6 km above surrounding plains.',
       aliases: ['elysium mons']
     }
+  ],
+  titan: [
+    {
+      id: 'titan_huygens',
+      body: 'titan',
+      name: 'Huygens Landing Site',
+      shortLabel: 'Huygens',
+      category: 'landing_site',
+      mission: 'ESA Huygens',
+      year: '2005',
+      lat: -10.2,
+      lon: 167.9,
+      elevM: 0,
+      summary:
+        'Most distant landing in human history—ESA’s Huygens probe parachuted through Titan’s thick orange nitrogen haze onto a frozen water-ice pebble plain.',
+      aliases: ['huygens', 'huygens site', 'adiri']
+    },
+    {
+      id: 'titan_xanadu',
+      body: 'titan',
+      name: 'Xanadu Highlands',
+      shortLabel: 'Xanadu',
+      category: 'ridge',
+      lat: -15.0,
+      lon: -100.0,
+      elevM: 180,
+      summary:
+        'A reflective continent-sized highland carved by dark dendritic river networks fed by liquid methane rainfall.',
+      aliases: ['xanadu']
+    },
+    {
+      id: 'titan_menrva',
+      body: 'titan',
+      name: 'Menrva Impact Basin',
+      shortLabel: 'Menrva',
+      category: 'basin',
+      lat: 20.1,
+      lon: -87.2,
+      elevM: -120,
+      summary:
+        'Titan’s largest recognized impact crater (425 km wide), eroded by hydrocarbon rains and braided channels.',
+      aliases: ['menrva']
+    },
+    {
+      id: 'titan_sotra',
+      body: 'titan',
+      name: 'Sotra Patera',
+      shortLabel: 'Sotra Patera',
+      category: 'volcano',
+      lat: -12.5,
+      lon: -40.0,
+      elevM: 220,
+      summary:
+        'Twin 1,000–1,500 m peaks beside a 1,500 m deep depression—considered the strongest candidate for an active ice volcano on Titan.',
+      aliases: ['sotra', 'sotra patera']
+    },
+    {
+      id: 'titan_shangri_la',
+      body: 'titan',
+      name: 'Shangri-La Dune Sea',
+      shortLabel: 'Shangri-La',
+      category: 'mare',
+      lat: -10.0,
+      lon: 165.0,
+      elevM: -40,
+      summary:
+        'Vast equatorial belt of dark hydrocarbon sand dunes rising up to 100 m high, stretching thousands of kilometres.',
+      aliases: ['shangri la', 'shangri-la']
+    },
+    {
+      id: 'titan_belet',
+      body: 'titan',
+      name: 'Belet Dark Sea',
+      shortLabel: 'Belet Dunes',
+      category: 'mare',
+      lat: -5.0,
+      lon: -105.0,
+      elevM: -60,
+      summary:
+        'A sweeping dark region of organic tholin dunes framing the western border of bright Xanadu.',
+      aliases: ['belet']
+    }
+  ],
+  enceladus: [
+    {
+      id: 'enc_tiger_stripes',
+      body: 'enceladus',
+      name: 'Tiger Stripe Cryo-Geysers',
+      shortLabel: 'Tiger Stripes',
+      category: 'canyon',
+      lat: -74.0,
+      lon: -120.0,
+      elevM: 0,
+      summary:
+        'Four 130 km long parallel fissures near the south pole venting supersonic water-ice plumes straight into Saturn’s E-ring.',
+      aliases: ['tiger stripes', 'enceladus plumes', 'baghdad sulcus']
+    },
+    {
+      id: 'enc_cairo',
+      body: 'enceladus',
+      name: 'Cairo Sulcus',
+      shortLabel: 'Cairo Sulcus',
+      category: 'canyon',
+      lat: -81.5,
+      lon: -154.0,
+      elevM: 0,
+      summary:
+        'Westernmost active south polar rift blasting organic molecules and tiny ice grains hundreds of kilometres into space.',
+      aliases: ['cairo sulcus']
+    },
+    {
+      id: 'enc_samarkand',
+      body: 'enceladus',
+      name: 'Samarkand Sulci',
+      shortLabel: 'Samarkand',
+      category: 'ridge',
+      lat: 30.0,
+      lon: 148.0,
+      elevM: 0,
+      summary:
+        'Dramatic 350 km belt of parallel tectonic grooves separating smooth icy plains from cratered northern highlands.',
+      aliases: ['samarkand', 'samarkand sulci']
+    },
+    {
+      id: 'enc_ali_baba',
+      body: 'enceladus',
+      name: 'Ali Baba Crater',
+      shortLabel: 'Ali Baba',
+      category: 'crater',
+      lat: 55.1,
+      lon: -22.3,
+      elevM: 0,
+      summary:
+        'A 39 km northern crater whose floor has bounced upward into a smooth ice dome powered by warm subsurface ice.',
+      aliases: ['ali baba']
+    },
+    {
+      id: 'enc_aladdin',
+      body: 'enceladus',
+      name: 'Aladdin Crater',
+      shortLabel: 'Aladdin',
+      category: 'crater',
+      lat: 60.7,
+      lon: -26.7,
+      elevM: 0,
+      summary:
+        'Twin domed impact crater right beside Ali Baba, named after characters from One Thousand and One Nights.',
+      aliases: ['aladdin']
+    },
+    {
+      id: 'enc_damascus',
+      body: 'enceladus',
+      name: 'Damascus Sulcus',
+      shortLabel: 'Damascus',
+      category: 'canyon',
+      lat: -80.2,
+      lon: -70.0,
+      elevM: 0,
+      summary:
+        'Deep glowing icy trench feeding active cryo-volcanic jets above Enceladus’s global salty liquid ocean.',
+      aliases: ['damascus sulcus']
+    }
+  ],
+  europa: [
+    {
+      id: 'eur_conamara',
+      body: 'europa',
+      name: 'Conamara Chaos',
+      shortLabel: 'Conamara',
+      category: 'basin',
+      lat: 9.7,
+      lon: 87.3,
+      elevM: 0,
+      summary:
+        'Iconic region where Europa’s ice crust shattered and drifted like pack ice over warm salty slush before refreezing.',
+      aliases: ['conamara', 'conamara chaos']
+    },
+    {
+      id: 'eur_pwyll',
+      body: 'europa',
+      name: 'Pwyll Ray Crater',
+      shortLabel: 'Pwyll',
+      category: 'crater',
+      lat: -25.2,
+      lon: 88.6,
+      elevM: 0,
+      summary:
+        'A remarkably young 26 km impact crater that flung bright white fresh water-ice rays over 1,000 km across Europa.',
+      aliases: ['pwyll', 'pwyll crater']
+    },
+    {
+      id: 'eur_thera',
+      body: 'europa',
+      name: 'Thera Macula',
+      shortLabel: 'Thera Macula',
+      category: 'basin',
+      lat: -46.7,
+      lon: 178.8,
+      elevM: 0,
+      summary:
+        'Reddish-brown chaos zone hiding a suspected giant subsurface liquid water lake the size of the North American Great Lakes.',
+      aliases: ['thera macula']
+    },
+    {
+      id: 'eur_tyre',
+      body: 'europa',
+      name: 'Tyre Multi-Ring Basin',
+      shortLabel: 'Tyre Basin',
+      category: 'crater',
+      lat: 33.6,
+      lon: -146.6,
+      elevM: 0,
+      summary:
+        'Concentric ring structure formed when a large asteroid punched nearly straight through the brittle ice shell into the ocean below.',
+      aliases: ['tyre basin']
+    },
+    {
+      id: 'eur_agenor',
+      body: 'europa',
+      name: 'Agenor Linea',
+      shortLabel: 'Agenor Linea',
+      category: 'canyon',
+      lat: -43.5,
+      lon: 150.0,
+      elevM: 0,
+      summary:
+        'One of the longest bright icy strike-slip fractures on Europa, stretching over 1,300 km under Jupiter’s tidal tug.',
+      aliases: ['agenor linea']
+    },
+    {
+      id: 'eur_callanish',
+      body: 'europa',
+      name: 'Callanish Basin',
+      shortLabel: 'Callanish',
+      category: 'basin',
+      lat: -16.7,
+      lon: 25.5,
+      elevM: 0,
+      summary:
+        'Multi-ring impact scar crossed by sweeping reddish-brown ridges rich in hydrated salts brought up from the deep ocean.',
+      aliases: ['callanish']
+    }
   ]
 };
 
@@ -757,7 +1274,7 @@ export const PLANETARY_PATHWAYS: FamousPathway[] = [
     id: 'valles_marineris_run',
     name: 'Valles Marineris Canyon Run',
     country: 'Mars · Coprates Chasma',
-    group: 'Moon & Mars',
+    group: 'Solar System',
     body: 'mars',
     description:
       'Sweep east through the towering 7 km red rock walls of Mars’s grand canyon system from Melas Chasma toward Eos Chasma.',
@@ -781,7 +1298,7 @@ export const PLANETARY_PATHWAYS: FamousPathway[] = [
     id: 'olympus_mons_rim',
     name: 'Olympus Mons Caldera Climb',
     country: 'Mars · Tharsis Rise',
-    group: 'Moon & Mars',
+    group: 'Solar System',
     body: 'mars',
     description:
       'Ascend the towering basaltic flanks of the Solar System’s tallest volcano and circle its 80 km wide nested summit caldera.',
@@ -805,7 +1322,7 @@ export const PLANETARY_PATHWAYS: FamousPathway[] = [
     id: 'jezero_delta_survey',
     name: 'Jezero Crater Delta Survey',
     country: 'Mars · Isidis Planitia',
-    group: 'Moon & Mars',
+    group: 'Solar System',
     body: 'mars',
     description:
       'Trace Perseverance & Ingenuity’s flight corridor over the ancient western river delta and fractured crater floor.',
@@ -828,7 +1345,7 @@ export const PLANETARY_PATHWAYS: FamousPathway[] = [
     id: 'hadley_rille_apollo15',
     name: 'Hadley Rille (Apollo 15)',
     country: 'Moon · Apennine Range',
-    group: 'Moon & Mars',
+    group: 'Solar System',
     body: 'moon',
     description:
       'Follow the winding 300 m lava gorge past the Apollo 15 landing plain under the towering shadow of Mons Hadley.',
@@ -851,7 +1368,7 @@ export const PLANETARY_PATHWAYS: FamousPathway[] = [
     id: 'tycho_crater_sweep',
     name: 'Tycho Crater Rim & Central Peak',
     country: 'Moon · Southern Highlands',
-    group: 'Moon & Mars',
+    group: 'Solar System',
     body: 'moon',
     description:
       'Glide across the sunlit terraces of Tycho Crater straight past its jagged 1.6 km central mountain peak.',
@@ -874,7 +1391,7 @@ export const PLANETARY_PATHWAYS: FamousPathway[] = [
     id: 'apollo_11_approach',
     name: 'Apollo 11 Descent Corridor',
     country: 'Moon · Mare Tranquillitatis',
-    group: 'Moon & Mars',
+    group: 'Solar System',
     body: 'moon',
     description:
       'Trace Neil Armstrong and Buzz Aldrin’s iconic final approach across West Crater right onto Tranquility Base.',
@@ -891,6 +1408,75 @@ export const PLANETARY_PATHWAYS: FamousPathway[] = [
       { lat: 0.68, lon: 23.76, elevM: -1900, label: 'West Crater' },
       { lat: 0.6741, lon: 23.473, elevM: -1900, label: 'Tranquility Base' },
       { lat: 0.66, lon: 23.15, elevM: -1905, label: 'Mare Departure' }
+    ]
+  },
+  {
+    id: 'titan_huygens_drift',
+    name: 'Titan — Huygens Descent & Adiri Dunes',
+    country: 'Titan · Saturn System',
+    group: 'Solar System',
+    body: 'titan',
+    description:
+      'Glide effortlessly through Titan’s thick golden nitrogen air across sweeping hydrocarbon dune seas toward Huygens’s landing site.',
+    defaultSpeedKmh: 240,
+    defaultAglM: 420,
+    baseElevationM: 0,
+    recommendedWeather: 'clear',
+    recommendedLighting: 'golden',
+    recommendedHour: 15.0,
+    atmosphereTag: 'Golden Methane Haze',
+    waypoints: [
+      { lat: -8.6, lon: 166.2, elevM: 20, label: 'Shangri-La Dunes' },
+      { lat: -9.4, lon: 167.0, elevM: 10, label: 'Bright Escarpment' },
+      { lat: -10.2, lon: 167.9, elevM: 0, label: 'Huygens Site' },
+      { lat: -11.4, lon: 169.1, elevM: 35, label: 'Adiri Riverbeds' },
+      { lat: -12.6, lon: 170.3, elevM: 60, label: 'Adiri Highlands' }
+    ]
+  },
+  {
+    id: 'enceladus_tiger_stripes',
+    name: 'Enceladus — Tiger Stripe Cryo-Geyser Run',
+    country: 'Enceladus · Saturn System',
+    group: 'Solar System',
+    body: 'enceladus',
+    description:
+      'Skim along blazing white south-polar fissures blasting icy plumes into black space directly beneath ringed Saturn.',
+    defaultSpeedKmh: 190,
+    defaultAglM: 380,
+    baseElevationM: 0,
+    recommendedWeather: 'clear',
+    recommendedLighting: 'day',
+    recommendedHour: 11.0,
+    atmosphereTag: 'Cryo-Plumes & Ringed Saturn',
+    waypoints: [
+      { lat: -72.0, lon: -126.0, elevM: 0, label: 'North Rift Gate' },
+      { lat: -73.8, lon: -121.0, elevM: 0, label: 'Baghdad Jets' },
+      { lat: -75.5, lon: -116.0, elevM: 0, label: 'Tiger Stripe Core' },
+      { lat: -77.6, lon: -112.0, elevM: 0, label: 'Ice Curtain' },
+      { lat: -79.4, lon: -108.0, elevM: 0, label: 'Damascus Ridge' }
+    ]
+  },
+  {
+    id: 'europa_conamara_rift',
+    name: 'Europa — Conamara Chaos & Pwyll Rays',
+    country: 'Europa · Jupiter System',
+    group: 'Solar System',
+    body: 'europa',
+    description:
+      'Trace shattered icebergs and bright white impact rays curving beneath a colossal swirling Jupiter in pitch-black space.',
+    defaultSpeedKmh: 460,
+    defaultAglM: 580,
+    baseElevationM: 0,
+    recommendedWeather: 'clear',
+    recommendedLighting: 'day',
+    recommendedHour: 10.5,
+    atmosphereTag: 'Jovian Ice Horizon',
+    waypoints: [
+      { lat: 12.2, lon: 84.5, elevM: 0, label: 'North Linea' },
+      { lat: 9.7, lon: 87.3, elevM: 0, label: 'Conamara Chaos' },
+      { lat: 2.0, lon: 87.8, elevM: 0, label: 'Red Rift Plains' },
+      { lat: -12.5, lon: 88.2, elevM: 0, label: 'Pwyll Ejecta' },
+      { lat: -25.2, lon: 88.6, elevM: 0, label: 'Pwyll Crater' }
     ]
   }
 ];

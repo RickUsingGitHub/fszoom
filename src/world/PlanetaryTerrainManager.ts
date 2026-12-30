@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { CelestialBody } from '../types';
+import { CelestialBody, PlanetaryBody } from '../types';
 import { getMetersPerDegLat, getMetersPerDegLon, PLANET_CONFIGS, PlanetConfig } from './PlanetaryData';
 
 interface DemTileData {
@@ -39,12 +39,33 @@ const MAX_DEM_CACHE = 64;
  * Deterministic lightweight micro-relief noise so low-altitude Moon craters & Mars dunes
  * retain crisp tactile detail between real 128ppd LOLA / 463m MOLA DEM postings.
  */
-function microReliefM(body: 'moon' | 'mars', latDeg: number, lonDeg: number): number {
+function microReliefM(body: PlanetaryBody, latDeg: number, lonDeg: number): number {
   const s1 = Math.sin(latDeg * 310.7 + lonDeg * 241.3) * Math.cos(lonDeg * 289.1 - latDeg * 173.9);
   const s2 = Math.sin(latDeg * 920.3 - lonDeg * 811.7) * Math.sin(lonDeg * 743.9 + latDeg * 631.1);
   if (body === 'moon') {
     const crat = Math.abs(Math.sin(latDeg * 195.1 + lonDeg * 157.3) * Math.cos(lonDeg * 213.7));
     return s1 * 18.0 + s2 * 5.5 + (crat < 0.08 ? -14.0 * (0.08 - crat) / 0.08 : 0);
+  }
+  if (body === 'titan') {
+    // Broad sweeping hydrocarbon dunes & smooth river basins
+    const dune = Math.sin(latDeg * 95.0 + Math.sin(lonDeg * 28.0) * 1.4);
+    return dune * 62.0 + s1 * 34.0 + s2 * 10.0;
+  }
+  if (body === 'enceladus') {
+    // Crisp fractured icy ridges + deep Tiger Stripe canyons near the south pole (lat < -65°)
+    const stripeWave = Math.sin(lonDeg * 22.0 + latDeg * 18.0);
+    const tigerTrench =
+      latDeg < -65 && Math.abs(stripeWave) < 0.24
+        ? -340.0 * (1 - Math.abs(stripeWave) / 0.24)
+        : 0;
+    const ridge = Math.abs(Math.sin(latDeg * 62.0 - lonDeg * 47.0)) * 95.0;
+    return tigerTrench + ridge + s1 * 28.0 + s2 * 8.0;
+  }
+  if (body === 'europa') {
+    // Intersecting icy linea double-ridges & fractured chaos ice blocks
+    const lineA = Math.exp(-Math.pow(Math.sin(latDeg * 44.0 + lonDeg * 31.0), 2) * 32.0) * 85.0;
+    const lineB = Math.exp(-Math.pow(Math.sin(latDeg * 37.0 - lonDeg * 53.0), 2) * 28.0) * 72.0;
+    return lineA + lineB + s1 * 26.0 + s2 * 9.0 - 28.0;
   }
   return s1 * 22.0 + s2 * 6.5;
 }
@@ -82,7 +103,7 @@ function formatWmtsUrl(template: string, z: number, row: number, col: number): s
 export class PlanetaryTerrainManager {
   public readonly group = new THREE.Group();
 
-  private body: 'moon' | 'mars' = 'moon';
+  private body: PlanetaryBody = 'moon';
   private originLat = 0.6741;
   private originLon = 23.4730;
   private originBaseElevM = -1900;
@@ -134,7 +155,7 @@ export class PlanetaryTerrainManager {
     this.baseFallbackTex.colorSpace = THREE.SRGBColorSpace;
   }
 
-  public getBody(): 'moon' | 'mars' {
+  public getBody(): PlanetaryBody {
     return this.body;
   }
 
@@ -419,10 +440,24 @@ export class PlanetaryTerrainManager {
     const initialTex = cached ? cached.texture : this.baseFallbackTex;
     if (cached) cached.lastUsed = this.tickCount;
 
+    const tintMap: Record<PlanetaryBody, number> = {
+      moon: 0xe5e7eb,
+      mars: 0xf4e4d6,
+      titan: 0xe8c796,
+      enceladus: 0xf0f8ff,
+      europa: 0xf0eadc
+    };
+    const roughMap: Record<PlanetaryBody, number> = {
+      moon: 0.96,
+      mars: 0.92,
+      titan: 0.90,
+      enceladus: 0.62,
+      europa: 0.72
+    };
     const mat = new THREE.MeshStandardMaterial({
-      color: this.body === 'moon' ? 0xe5e7eb : 0xf4e4d6,
+      color: tintMap[this.body] ?? 0xe5e7eb,
       map: initialTex,
-      roughness: this.body === 'moon' ? 0.96 : 0.92,
+      roughness: roughMap[this.body] ?? 0.92,
       metalness: 0.0,
       side: tier === 'global' ? THREE.FrontSide : THREE.DoubleSide,
       polygonOffset: tier !== 'inner',
@@ -577,6 +612,7 @@ export class PlanetaryTerrainManager {
 
   private ensureDemForLatLon(lat: number, lon: number, demZ: number, radius: number): void {
     const cfg = PLANET_CONFIGS[this.body];
+    if (!cfg.demUrlTemplate) return;
     const z = Math.max(0, Math.min(cfg.demMaxZoom, demZ));
     const center = latLonToTile(lat, lon, z);
     for (let dr = -radius; dr <= radius; dr++) {

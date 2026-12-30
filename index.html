@@ -211,12 +211,15 @@
 
           <div class="cog-divider"></div>
 
-          <div class="cog-control-row" id="cog-world-row" data-tip="Switch worlds instantly — Earth (Google 3D), Moon (NASA LRO/LOLA), or Mars (NASA Viking/MOLA)">
+          <div class="cog-control-row" id="cog-world-row" data-tip="Warp between worlds in Spaceballs Plaid Mode!">
             <span class="seat-pill-label">World</span>
-            <div class="cog-views-btns" id="cog-world-btns">
-              <button class="world-btn active" type="button" data-body="earth" data-tip="Earth — Google Photorealistic 3D Tiles">🌍</button>
-              <button class="world-btn" type="button" data-body="moon" data-tip="Moon (Luna) — Free NASA LRO &amp; LOLA 3D Terrain">🌙</button>
-              <button class="world-btn" type="button" data-body="mars" data-tip="Mars — Free NASA Viking &amp; MOLA 3D Terrain">🔴</button>
+            <div class="cog-views-btns cog-world-strip" id="cog-world-btns">
+              <button class="world-btn active" type="button" data-body="earth" data-tip="Earth — Google Photorealistic 3D">🌍</button>
+              <button class="world-btn" type="button" data-body="moon" data-tip="Moon — NASA LRO/LOLA + Earthrise">🌙</button>
+              <button class="world-btn" type="button" data-body="mars" data-tip="Mars — NASA Viking/MOLA + Blue Sunsets">🔴</button>
+              <button class="world-btn" type="button" data-body="titan" data-tip="Titan — Thick Golden Air &amp; Saturn">🪐</button>
+              <button class="world-btn" type="button" data-body="enceladus" data-tip="Enceladus — Ice Geysers &amp; Ringed Saturn">❄️</button>
+              <button class="world-btn" type="button" data-body="europa" data-tip="Europa — Chaos Ice &amp; Swirling Jupiter">🧊</button>
             </div>
           </div>
 
@@ -306,7 +309,7 @@
       <div class="modal-shell">
         <header class="modal-header">
           <div class="header-title-wrap">
-            <h1>Fszoom <span id="app-version-label" class="ver-tag">v3.0.2</span></h1>
+            <h1>Fszoom <span id="app-version-label" class="ver-tag">v3.1.0</span></h1>
             <p class="subtitle">Flight Simulator Zoom · WebXR &amp; Desktop</p>
             <span id="menu-status" class="menu-status-inline hidden"></span>
           </div>
@@ -387,7 +390,7 @@
               <label class="inline-section-label" for="select-scenario">Scenario</label>
               <select id="select-scenario">
                 <option value="free_flight" selected>☁️ Free Flight — Just in the Air</option>
-                <option value="pathway">🗺️ Famous Pathways Autopilot (27+ Routes)</option>
+                <option value="pathway">🗺️ Famous Pathways Autopilot (30+ Routes)</option>
                 <option value="bushfire">🔥 Bushfire Season — Aerial Water-Bomber</option>
                 <option value="lunar_lander">🚀 Lunar / Mars Lander Challenge</option>
                 <option value="airborne">⭕ Sky-Rings — 7-Gate Timed Air Race</option>
@@ -449,11 +452,19 @@
           <section class="panel panel-compact">
             <div class="panel-heading-row">
               <h2>3. World &amp; Weather</h2>
-              <div id="world-body-switcher" class="world-body-switcher" role="radiogroup" aria-label="Celestial Body">
-                <button type="button" class="btn-mini world-body-btn active" data-body="earth" data-tip="Earth — Google Maps Photorealistic 3D Tiles">🌍 Earth</button>
-                <button type="button" class="btn-mini world-body-btn" data-body="moon" data-tip="Moon (Luna) — Free NASA LRO imagery + LOLA elevation DEM (zero key needed!)">🌙 Moon</button>
-                <button type="button" class="btn-mini world-body-btn" data-body="mars" data-tip="Mars — Free NASA Viking color + MOLA elevation DEM (zero key needed!)">🔴 Mars</button>
-              </div>
+              <select
+                id="select-world-body"
+                class="world-body-select"
+                aria-label="Planet or Moon"
+                data-tip="Choose Earth (Google 3D) or free zero-key NASA moons &amp; planets — all off-world sites also live under Solar System Icons below!"
+              >
+                <option value="earth">🌍 Earth</option>
+                <option value="moon">🌙 Moon (Luna)</option>
+                <option value="mars">🔴 Mars</option>
+                <option value="titan">🪐 Titan (Saturn)</option>
+                <option value="enceladus">❄️ Enceladus (Saturn)</option>
+                <option value="europa">🧊 Europa (Jupiter)</option>
+              </select>
               <span id="bundled-key-pill" class="mini-status-pill hidden">Built-in key active</span>
             </div>
 

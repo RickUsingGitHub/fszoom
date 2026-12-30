@@ -249,18 +249,19 @@ export class FlightDynamics {
       return;
     }
 
-    if (this.celestialBody === 'moon') {
-      this.stepLunarThruster(clampedDt, controls, groundHeightM);
+    if (this.celestialBody !== 'earth' && !PLANET_CONFIGS[this.celestialBody].hasAtmosphere) {
+      this.stepVacuumThruster(clampedDt, controls, groundHeightM);
       return;
     }
 
     this.stepCockpit(clampedDt, controls, groundHeightM, starterDt, weather);
   }
 
-  private stepLunarThruster(dt: number, controls: ControlInputs, groundHeightM: number): void {
+  private stepVacuumThruster(dt: number, controls: ControlInputs, groundHeightM: number): void {
     const s = this.state;
     const cfg = this.config;
-    const g = PLANET_CONFIGS.moon.gravityMps2; // 1.62 m/s²
+    const pCfg = PLANET_CONFIGS[this.celestialBody];
+    const g = pCfg.gravityMps2;
     const isStrict = this.mode === 'cockpit_strict';
 
     s.warnings.length = 0;
@@ -309,9 +310,10 @@ export class FlightDynamics {
     this._tmpEuler.set(newPitch, newYaw, newRoll, 'YXZ');
     s.quaternion.setFromEuler(this._tmpEuler);
 
-    // Main Descent Engine points up through ship +Y axis (4.4 m/s² max = ~2.7× lunar gravity!)
+    // Main Descent Engine points up through ship +Y axis (~2.75× local gravity, min 1.2 m/s² for tiny Enceladus!)
     this._vUp.set(0, 1, 0).applyQuaternion(s.quaternion);
-    const thrustAccel = s.engineRunning ? controls.throttle * 4.4 : 0;
+    const maxThrustAccel = Math.max(1.2, g * 2.75);
+    const thrustAccel = s.engineRunning ? controls.throttle * maxThrustAccel : 0;
 
     // Gentle hover-throttle stabilizer on forgiving mode when hovering slowly
     let assistUp = 0;
@@ -371,9 +373,18 @@ export class FlightDynamics {
 
     if (s.aglM < 120 && s.velocity.y < -4.0) s.warnings.push('SINK RATE');
     if (s.fuelPct < 15) s.warnings.push('LOW PROPELLANT');
-    s.cautions.push('LUNAR VACUUM · RCS');
+    const tag =
+      this.celestialBody === 'enceladus'
+        ? 'ENCELADUS MICRO-G · RCS'
+        : this.celestialBody === 'europa'
+        ? 'EUROPA VACUUM · RCS'
+        : 'LUNAR VACUUM · RCS';
+    s.cautions.push(tag);
 
-    this.updateDerivedMetrics(groundHeightM, s.onGround ? 0.17 : Math.max(0.0, thrustAccel / 9.81));
+    this.updateDerivedMetrics(
+      groundHeightM,
+      s.onGround ? g / 9.81 : Math.max(0.0, thrustAccel / 9.81)
+    );
   }
 
   private stepArmsOut(
@@ -731,10 +742,11 @@ export class FlightDynamics {
     const bodyCfg = PLANET_CONFIGS[this.celestialBody] ?? PLANET_CONFIGS.earth;
     const activeGravity = bodyCfg.gravityMps2;
     const isMars = this.celestialBody === 'mars';
+    const isTitan = this.celestialBody === 'titan';
     const altDensity =
       AIR_DENSITY_SEA *
       (isMars ? 0.38 : bodyCfg.airDensityRatio) *
-      Math.exp(-Math.max(0, s.position.y) / (isMars ? 11100 : 8500));
+      Math.exp(-Math.max(0, s.position.y) / (isTitan ? 20000 : isMars ? 11100 : 8500));
     const qBar = 0.5 * altDensity * totalSpeed * totalSpeed;
 
     const aoaRad =

@@ -135,6 +135,13 @@ export class WorldManager {
   private planetaryTerrain: PlanetaryTerrainManager;
   private earthriseGroup: THREE.Group | null = null;
   private earthriseMesh: THREE.Mesh | null = null;
+  private saturnGroup: THREE.Group | null = null;
+  private saturnMesh: THREE.Mesh | null = null;
+  private jupiterGroup: THREE.Group | null = null;
+  private jupiterMesh: THREE.Mesh | null = null;
+  private cryoGeysers: THREE.Points | null = null;
+  private cryoPos: Float32Array | null = null;
+  private cryoSeeds: Float32Array | null = null;
   private planetaryLoadProgress = 1;
   private currentOriginLat = -33.8445;
   private currentOriginLon = 151.2215;
@@ -266,6 +273,9 @@ export class WorldManager {
 
     this.buildSkyAndLighting();
     this.buildEarthrise();
+    this.buildSaturnInSky();
+    this.buildJupiterInSky();
+    this.buildCryoGeysers();
     this.buildHorizonSkirt();
     this.buildVolumetricClouds();
     this.buildRainSystem();
@@ -361,6 +371,217 @@ export class WorldManager {
 
     this.earthriseGroup = grp;
     this.scene.add(grp);
+  }
+
+  private buildSaturnInSky(): void {
+    const grp = new THREE.Group();
+    grp.visible = false;
+    grp.renderOrder = -94;
+
+    const c = document.createElement('canvas');
+    c.width = 256;
+    c.height = 128;
+    const ctx = c.getContext('2d');
+    if (ctx) {
+      const bands: Array<[number, string]> = [
+        [0.0, '#78684c'],
+        [0.12, '#cbb486'],
+        [0.24, '#e6d3a7'],
+        [0.36, '#c2a673'],
+        [0.48, '#f0dfb4'],
+        [0.60, '#d3b884'],
+        [0.72, '#e2cd9d'],
+        [0.86, '#a99062'],
+        [1.0, '#6d5e43']
+      ];
+      const grad = ctx.createLinearGradient(0, 0, 0, 128);
+      for (const [stop, color] of bands) grad.addColorStop(stop, color);
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, 256, 128);
+      for (let i = 0; i < 24; i++) {
+        ctx.fillStyle = i % 2 === 0 ? 'rgba(255,248,220,0.12)' : 'rgba(92,68,36,0.12)';
+        ctx.fillRect(0, (i * 128) / 24, 256, 2.5);
+      }
+    }
+    const satTex = new THREE.CanvasTexture(c);
+    satTex.colorSpace = THREE.SRGBColorSpace;
+
+    const body = new THREE.Mesh(
+      new THREE.SphereGeometry(4200, 32, 24),
+      new THREE.MeshStandardMaterial({
+        map: satTex,
+        roughness: 0.78,
+        metalness: 0.02,
+        emissive: new THREE.Color(0x3a2c14),
+        emissiveIntensity: 0.25,
+        fog: false
+      })
+    );
+    body.renderOrder = -94;
+    this.saturnMesh = body;
+    grp.add(body);
+
+    // Concentric translucent multi-band rings with Cassini Division!
+    const rc = document.createElement('canvas');
+    rc.width = 512;
+    rc.height = 16;
+    const rctx = rc.getContext('2d');
+    if (rctx) {
+      for (let x = 0; x < 512; x++) {
+        const t = x / 511; // 0 = inner edge, 1 = outer edge
+        let alpha = 0;
+        let r = 225, g = 205, b = 166;
+        if (t > 0.06 && t < 0.22) {
+          alpha = 0.24 + 0.1 * Math.sin(t * 160);
+          r = 185; g = 170; b = 148;
+        } else if (t >= 0.22 && t < 0.56) {
+          alpha = 0.84 + 0.12 * Math.sin(t * 210);
+          r = 242; g = 226; b = 186;
+        } else if (t >= 0.56 && t < 0.63) {
+          // Cassini Division gap
+          alpha = 0.05;
+        } else if (t >= 0.63 && t < 0.92) {
+          alpha = 0.56 + 0.14 * Math.cos(t * 190);
+          r = 218; g = 202; b = 170;
+        }
+        rctx.fillStyle = `rgba(${r},${g},${b},${alpha.toFixed(3)})`;
+        rctx.fillRect(x, 0, 1, 16);
+      }
+    }
+    const ringTex = new THREE.CanvasTexture(rc);
+    ringTex.colorSpace = THREE.SRGBColorSpace;
+    const ringGeo = new THREE.RingGeometry(5200, 10800, 64);
+    const pos = ringGeo.attributes.position as THREE.BufferAttribute;
+    const uv = ringGeo.attributes.uv as THREE.BufferAttribute;
+    for (let i = 0; i < pos.count; i++) {
+      const dist = Math.hypot(pos.getX(i), pos.getY(i));
+      uv.setXY(i, THREE.MathUtils.clamp((dist - 5200) / (10800 - 5200), 0, 1), 0.5);
+    }
+    uv.needsUpdate = true;
+    const rings = new THREE.Mesh(
+      ringGeo,
+      new THREE.MeshBasicMaterial({
+        map: ringTex,
+        side: THREE.DoubleSide,
+        transparent: true,
+        opacity: 0.92,
+        depthWrite: false,
+        fog: false
+      })
+    );
+    rings.rotation.x = Math.PI / 2;
+    rings.renderOrder = -93;
+    grp.add(rings);
+
+    grp.rotation.set(THREE.MathUtils.degToRad(26), THREE.MathUtils.degToRad(12), THREE.MathUtils.degToRad(-18));
+    this.saturnGroup = grp;
+    this.scene.add(grp);
+  }
+
+  private buildJupiterInSky(): void {
+    const grp = new THREE.Group();
+    grp.visible = false;
+    grp.renderOrder = -94;
+
+    const c = document.createElement('canvas');
+    c.width = 256;
+    c.height = 128;
+    const ctx = c.getContext('2d');
+    if (ctx) {
+      const bands: Array<[number, string]> = [
+        [0.0, '#6e6456'],
+        [0.14, '#c7ab88'],
+        [0.24, '#a66d48'],
+        [0.34, '#e6d7bd'],
+        [0.44, '#c48356'],
+        [0.54, '#f0e2c8'],
+        [0.64, '#a35d3a'],
+        [0.74, '#dbc6a4'],
+        [0.86, '#9c7858'],
+        [1.0, '#5a5046']
+      ];
+      const grad = ctx.createLinearGradient(0, 0, 0, 128);
+      for (const [stop, color] of bands) grad.addColorStop(stop, color);
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, 256, 128);
+      // Swirling turbulence streaks
+      for (let i = 0; i < 36; i++) {
+        ctx.fillStyle = i % 2 === 0 ? 'rgba(255,244,225,0.16)' : 'rgba(130,68,38,0.18)';
+        ctx.fillRect(0, (i * 128) / 36, 256, 2);
+      }
+      // Great Red Spot!
+      ctx.fillStyle = '#c85432';
+      ctx.beginPath();
+      ctx.ellipse(148, 82, 20, 10, -0.06, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#e5885c';
+      ctx.beginPath();
+      ctx.ellipse(146, 81, 11, 5, -0.06, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    const jTex = new THREE.CanvasTexture(c);
+    jTex.colorSpace = THREE.SRGBColorSpace;
+
+    const jupMesh = new THREE.Mesh(
+      new THREE.SphereGeometry(5200, 32, 24),
+      new THREE.MeshStandardMaterial({
+        map: jTex,
+        roughness: 0.72,
+        metalness: 0.02,
+        emissive: new THREE.Color(0x3b2214),
+        emissiveIntensity: 0.28,
+        fog: false
+      })
+    );
+    jupMesh.renderOrder = -94;
+    this.jupiterMesh = jupMesh;
+    grp.add(jupMesh);
+
+    this.jupiterGroup = grp;
+    this.scene.add(grp);
+  }
+
+  private buildCryoGeysers(): void {
+    const count = 360;
+    const vents: Array<[number, number]> = [
+      [-180, -480],
+      [210, -760],
+      [-520, -1100],
+      [480, -1350],
+      [40, -1620]
+    ];
+    const pos = new Float32Array(count * 3);
+    const seeds = new Float32Array(count * 5); // ventX, ventZ, phase, speed, spread
+    for (let i = 0; i < count; i++) {
+      const v = vents[i % vents.length];
+      seeds[i * 5 + 0] = v[0] + (Math.random() - 0.5) * 48;
+      seeds[i * 5 + 1] = v[1] + (Math.random() - 0.5) * 48;
+      seeds[i * 5 + 2] = Math.random();
+      seeds[i * 5 + 3] = 0.14 + Math.random() * 0.16;
+      seeds[i * 5 + 4] = (Math.random() - 0.5) * 0.16;
+      pos[i * 3 + 0] = seeds[i * 5 + 0];
+      pos[i * 3 + 1] = seeds[i * 5 + 2] * 1100;
+      pos[i * 3 + 2] = seeds[i * 5 + 1];
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    const mat = new THREE.PointsMaterial({
+      color: 0xe0f2fe,
+      size: 26,
+      sizeAttenuation: true,
+      transparent: true,
+      opacity: 0.68,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      fog: false
+    });
+    const pts = new THREE.Points(geo, mat);
+    pts.frustumCulled = false;
+    pts.visible = false;
+    this.cryoPos = pos;
+    this.cryoSeeds = seeds;
+    this.cryoGeysers = pts;
+    this.scene.add(pts);
   }
 
   public setOnLightning(cb: () => void): void {
@@ -852,27 +1073,40 @@ export class WorldManager {
     this.currentWeather = weather;
     this.currentNightFactor = solar.nightFactor;
 
-    if (this.currentBody === 'moon' || this.currentBody === 'mars') {
+    if (this.currentBody !== 'earth') {
       const cfg = PLANET_CONFIGS[this.currentBody];
-      const isMoon = this.currentBody === 'moon';
+      const isVacuum = !cfg.hasAtmosphere; // moon, enceladus, europa
+      const isMars = this.currentBody === 'mars';
+      const isTitan = this.currentBody === 'titan';
       const sunDir = solar.sunDir.clone();
-      if (sunDir.y < 0.22 && !isMoon) sunDir.y = 0.28;
-      if (isMoon && sunDir.y < 0.26) sunDir.y = 0.30;
+      if (sunDir.y < 0.24) sunDir.y = 0.28;
       sunDir.normalize();
 
       const sunset = solar.sunsetFactor;
-      const zenith = isMoon
+      const zenith = isVacuum
         ? new THREE.Color(0x010205)
+        : isTitan
+        ? new THREE.Color(0x5e3610)
         : new THREE.Color(0x52311f).lerp(new THREE.Color(0x1b273a), sunset * 0.65);
-      const mid = isMoon
+      const mid = isVacuum
         ? new THREE.Color(0x020308)
+        : isTitan
+        ? new THREE.Color(0xb87628)
         : new THREE.Color(0xa6633c).lerp(new THREE.Color(0x3a6a9c), sunset * 0.72);
-      const horizon = isMoon
+      const horizon = isVacuum
         ? new THREE.Color(0x03050c)
+        : isTitan
+        ? new THREE.Color(0xdca244)
         : new THREE.Color(0xdca06f).lerp(new THREE.Color(0x7cb0e0), sunset * 0.85);
-      const groundHaze = isMoon ? new THREE.Color(0x020306) : new THREE.Color(0x8e5735);
-      const sunCol = isMoon
-        ? new THREE.Color(0xffffff)
+      const groundHaze = isVacuum
+        ? new THREE.Color(0x020306)
+        : isTitan
+        ? new THREE.Color(0x9a6520)
+        : new THREE.Color(0x8e5735);
+      const sunCol = isVacuum
+        ? new THREE.Color(cfg.sunHex)
+        : isTitan
+        ? new THREE.Color(0xffd58a)
         : new THREE.Color(0xffe8cc).lerp(new THREE.Color(0xa5d8ff), sunset * 0.75);
 
       if (this.skyUniforms) {
@@ -883,9 +1117,9 @@ export class WorldManager {
         this.skyUniforms.sunColor.value.copy(sunCol);
         this.skyUniforms.sunDir.value.copy(sunDir);
         this.skyUniforms.moonDir.value.copy(solar.moonDir);
-        this.skyUniforms.nightFactor.value = isMoon ? 1.0 : sunset * 0.4;
+        this.skyUniforms.nightFactor.value = isVacuum ? 1.0 : sunset * 0.4;
         this.skyUniforms.overcastFactor.value = 0;
-        this.skyUniforms.uSpaceFactor.value = isMoon ? 1.0 : 0.15;
+        this.skyUniforms.uSpaceFactor.value = isVacuum ? 1.0 : isTitan ? 0.08 : 0.15;
       }
 
       if (this.scene.background instanceof THREE.Color) {
@@ -893,16 +1127,19 @@ export class WorldManager {
       }
       if (this.sceneFog) {
         this.sceneFog.color.copy(horizon);
-        this.baseFogDensity = isMoon ? 0.0 : 0.000009;
+        this.baseFogDensity = isVacuum ? 0.0 : isTitan ? 0.000042 : 0.000009;
         this.sceneFog.density = this.baseFogDensity;
       }
       if (this.starMesh && this.starMat) {
-        this.starMesh.visible = isMoon || sunset > 0.45;
-        this.starMat.opacity = isMoon ? 0.96 : Math.max(0, (sunset - 0.45) * 1.1);
+        this.starMesh.visible = isVacuum || (isMars && sunset > 0.45);
+        this.starMat.opacity = isVacuum ? 0.96 : Math.max(0, (sunset - 0.45) * 1.1);
       }
-      if (this.earthriseGroup) {
-        this.earthriseGroup.visible = isMoon;
+      if (this.earthriseGroup) this.earthriseGroup.visible = this.currentBody === 'moon';
+      if (this.saturnGroup) {
+        this.saturnGroup.visible = this.currentBody === 'enceladus' || this.currentBody === 'titan';
       }
+      if (this.jupiterGroup) this.jupiterGroup.visible = this.currentBody === 'europa';
+      if (this.cryoGeysers) this.cryoGeysers.visible = this.currentBody === 'enceladus';
       if (this.sunLight) {
         this.sunLight.position.copy(sunDir).multiplyScalar(1200);
         this.sunLight.intensity = cfg.sunIntensity;
@@ -910,18 +1147,23 @@ export class WorldManager {
       }
       if (this.hemiLight) {
         this.hemiLight.color.setHex(cfg.ambientHex);
-        this.hemiLight.groundColor.setHex(isMoon ? 0x22252b : 0x5c341f);
+        this.hemiLight.groundColor.setHex(
+          this.currentBody === 'enceladus' ? 0x3b4e63 : isTitan ? 0x6b4518 : isVacuum ? 0x22252b : 0x5c341f
+        );
         this.hemiLight.intensity = cfg.ambientIntensity;
       }
       if (this.cloudsMesh) this.cloudsMesh.visible = false;
       if (this.rainLines) this.rainLines.visible = false;
       if (this.horizonSkirtMesh) this.horizonSkirtMesh.visible = false;
 
-      this.updateSkyEnvironmentMap(zenith, mid, horizon, groundHaze, sunCol, sunDir, 0, isMoon ? 0.8 : 0.1);
+      this.updateSkyEnvironmentMap(zenith, mid, horizon, groundHaze, sunCol, sunDir, 0, isVacuum ? 0.8 : 0.1);
       return;
     }
 
     if (this.earthriseGroup) this.earthriseGroup.visible = false;
+    if (this.saturnGroup) this.saturnGroup.visible = false;
+    if (this.jupiterGroup) this.jupiterGroup.visible = false;
+    if (this.cryoGeysers) this.cryoGeysers.visible = false;
     if (this.cloudsMesh) this.cloudsMesh.visible = true;
 
     const night = solar.nightFactor;
@@ -1142,6 +1384,9 @@ export class WorldManager {
       if (this.cloudsMesh) this.cloudsMesh.visible = false;
       if (this.rainLines) this.rainLines.visible = false;
       if (this.earthriseGroup) this.earthriseGroup.visible = targetBody === 'moon';
+      if (this.saturnGroup) this.saturnGroup.visible = targetBody === 'enceladus' || targetBody === 'titan';
+      if (this.jupiterGroup) this.jupiterGroup.visible = targetBody === 'europa';
+      if (this.cryoGeysers) this.cryoGeysers.visible = targetBody === 'enceladus';
       this.setAnimatedWaterEnabled(false);
 
       this.planetaryTerrain.setBodyAndOrigin(targetBody, options.lat, options.lon, options.baseElevationM);
@@ -2284,7 +2529,9 @@ if (uWaterEnabled > 0.5 && uWaterAltFade > 0.01) {
     const altM = Math.max(0, aircraftPos.y);
     const horizonDist = Math.sqrt(altM * altM + 2 * planetR * altM);
 
-    // Update NASA Trek planetary terrain & lunar Earthrise
+    // Update NASA Trek planetary terrain, Earthrise, Saturn, Jupiter & Enceladus cryo-geysers
+    const activeCfg = PLANET_CONFIGS[this.currentBody];
+    const isVacuum = !activeCfg.hasAtmosphere;
     if (this.currentBody !== 'earth') {
       this.planetaryTerrain.update(aircraftPos);
       if (this.earthriseGroup && this.currentBody === 'moon') {
@@ -2294,25 +2541,62 @@ if (uWaterEnabled > 0.5 && uWaterAltFade > 0.01) {
           aircraftPos.y + 13500,
           aircraftPos.z - 48000
         );
-        if (this.earthriseMesh) {
-          this.earthriseMesh.rotation.y += dt * 0.008;
+        if (this.earthriseMesh) this.earthriseMesh.rotation.y += dt * 0.008;
+      }
+      if (this.saturnGroup && (this.currentBody === 'enceladus' || this.currentBody === 'titan')) {
+        this.saturnGroup.visible = true;
+        this.saturnGroup.position.set(
+          aircraftPos.x - 16000,
+          aircraftPos.y + (this.currentBody === 'titan' ? 24000 : 12500),
+          aircraftPos.z - (this.currentBody === 'titan' ? 52000 : 34000)
+        );
+        if (this.saturnMesh) this.saturnMesh.rotation.y += dt * 0.012;
+      }
+      if (this.jupiterGroup && this.currentBody === 'europa') {
+        this.jupiterGroup.visible = true;
+        this.jupiterGroup.position.set(
+          aircraftPos.x + 14000,
+          aircraftPos.y + 12000,
+          aircraftPos.z - 32000
+        );
+        if (this.jupiterMesh) this.jupiterMesh.rotation.y += dt * 0.018;
+      }
+      if (this.cryoGeysers && this.cryoPos && this.cryoSeeds && this.currentBody === 'enceladus') {
+        this.cryoGeysers.visible = true;
+        const pos = this.cryoPos;
+        const seeds = this.cryoSeeds;
+        const count = seeds.length / 5;
+        for (let i = 0; i < count; i++) {
+          let ph = seeds[i * 5 + 2] + dt * seeds[i * 5 + 3];
+          if (ph > 1) ph -= 1;
+          seeds[i * 5 + 2] = ph;
+          const h = ph * 1150;
+          const drift = seeds[i * 5 + 4] * h;
+          pos[i * 3 + 0] = seeds[i * 5 + 0] + drift;
+          pos[i * 3 + 1] = h;
+          pos[i * 3 + 2] = seeds[i * 5 + 1] + drift * 0.6;
         }
+        (this.cryoGeysers.geometry.attributes.position as THREE.BufferAttribute).needsUpdate = true;
       }
     }
 
-    const altFogScale =
-      this.currentBody === 'moon'
-        ? 0
-        : altM > 250
-        ? THREE.MathUtils.clamp(Math.pow(250 / altM, this.currentBody === 'mars' ? 1.55 : 1.35), 0.0025, 1.0)
-        : 1.0;
-    const effFogDensity =
-      this.currentBody === 'moon'
-        ? 0
-        : Math.max(
-            this.baseFogDensity * altFogScale,
-            this.currentBody === 'mars' ? 0.0000005 : 0.65 / Math.max(350000, horizonDist)
-          );
+    const altFogScale = isVacuum
+      ? 0
+      : altM > 250
+      ? THREE.MathUtils.clamp(
+          Math.pow(250 / altM, this.currentBody === 'titan' ? 1.85 : this.currentBody === 'mars' ? 1.55 : 1.35),
+          0.0025,
+          1.0
+        )
+      : 1.0;
+    const effFogDensity = isVacuum
+      ? 0
+      : Math.max(
+          this.baseFogDensity * altFogScale,
+          this.currentBody === 'mars' || this.currentBody === 'titan'
+            ? 0.0000005
+            : 0.65 / Math.max(350000, horizonDist)
+        );
     if (this.sceneFog) {
       this.sceneFog.density = effFogDensity;
     }
@@ -2324,10 +2608,9 @@ if (uWaterEnabled > 0.5 && uWaterAltFade > 0.01) {
     }
     if (this.skyUniforms) {
       this.skyUniforms.uHorizonDip.value = -horizonDist / (planetR + altM);
-      this.skyUniforms.uSpaceFactor.value =
-        this.currentBody === 'moon'
-          ? 1.0
-          : THREE.MathUtils.clamp((altM - 12000) / 48000, 0, 0.85);
+      this.skyUniforms.uSpaceFactor.value = isVacuum
+        ? 1.0
+        : THREE.MathUtils.clamp((altM - (this.currentBody === 'titan' ? 6000 : 12000)) / 36000, 0, 0.92);
     }
     if (this.horizonSkirtMesh && this.horizonSkirtUniforms) {
       this.horizonSkirtMesh.visible = this.currentBody === 'earth' && this.isUsingGoogleTiles;

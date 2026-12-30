@@ -1316,7 +1316,11 @@ class FszoomApp {
           ...defaults,
           ...parsed,
           celestialBody:
-            parsed.celestialBody === 'moon' || parsed.celestialBody === 'mars'
+            parsed.celestialBody === 'moon' ||
+            parsed.celestialBody === 'mars' ||
+            parsed.celestialBody === 'titan' ||
+            parsed.celestialBody === 'enceladus' ||
+            parsed.celestialBody === 'europa'
               ? parsed.celestialBody
               : 'earth',
           cesiumIonToken: typeof parsed.cesiumIonToken === 'string' ? parsed.cesiumIonToken.trim() : '',
@@ -1652,10 +1656,11 @@ class FszoomApp {
       this.saveSettings();
     });
 
-    // World Switcher (Earth / Moon / Mars) in Hangar (immediate) & Cog (in-flight Plaid warp!)
-    document.querySelectorAll<HTMLButtonElement>('#world-body-switcher .world-body-btn').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        const body = btn.dataset.body as CelestialBody;
+    // World Switcher (Earth / Moon / Mars / Titan / Enceladus / Europa) in Hangar (immediate) & Cog (in-flight Plaid warp!)
+    const selectWorldBody = document.getElementById('select-world-body') as HTMLSelectElement | null;
+    if (selectWorldBody) {
+      selectWorldBody.addEventListener('change', () => {
+        const body = selectWorldBody.value as CelestialBody;
         if (!body) return;
         this.setCelestialBody(body, false);
         this.loadSelectedWorld(false);
@@ -1663,7 +1668,7 @@ class FszoomApp {
           this.resetFlight();
         }
       });
-    });
+    }
 
     document.querySelectorAll<HTMLButtonElement>('#cog-world-btns .world-btn').forEach((btn) => {
       btn.addEventListener('click', () => {
@@ -2375,6 +2380,21 @@ class FszoomApp {
     if (this.settings.celestialBody === 'mars') {
       this.labelEnvSummary.textContent = 'Martian Dust Sky · 3.72 m/s² · Blue Sunsets';
       this.hudEnvBadge.textContent = '🔴 THIN CO₂ · 3.72 m/s² · 6 mbar';
+      return;
+    }
+    if (this.settings.celestialBody === 'titan') {
+      this.labelEnvSummary.textContent = 'Dense Golden N₂ · 1.35 m/s² · 1.45 atm';
+      this.hudEnvBadge.textContent = '🪐 TITAN AIR · 1.35 m/s² · 1.45 atm';
+      return;
+    }
+    if (this.settings.celestialBody === 'enceladus') {
+      this.labelEnvSummary.textContent = 'Cryo-Plume Vacuum · 0.11 m/s² · Ringed Saturn';
+      this.hudEnvBadge.textContent = '❄️ MICRO-G · 0.11 m/s² · GEYSERS';
+      return;
+    }
+    if (this.settings.celestialBody === 'europa') {
+      this.labelEnvSummary.textContent = 'Jovian Ice Vacuum · 1.32 m/s² · Jupiter Overhead';
+      this.hudEnvBadge.textContent = '🧊 VACUUM · 1.32 m/s² · JUPITER';
       return;
     }
     const w = this.currentWeather;
@@ -4153,7 +4173,11 @@ class FszoomApp {
 
   private syncWorldBodyUi(): void {
     const body = this.settings.celestialBody;
-    document.querySelectorAll<HTMLButtonElement>('#world-body-switcher .world-body-btn, #cog-world-btns .world-btn').forEach((btn) => {
+    const selectWorldBody = document.getElementById('select-world-body') as HTMLSelectElement | null;
+    if (selectWorldBody) {
+      selectWorldBody.value = body;
+    }
+    document.querySelectorAll<HTMLButtonElement>('#cog-world-btns .world-btn').forEach((btn) => {
       btn.classList.toggle('active', btn.dataset.body === body);
     });
     const isEarth = body === 'earth';
@@ -4825,8 +4849,8 @@ class FszoomApp {
       controls: this.controls
     });
     if (isPlanetary && this.settings.flightMode !== 'arms_out') {
-      const isMoon = this.settings.celestialBody === 'moon';
-      if (scenario === 'lunar_lander' || isMoon) {
+      const isVacuumBody = !PLANET_CONFIGS[this.settings.celestialBody].hasAtmosphere;
+      if (scenario === 'lunar_lander' || isVacuumBody) {
         const approachQuat = new THREE.Quaternion().setFromEuler(
           new THREE.Euler(0, THREE.MathUtils.degToRad(-headingDeg), 0, 'YXZ')
         );
@@ -4838,7 +4862,7 @@ class FszoomApp {
         this.physics.state.velocity.copy(initVel);
         this.physics.state.airspeedMps = initVel.length();
         this.physics.state.airspeedKts = initVel.length() * 1.943844;
-        this.controls.throttle = isMoon ? 0.37 : 0.62;
+        this.controls.throttle = isVacuumBody ? 0.37 : 0.62;
       }
     }
     this.interactor.setInitialSupermanPose(startHovering ? 'hover' : 'superman');
@@ -5037,7 +5061,10 @@ class FszoomApp {
         }
 
         // Seamless zero-quota floating-origin globe recentering (12 km on smaller Moon/Mars, 20 km on Earth!)
-        const recenterDistM = this.settings.celestialBody === 'earth' ? 20000 : 12000;
+        const recenterDistM =
+          this.settings.celestialBody === 'earth'
+            ? 20000
+            : Math.max(4000, Math.min(12000, Math.round(getPlanetRadiusM(this.settings.celestialBody) * 0.015)));
         if (
           (this.world.isUsingGoogleTiles || this.settings.celestialBody !== 'earth') &&
           !this.lastTravelFrame &&
@@ -5587,7 +5614,7 @@ class FszoomApp {
     if (showMission) {
       if (showLanderCard && lander) {
         const gradeBadge = lander.grade ? ` · ${lander.grade}` : '';
-        this.hudRaceGate.textContent = `${lander.body === 'moon' ? '🌙' : '🔴'} LANDER · ${lander.siteName}${gradeBadge}`;
+        this.hudRaceGate.textContent = `${PLANET_CONFIGS[lander.body]?.emoji ?? '🌙'} LANDER · ${lander.siteName}${gradeBadge}`;
         this.hudRaceTimer.textContent = `${lander.vSpeedMps.toFixed(1)} m/s`;
         this.hudRaceNext.textContent = `PAD ${lander.targetDistM} m · HDG ${String(lander.targetBearingDeg).padStart(3, '0')}° · H-SPD ${lander.hSpeedMps.toFixed(1)} m/s · AGL ${Math.round(lander.aglM)} m`;
         this.hudOpsStatus.textContent = lander.statusLine;

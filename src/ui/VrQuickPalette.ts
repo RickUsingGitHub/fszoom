@@ -794,18 +794,22 @@ export class VrQuickPalette {
       ctx.fillText(text, 34, y);
     };
 
-    labelStyle('PLANET / WORLD', 136);
+    labelStyle('PLANET / WORLD (PLAID WARP IN-FLIGHT)', 136);
     const bodies: Array<{ id: CelestialBody; icon: string; label: string; accent: string }> = [
       { id: 'earth', icon: '🌍', label: 'Earth', accent: '#38bdf8' },
-      { id: 'moon', icon: '🌙', label: 'Moon (Luna)', accent: '#cbd5e1' },
-      { id: 'mars', icon: '🔴', label: 'Mars', accent: '#f97316' }
+      { id: 'moon', icon: '🌙', label: 'Moon', accent: '#cbd5e1' },
+      { id: 'mars', icon: '🔴', label: 'Mars', accent: '#f97316' },
+      { id: 'titan', icon: '🪐', label: 'Titan', accent: '#f59e0b' },
+      { id: 'enceladus', icon: '❄️', label: 'Encel', accent: '#7dd3fc' },
+      { id: 'europa', icon: '🧊', label: 'Europa', accent: '#fde68a' }
     ];
-    const bTopW = (CANVAS_W - 64 - 28) / 3;
+    const bodyGap = 10;
+    const bTopW = (CANVAS_W - 64 - bodyGap * 5) / 6;
     bodies.forEach((b, i) => {
       this.drawTile(
         ctx,
         `body_${b.id}`,
-        32 + i * (bTopW + 14),
+        32 + i * (bTopW + bodyGap),
         154,
         bTopW,
         74,

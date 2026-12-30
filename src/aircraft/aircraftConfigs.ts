@@ -12,8 +12,7 @@ export const LOCATION_REGIONS: Array<{ id: LocationRegionId; label: string }> = 
   { id: 'act', label: 'Australian Capital Territory (ACT)' },
   { id: 'uk', label: 'United Kingdom (UK)' },
   { id: 'intl', label: 'International Icons' },
-  { id: 'moon', label: '🌙 Moon (Luna)' },
-  { id: 'mars', label: '🔴 Mars' },
+  { id: 'solar_system', label: '🌌 Solar System Icons' },
   { id: 'custom', label: 'Custom Coordinates (Lat / Lng)' }
 ];
 

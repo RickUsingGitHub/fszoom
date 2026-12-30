@@ -13,7 +13,10 @@ export interface WarpCutsceneParams {
 const BODY_TINT_HEX: Record<CelestialBody, number> = {
   earth: 0x38bdf8,
   moon: 0xe2e8f0,
-  mars: 0xf97316
+  mars: 0xf97316,
+  titan: 0xf59e0b,
+  enceladus: 0x7dd3fc,
+  europa: 0xfde68a
 };
 
 /**

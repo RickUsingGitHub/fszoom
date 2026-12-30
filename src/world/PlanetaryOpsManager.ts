@@ -1,9 +1,10 @@
 import * as THREE from 'three';
-import { CelestialBody, FlightState } from '../types';
+import { CelestialBody, FlightState, PlanetaryBody } from '../types';
+import { PLANET_CONFIGS } from './PlanetaryData';
 
 export interface PlanetaryOpsTelemetry {
   active: boolean;
-  body: 'moon' | 'mars';
+  body: PlanetaryBody;
   siteName: string;
   targetDistM: number;
   targetBearingDeg: number;
@@ -21,7 +22,7 @@ export class PlanetaryOpsManager {
   public readonly group = new THREE.Group();
 
   private active = false;
-  private body: 'moon' | 'mars' = 'moon';
+  private body: PlanetaryBody = 'moon';
   private siteName = 'Tranquility Base';
   private padCenter = new THREE.Vector3(0, 0, -240);
   private landed = false;
@@ -232,12 +233,19 @@ export class PlanetaryOpsManager {
 
     this.group.visible = true;
     this.moonComplex.visible = body === 'moon';
-    this.marsComplex.visible = body === 'mars';
+    this.marsComplex.visible = body !== 'moon';
     this.moonComplex.position.copy(this.padCenter);
     this.marsComplex.position.copy(this.padCenter);
 
     if (this.dustMat) {
-      this.dustMat.color.setHex(body === 'moon' ? 0xcfd4dc : 0xd99668);
+      const dustColors: Record<PlanetaryBody, number> = {
+        moon: 0xcfd4dc,
+        mars: 0xd99668,
+        titan: 0xd9a05b,
+        enceladus: 0xe0f2fe,
+        europa: 0xe6f0fa
+      };
+      this.dustMat.color.setHex(dustColors[body] ?? 0xcfd4dc);
     }
     this.dustLife.fill(0);
   }
@@ -342,7 +350,7 @@ export class PlanetaryOpsManager {
             this.dustPos[i * 3 + 0] += this.dustVel[i * 3 + 0] * dt;
             this.dustPos[i * 3 + 1] += this.dustVel[i * 3 + 1] * dt;
             this.dustPos[i * 3 + 2] += this.dustVel[i * 3 + 2] * dt;
-            this.dustVel[i * 3 + 1] -= (this.body === 'moon' ? 1.62 : 3.72) * dt;
+            this.dustVel[i * 3 + 1] -= (PLANET_CONFIGS[this.body]?.gravityMps2 ?? 1.62) * dt;
           } else {
             this.dustPos[i * 3 + 1] = -99999;
           }

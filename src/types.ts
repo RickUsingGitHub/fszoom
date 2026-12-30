@@ -6,7 +6,9 @@ export type AircraftModelStyle = 'pbr' | 'glb';
 
 export type FlightMode = 'arms_out' | 'cockpit_forgiving' | 'cockpit_strict';
 
-export type CelestialBody = 'earth' | 'moon' | 'mars';
+export type CelestialBody = 'earth' | 'moon' | 'mars' | 'titan' | 'enceladus' | 'europa';
+
+export type PlanetaryBody = Exclude<CelestialBody, 'earth'>;
 
 export type LocationRegionId =
   | 'nsw'
@@ -19,8 +21,7 @@ export type LocationRegionId =
   | 'act'
   | 'uk'
   | 'intl'
-  | 'moon'
-  | 'mars'
+  | 'solar_system'
   | 'custom';
 
 export interface LocationPreset {

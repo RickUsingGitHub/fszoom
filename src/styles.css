@@ -2318,6 +2318,26 @@ kbd {
   color: #e0f2fe;
 }
 
+.world-body-select {
+  padding: 2px 8px;
+  font-size: 11.5px;
+  border-radius: 7px;
+  border: 1px solid rgba(125, 211, 252, 0.5);
+  background: rgba(15, 23, 42, 0.88);
+  color: #f0f9ff;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.cog-world-strip {
+  gap: 3px;
+}
+
+.cog-world-strip .world-btn {
+  padding: 3px 5px;
+  font-size: 12px;
+}
+
 .world-body-switcher {
   display: inline-flex;
   align-items: center;

@@ -1,5 +1,5 @@
-import { CelestialBody } from '../types';
-import { getPlanetRadiusM, PLANETARY_LANDMARKS } from './PlanetaryData';
+import { CelestialBody, PlanetaryBody } from '../types';
+import { getPlanetRadiusM, PLANET_CONFIGS, PLANETARY_LANDMARKS } from './PlanetaryData';
 
 export interface NearbyLandmark {
   pageId: number;
@@ -328,9 +328,10 @@ export class PlaceGuideService {
     celestialBody: CelestialBody = 'earth'
   ): Promise<WhereAmIResult> {
     if (celestialBody !== 'earth') {
+      const pCfg = PLANET_CONFIGS[celestialBody];
       const nearest = this.getPlanetaryNearby(celestialBody, lat, lon).slice(0, 5);
       const top = nearest[0];
-      const worldLabel = celestialBody === 'moon' ? 'the Moon' : 'Mars';
+      const worldLabel = pCfg.label;
       const altM = Math.max(0, Math.round(altitudeM));
       const facing = bearingToCardinal(headingDeg);
       const spokenSummary = top
@@ -340,8 +341,8 @@ export class PlaceGuideService {
         lat,
         lon,
         shortPlace: top ? top.title : worldLabel,
-        cityOrRegion: celestialBody === 'moon' ? 'Luna' : 'Red Planet',
-        country: celestialBody === 'moon' ? 'Moon' : 'Mars',
+        cityOrRegion: pCfg.shortLabel,
+        country: pCfg.label,
         spokenSummary,
         landmarks: nearest
       };
@@ -388,7 +389,7 @@ export class PlaceGuideService {
     return s ? { ...lm, ...s } : lm;
   }
 
-  private getPlanetaryNearby(body: 'moon' | 'mars', lat: number, lon: number): NearbyLandmark[] {
+  private getPlanetaryNearby(body: PlanetaryBody, lat: number, lon: number): NearbyLandmark[] {
     const radiusM = getPlanetRadiusM(body);
     return PLANETARY_LANDMARKS[body]
       .map((lm, idx) => {
@@ -426,7 +427,7 @@ export class PlaceGuideService {
       return {
         lat,
         lon,
-        areaName: celestialBody === 'moon' ? 'Moon (Luna) — Historic Sites & Craters' : 'Mars — Canyons, Volcanoes & Rovers',
+        areaName: `${PLANET_CONFIGS[celestialBody].label} — Landmarks & Science Sites`,
         landmarks
       };
     }

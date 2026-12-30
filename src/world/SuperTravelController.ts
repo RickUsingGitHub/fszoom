@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { LOCATION_PRESETS } from '../aircraft/aircraftConfigs';
 import { CelestialBody } from '../types';
-import { getPlanetRadiusM, PLANETARY_LANDMARKS, PLANETARY_LOCATIONS } from './PlanetaryData';
+import { getPlanetRadiusM, PLANETARY_BODIES, PLANETARY_LANDMARKS, PLANETARY_LOCATIONS } from './PlanetaryData';
 
 export interface ResolvedDestination {
   name: string;
@@ -152,8 +152,44 @@ export async function resolveDestination(rawQuery: string): Promise<ResolvedDest
       headingDeg: p.headingDeg
     };
   }
+  if (qLower === 'titan' || qLower === 'saturn') {
+    const p = PLANETARY_LOCATIONS.huygens_site;
+    return {
+      name: p.name,
+      lat: p.lat,
+      lon: p.lon,
+      baseElevationM: p.baseElevationM,
+      body: 'titan',
+      presetId: p.id,
+      headingDeg: p.headingDeg
+    };
+  }
+  if (qLower === 'enceladus') {
+    const p = PLANETARY_LOCATIONS.tiger_stripes;
+    return {
+      name: p.name,
+      lat: p.lat,
+      lon: p.lon,
+      baseElevationM: p.baseElevationM,
+      body: 'enceladus',
+      presetId: p.id,
+      headingDeg: p.headingDeg
+    };
+  }
+  if (qLower === 'europa' || qLower === 'jupiter') {
+    const p = PLANETARY_LOCATIONS.conamara_chaos;
+    return {
+      name: p.name,
+      lat: p.lat,
+      lon: p.lon,
+      baseElevationM: p.baseElevationM,
+      body: 'europa',
+      presetId: p.id,
+      headingDeg: p.headingDeg
+    };
+  }
 
-  for (const body of ['moon', 'mars'] as const) {
+  for (const body of PLANETARY_BODIES) {
     const hit = PLANETARY_LANDMARKS[body].find(
       (lm) =>
         lm.name.toLowerCase() === qLower ||
@@ -675,7 +711,17 @@ export class SuperTravelController {
         Math.exp(-Math.pow((uTime - 0.68) / 0.035, 2)) * 0.85;
 
       const labelOf = (b: CelestialBody) =>
-        b === 'moon' ? 'Moon' : b === 'mars' ? 'Mars' : 'Earth';
+        b === 'moon'
+          ? 'Moon'
+          : b === 'mars'
+          ? 'Mars'
+          : b === 'titan'
+          ? 'Titan'
+          : b === 'enceladus'
+          ? 'Enceladus'
+          : b === 'europa'
+          ? 'Europa'
+          : 'Earth';
       if (uTime < 0.35) {
         cutsceneBanner = `🚀 Escaping ${labelOf(this.fromBody)} — Preparing for Ludicrous Speed...`;
       } else if (uTime < 0.70) {

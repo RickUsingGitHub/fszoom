@@ -14,7 +14,7 @@ export type PathwayGroup =
   | 'Asia & Silk Road'
   | 'Europe'
   | 'Americas & Africa'
-  | 'Moon & Mars';
+  | 'Solar System';
 
 export interface FamousPathway {
   id: string;
@@ -41,7 +41,7 @@ export const PATHWAY_GROUPS: PathwayGroup[] = [
   'Asia & Silk Road',
   'Europe',
   'Americas & Africa',
-  'Moon & Mars'
+  'Solar System'
 ];
 
 /**
@@ -777,7 +777,13 @@ export function matchPathwayByQuery(rawQuery: string): FamousPathway | null {
     'tycho': 'tycho_crater_sweep',
     'tycho crater': 'tycho_crater_sweep',
     'apollo 11': 'apollo_11_approach',
-    'tranquility base': 'apollo_11_approach'
+    'tranquility base': 'apollo_11_approach',
+    'titan': 'titan_huygens_drift',
+    'huygens': 'titan_huygens_drift',
+    'enceladus': 'enceladus_tiger_stripes',
+    'tiger stripes': 'enceladus_tiger_stripes',
+    'europa': 'europa_conamara_rift',
+    'conamara': 'europa_conamara_rift'
   };
 
   if (aliases[q]) return getPathwayById(aliases[q]);
