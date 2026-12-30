@@ -1107,7 +1107,7 @@ export class WorldManager {
                 side: std.side,
                 fog: true
               });
-              basic.customProgramCacheKey = () => 'fszoom_tile_water_v1';
+              basic.customProgramCacheKey = () => 'fszoom_tile_water_v2';
               basic.onBeforeCompile = (shader) => {
                 Object.assign(shader.uniforms, this.waterTileUniforms);
                 shader.vertexShader = shader.vertexShader
@@ -1147,14 +1147,13 @@ if (uWaterEnabled > 0.5 && uWaterAltFade > 0.01) {
     vec3 rawCol = clamp(diffuseColor.rgb / max(diffuse, vec3(0.08)), 0.0, 1.0);
     float horizD2 = dot(vTileWorldPos.xz, vTileWorldPos.xz);
     float curvedSeaY = uSeaLevelY - horizD2 / 12742000.0;
-    float seaLevelMask = 1.0 - smoothstep(10.0, 26.0, abs(vTileWorldPos.y - curvedSeaY));
+    float seaLevelMask = 1.0 - smoothstep(6.0, 14.0, abs(vTileWorldPos.y - curvedSeaY));
     float blueDom = rawCol.b - rawCol.r;
     float cyanDom = min(rawCol.g, rawCol.b) - rawCol.r;
     float notFoliage = 1.0 - smoothstep(0.012, 0.045, rawCol.g - rawCol.b);
     float notTooBright = 1.0 - smoothstep(0.45, 0.72, rawCol.r);
     float oceanMask = seaLevelMask * notFoliage * notTooBright * smoothstep(0.008, 0.042, max(blueDom, cyanDom * 1.15));
-    float lakeMask = (1.0 - seaLevelMask) * notFoliage * notTooBright * smoothstep(0.025, 0.085, blueDom) * smoothstep(0.005, 0.04, rawCol.b - rawCol.g * 0.90);
-    float waterMask = uWaterAltFade * flatMask * clamp(oceanMask + lakeMask, 0.0, 1.0);
+    float waterMask = uWaterAltFade * flatMask * oceanMask;
     if (waterMask > 0.01) {
       float camDist = length(uWaterCamPos - vTileWorldPos);
       float rippleFade = 1.0 - smoothstep(4500.0, 24000.0, camDist);

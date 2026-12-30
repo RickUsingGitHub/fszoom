@@ -1,7 +1,7 @@
 # Fszoom — Flight Simulator Zoom (VR & Desktop)
 
 **Live Demo:** https://rickusinggithub.github.io/fszoom/  
-**Current Release:** `v2.2.3`
+**Current Release:** `v2.2.4`
 
 A Meta Quest 1 / 2 / 3 WebXR and Desktop / Mac flight & superhero simulator powered by **Three.js** and **Google Maps Photorealistic 3D Tiles** (`3d-tiles-renderer`). Fly three fully modeled 3D cockpits or ditch the plane to soar across a curved Earth up to **100 km** high — with an automatic built-in 3D **Procedural Coastal Bay** fallback when flying offline or when an API quota runs out.
 
@@ -37,7 +37,7 @@ A Meta Quest 1 / 2 / 3 WebXR and Desktop / Mac flight & superhero simulator powe
 ### 🌍 World, Atmosphere, Units & Performance
 - **51 Curated Start Locations** — Australia (default: **Sydney Harbour**, plus Katoomba, Hunter Valley, Newcastle, Byron Bay, Melbourne, Twelve Apostles, Gold Coast, Whitsundays, Perth, Uluru, Hobart, Cradle Mountain, Canberra & more), United Kingdom (London, Brighton, White Cliffs of Dover, Stonehenge, Edinburgh, Lake District, Snowdonia, Ben Nevis, Giant's Causeway, Cornwall & Oxford), International Icons (San Francisco, New York, Grand Canyon, Matterhorn & Tokyo Bay), plus global address/coordinate search.
 - **Live Weather & Solar Lighting** — Real-time Open-Meteo weather (Clear, Partly Cloudy, Overcast, Rain, Thunderstorm with lightning flashes & thunder) and astronomical sun/moon positions with presets and a 24-hour time slider.
-- **Real-Time Animated Oceans & Water** — GPU-animated rolling swells, harbour ripples, Fresnel sky reflection, wind-driven wave crests, and live sun/moon specular glint rendered directly on Google Maps 3D Tiles oceans, bays, harbours & inland blue lakes/rivers (plus animated distant curved horizon). Toggle live anytime in **`⚙` Cog → Animated Water**.
+- **Real-Time Animated Oceans & Water** — GPU-animated rolling swells, harbour ripples, Fresnel sky reflection, wind-driven wave crests, and live sun/moon specular glint rendered strictly on sea-level Google Maps 3D Tiles oceans, harbours & bays (plus animated distant curved horizon), so elevated inland streets, roofs, and shadows never shimmer. Toggle live anytime in **`⚙` Cog → Water**.
 - **Curved Planetary Horizon & Quest 1–3 Optimization** — Exact spherical Earth horizon dip, curved WGS84 horizon skirt, crystal-clear high-altitude haze attenuation, dynamic `camera.far` up to `2,500 km`, clean buttonless head-facing overhead VR cards, and device-tiered 3D Tiles LRU cache (Quest 1, Quest 2/3, and Desktop).
 - **Metric / Aviation / Imperial Units** — Defaults to **Metric** (`km/h`, `m`, `m/s`, `°C`, `km`) with a live `Met / Avn / Imp` switcher in the **`⚙` Cog** menu.
 - **Neural VHF ATC Radio & Air Traffic** — Area-aware Australian, British, and US neural voices (callsign: **Zoom One**), AM VHF radio DSP filtering, ANC engine volume slider, separate **Guide & Travel Voice** toggle, and live OpenSky ADS-B / regional AI air traffic (automatically hidden during Super-Superman travel).
