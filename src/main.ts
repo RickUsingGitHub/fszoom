@@ -5036,15 +5036,23 @@ class FszoomApp {
           }
         }
 
-        // Seamless zero-quota floating-origin globe recentering every 20 km flown horizontally!
+        // Seamless zero-quota floating-origin globe recentering (12 km on smaller Moon/Mars, 20 km on Earth!)
+        const recenterDistM = this.settings.celestialBody === 'earth' ? 20000 : 12000;
         if (
           (this.world.isUsingGoogleTiles || this.settings.celestialBody !== 'earth') &&
           !this.lastTravelFrame &&
-          Math.hypot(this.physics.state.position.x, this.physics.state.position.z) > 20000
+          Math.hypot(this.physics.state.position.x, this.physics.state.position.z) > recenterDistM
         ) {
           const curGeo = this.getCurrentWorldLatLon();
           const lat = THREE.MathUtils.clamp(curGeo.lat, -85, 85);
           const lon = ((((curGeo.lon + 180) % 360) + 360) % 360) - 180;
+          const d2 =
+            this.physics.state.position.x * this.physics.state.position.x +
+            this.physics.state.position.z * this.physics.state.position.z;
+          const rBody = getPlanetRadiusM(this.settings.celestialBody);
+          if (this.settings.celestialBody !== 'earth') {
+            this.physics.state.position.y += d2 / (2 * rBody);
+          }
           this.world.recenterGoogleOrigin(lat, lon, curGeo.baseElevationM);
           this.world.shiftCloudScroll(this.physics.state.position.x, this.physics.state.position.z);
           this.physics.state.position.x = 0;

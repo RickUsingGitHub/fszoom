@@ -180,7 +180,7 @@ export class PlanetaryTerrainManager {
       this.lastBuildCenterKey = '';
     }
 
-    this.rebuildRingIfNeeded(0, 0, true);
+    this.rebuildRingIfNeeded(0, 0, true, true);
   }
 
   public recenterOrigin(lat: number, lon: number, baseElevationM: number): void {
@@ -189,7 +189,7 @@ export class PlanetaryTerrainManager {
     this.originLon = lon;
     this.originBaseElevM = baseElevationM;
     this.lastBuildCenterKey = '';
-    this.rebuildRingIfNeeded(0, 0, true);
+    this.rebuildRingIfNeeded(0, 0, true, true);
   }
 
   public getLoadingProgress(): { loaded: number; total: number; pending: number } {
@@ -252,7 +252,10 @@ export class PlanetaryTerrainManager {
     const elevM = this.sampleAbsoluteElevationM(lat, lon);
     const rPlanet = PLANET_CONFIGS[this.body].radiusM;
     const horizDistSq = x * x + z * z;
-    const curveDrop = Math.min(horizDistSq / (2 * rPlanet), rPlanet * 0.45);
+    const curveDrop =
+      horizDistSq < rPlanet * rPlanet * 0.9
+        ? rPlanet - Math.sqrt(Math.max(0, rPlanet * rPlanet - horizDistSq))
+        : rPlanet * 0.68;
     return elevM - this.originBaseElevM - curveDrop;
   }
 
@@ -306,7 +309,12 @@ export class PlanetaryTerrainManager {
     return downHits.length > 0 ? downHits[0].point.clone() : null;
   }
 
-  private rebuildRingIfNeeded(localX: number, localZ: number, force: boolean): void {
+  private rebuildRingIfNeeded(
+    localX: number,
+    localZ: number,
+    force: boolean,
+    forceDisplaceAll = false
+  ): void {
     const cfg = PLANET_CONFIGS[this.body];
     const { lat, lon } = this.localXZToLatLon(localX, localZ);
 
@@ -329,12 +337,12 @@ export class PlanetaryTerrainManager {
         const c = ((innerC.col + dc) % innerC.cols + innerC.cols) % innerC.cols;
         const key = `${this.body}_inner_${cfg.imageryInnerZoom}_${r}_${c}`;
         needed.add(key);
-        this.ensureTileMesh(key, 'inner', cfg.imageryInnerZoom, r, c, 24, 0);
+        this.ensureTileMesh(key, 'inner', cfg.imageryInnerZoom, r, c, 24, 0, forceDisplaceAll);
       }
     }
     this.activeInnerTotal = Math.max(1, needed.size);
 
-    // Tier 2: Mid ring (5x5 tiles, 16x16 segments, -18 m skirt offset to avoid z-fighting)
+    // Tier 2: Mid ring (5x5 tiles, 16x16 segments, -320 m skirt offset + polygonOffset to prevent poke-through)
     const midRadius = 2;
     for (let dr = -midRadius; dr <= midRadius; dr++) {
       const r = midC.row + dr;
@@ -343,18 +351,18 @@ export class PlanetaryTerrainManager {
         const c = ((midC.col + dc) % midC.cols + midC.cols) % midC.cols;
         const key = `${this.body}_mid_${cfg.imageryMidZoom}_${r}_${c}`;
         needed.add(key);
-        this.ensureTileMesh(key, 'mid', cfg.imageryMidZoom, r, c, 16, -24);
+        this.ensureTileMesh(key, 'mid', cfg.imageryMidZoom, r, c, 16, -320, forceDisplaceAll);
       }
     }
 
-    // Tier 3: Global limb shell (full rows at z=1 Moon / 5x5 patch at z=2 Mars for 50-120 km orbital view!)
+    // Tier 3: Global limb shell (full rows at z=1 Moon / z=2 Mars for 50-120 km orbital view!)
     const gRows = globC.rows;
     const gCols = globC.cols;
     for (let r = 0; r < gRows; r++) {
       for (let c = 0; c < gCols; c++) {
         const key = `${this.body}_global_${cfg.imageryGlobalZoom}_${r}_${c}`;
         needed.add(key);
-        this.ensureTileMesh(key, 'global', cfg.imageryGlobalZoom, r, c, 10, -140);
+        this.ensureTileMesh(key, 'global', cfg.imageryGlobalZoom, r, c, 10, -1200, forceDisplaceAll);
       }
     }
 
@@ -392,11 +400,12 @@ export class PlanetaryTerrainManager {
     row: number,
     col: number,
     segs: number,
-    skirtOffsetM: number
+    skirtOffsetM: number,
+    forceDisplace = false
   ): void {
     const existing = this.tiles.get(key);
     if (existing) {
-      if (existing.lastDemStamp < this.demStamp) {
+      if (forceDisplace || existing.lastDemStamp < this.demStamp) {
         this.displaceTileGeometry(existing);
         existing.lastDemStamp = this.demStamp;
       }
@@ -415,12 +424,17 @@ export class PlanetaryTerrainManager {
       map: initialTex,
       roughness: this.body === 'moon' ? 0.96 : 0.92,
       metalness: 0.0,
-      side: tier === 'global' ? THREE.FrontSide : THREE.DoubleSide
+      side: tier === 'global' ? THREE.FrontSide : THREE.DoubleSide,
+      polygonOffset: tier !== 'inner',
+      polygonOffsetFactor: tier === 'mid' ? 2 : tier === 'global' ? 4 : 0,
+      polygonOffsetUnits: tier === 'mid' ? 4 : tier === 'global' ? 8 : 0
     });
 
     const mesh = new THREE.Mesh(geo, mat);
     mesh.name = key;
     mesh.frustumCulled = true;
+    // Hide unloaded inner tiles so the real NASA mid tile shows cleanly underneath instead of grey fallback patches!
+    mesh.visible = tier !== 'inner' || Boolean(cached);
     mesh.receiveShadow = tier === 'inner';
     mesh.castShadow = false;
     mesh.renderOrder = tier === 'global' ? -2 : tier === 'mid' ? -1 : 0;
@@ -469,39 +483,48 @@ export class PlanetaryTerrainManager {
     const latSpan = b.latNorth - b.latSouth;
     const lonSpan = b.lonEast - b.lonWest;
     const stride = segs + 1;
+    const oLatR = THREE.MathUtils.degToRad(this.originLat);
+    const oLonR = THREE.MathUtils.degToRad(this.originLon);
+    const cosOLat = Math.cos(oLatR);
+    const sinOLat = Math.sin(oLatR);
+    const overlap = tile.tier === 'global' ? 1.0 : 1.004;
 
     for (let iy = 0; iy < stride; iy++) {
       const v = iy / segs; // 0 = north (top), 1 = south (bottom)
-      const lat = b.latNorth - v * latSpan;
+      const vAdj = (v - 0.5) * overlap + 0.5;
+      const lat = THREE.MathUtils.clamp(b.latNorth - vAdj * latSpan, -89.99, 89.99);
+      const latR = THREE.MathUtils.degToRad(lat);
+      const cosLat = Math.cos(latR);
+      const sinLat = Math.sin(latR);
+      const dLatR = latR - oLatR;
+      const sinHalfLat = Math.sin(dLatR * 0.5);
+      const sinHalfLatSq = sinHalfLat * sinHalfLat;
+
       for (let ix = 0; ix < stride; ix++) {
         const u = ix / segs;
-        const lon = b.lonWest + u * lonSpan;
+        const uAdj = (u - 0.5) * overlap + 0.5;
+        const lon = b.lonWest + uAdj * lonSpan;
         const idx = iy * stride + ix;
 
-        // Slight overlap (0.2%) eliminates hairline cracks between neighbouring tiles
-        const { x, z: lz } = this.latLonToLocalXZ(lat, lon);
         const absElev = this.sampleAbsoluteElevationM(lat, lon);
+        const lonR = THREE.MathUtils.degToRad(lon);
+        const dLonR = lonR - oLonR;
+        const sinHalfLon = Math.sin(dLonR * 0.5);
 
-        // Compute exact local tangent-plane position with spherical curvature
-        const horizDistSq = x * x + lz * lz;
-        if (tile.tier === 'global') {
-          // True 3D spherical wrap around planet center (0, -rPlanet, 0) so orbital views show a real round Moon/Mars!
-          const latR = THREE.MathUtils.degToRad(lat);
-          const lonR = THREE.MathUtils.degToRad(lon);
-          const oLatR = THREE.MathUtils.degToRad(this.originLat);
-          const oLonR = THREE.MathUtils.degToRad(this.originLon);
+        // Unified exact 64-bit spherical projection (stable half-angle formula!) for ALL 3 tiers:
+        // zero hairline cracks, zero tier curvature divergence, zero jitter on recenter!
+        const oneMinusPY = 2 * (sinHalfLatSq + cosLat * cosOLat * sinHalfLon * sinHalfLon);
+        const pY = 1 - oneMinusPY;
+        const pX = cosLat * Math.sin(dLonR);
+        const pZ = -(sinLat * cosOLat - cosLat * sinOLat * Math.cos(dLonR));
 
-          const pX = Math.cos(latR) * Math.sin(lonR - oLonR);
-          const pY = Math.sin(latR) * Math.sin(oLatR) + Math.cos(latR) * Math.cos(oLatR) * Math.cos(lonR - oLonR);
-          const pZ = -(Math.sin(latR) * Math.cos(oLatR) - Math.cos(latR) * Math.sin(oLatR) * Math.cos(lonR - oLonR));
-
-          const rr = rPlanet + absElev + skirtOffsetM;
-          posAttr.setXYZ(idx, pX * rr, pY * rr - (rPlanet + this.originBaseElevM), pZ * rr);
-        } else {
-          const curveDrop = Math.min(horizDistSq / (2 * rPlanet), rPlanet * 0.45);
-          const y = absElev - this.originBaseElevM - curveDrop + skirtOffsetM;
-          posAttr.setXYZ(idx, x, y, lz);
-        }
+        const rr = rPlanet + absElev + skirtOffsetM;
+        const vx = pX * rr;
+        const vy =
+          (absElev + skirtOffsetM - this.originBaseElevM) * pY -
+          (rPlanet + this.originBaseElevM) * oneMinusPY;
+        const vz = pZ * rr;
+        posAttr.setXYZ(idx, vx, vy, vz);
 
         uvAttr.setXY(idx, u, 1 - v);
       }
@@ -535,11 +558,12 @@ export class PlanetaryTerrainManager {
       this.textureCache.set(texKey, { texture: tex, lastUsed: this.tickCount });
       this.evictTexturesIfNeeded();
 
-      // Apply to matching live tile(s)
+      // Apply to matching live tile(s) and reveal inner tile once real NASA texture is ready
       const tileNow = this.tiles.get(targetTile.key);
       if (tileNow && tileNow.mat) {
         tileNow.mat.map = tex;
         tileNow.mat.needsUpdate = true;
+        tileNow.mesh.visible = true;
       }
 
       const prog = this.getLoadingProgress();
