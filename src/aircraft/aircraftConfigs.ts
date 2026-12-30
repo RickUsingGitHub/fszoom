@@ -191,7 +191,7 @@ export const AIRCRAFT_CONFIGS: Record<AircraftId, AircraftConfig> = {
     hasHud: false,
     hasAirbrake: true,
     propeller: false,
-    eyeOffset: [0, 0.42, 0.14],
+    eyeOffset: [0, 0.44, 0.14],
     gearHeightM: 2.0,
     armsCruiseSpeedMps: 180,
     armsMaxSpeedMps: 420,

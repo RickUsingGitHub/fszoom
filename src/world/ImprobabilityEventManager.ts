@@ -22,28 +22,23 @@ interface DebrisParticle {
 
 const WHALE_THOUGHT_SCHEDULE: Array<{ frac: number; bubble: string; spoken: string }> = [
   {
-    frac: 0.04,
-    bubble: "Ah...! What's happening?!",
-    spoken: "Ah! What's happening?"
+    frac: 0.03,
+    bubble: "Ah...! What's happening?!\nWho am I?",
+    spoken: "Ah! What's happening? Who am I?"
   },
   {
-    frac: 0.22,
-    bubble: 'Who am I? Why am I here?',
-    spoken: 'Excuse me, who am I? Why am I here?'
-  },
-  {
-    frac: 0.42,
+    frac: 0.24,
     bubble: "Whoa! Rushing air!\nLet's call it... WIND!",
-    spoken: "What's that rushing whistling sound? Let's call it... wind!"
+    spoken: "Whoa! What's that rushing sound? Let's call it... wind!"
   },
   {
-    frac: 0.64,
+    frac: 0.63,
     bubble: 'Ooh! A big round thing!\nGROUND! Will it be friends?',
-    spoken: 'Ooh! A big round thing coming up fast! I shall call it ground! I wonder if it will be friends with me?'
+    spoken: 'Ooh, a big round thing! Ground! I wonder if it will be friends with me?'
   },
   {
-    frac: 0.85,
-    bubble: 'HELLO GROUND!!\n...wait a second—',
+    frac: 0.90,
+    bubble: 'HELLO GROUND!!',
     spoken: 'Hello ground!'
   }
 ];
@@ -244,7 +239,8 @@ export class ImprobabilityEventManager {
   private whaleLanded = false;
   private potLanded = false;
   private elapsed = 0;
-  private plannedFallSec = 8.2;
+  private plannedFallSec = 11.5;
+  private impactScale = 1.0;
   private gEff = 14.0;
   private whalePos = new THREE.Vector3();
   private whaleVel = new THREE.Vector3();
@@ -399,6 +395,7 @@ export class ImprobabilityEventManager {
     this.whaleTailPivot.add(peduncle, flukeL, flukeR);
 
     this.whaleGroup.add(head, headBrow, jaw, torso, belly, this.whaleTailPivot);
+    this.whaleGroup.scale.setScalar(1.35);
   }
 
   private buildPetuniaPotMesh(): void {
@@ -492,37 +489,64 @@ export class ImprobabilityEventManager {
   public triggerWhaleAndPetunias(
     shipPos: THREE.Vector3,
     shipQuat: THREE.Quaternion,
+    shipVel: THREE.Vector3,
     body: CelestialBody,
     sampleGroundY: (x: number, z: number) => number
-  ): void {
+  ): number {
     this.currentBody = body;
-    const fwd = new THREE.Vector3(0, 0, -1).applyQuaternion(shipQuat);
-    const right = new THREE.Vector3(1, 0, 0).applyQuaternion(shipQuat);
-    fwd.y = 0;
-    if (fwd.lengthSq() < 1e-4) fwd.set(0, 0, -1);
-    fwd.normalize();
-    right.y = 0;
-    if (right.lengthSq() < 1e-4) right.set(1, 0, 0);
-    right.normalize();
+    const shipSpeedH = Math.hypot(shipVel.x, shipVel.z);
+    const fwd = new THREE.Vector3();
+    if (shipSpeedH > 4.0) {
+      fwd.set(shipVel.x, 0, shipVel.z).normalize();
+    } else {
+      fwd.set(0, 0, -1).applyQuaternion(shipQuat);
+      fwd.y = 0;
+      if (fwd.lengthSq() < 1e-4) fwd.set(0, 0, -1);
+      fwd.normalize();
+    }
+    const right = new THREE.Vector3(-fwd.z, 0, fwd.x);
 
-    const spawnX = shipPos.x + fwd.x * 55;
-    const spawnZ = shipPos.z + fwd.z * 55;
-    const groundY = sampleGroundY(spawnX, spawnZ);
-    const startY = Math.max(shipPos.y + 18, groundY + 105);
-
-    this.whalePos.set(spawnX, startY, spawnZ);
-    this.whaleVel.set(fwd.x * 4.5, -2.5, fwd.z * 4.5);
-    this.whaleGroundY = groundY;
-
-    this.potPos.set(spawnX + right.x * 11 + fwd.x * 4, startY + 9, spawnZ + right.z * 11 + fwd.z * 4);
-    this.potVel.set(fwd.x * 4.2 + right.x * 0.6, -2.0, fwd.z * 4.2 + right.z * 0.6);
-    this.potGroundY = sampleGroundY(this.potPos.x, this.potPos.z);
-
-    // Choose comedic gravity so fall lasts ~7.8–9.4s regardless of altitude or moon!
-    const fallH = Math.max(60, startY - groundY);
     const isLowG = body === 'moon' || body === 'enceladus' || body === 'europa';
-    this.plannedFallSec = isLowG ? 9.4 : 7.8;
-    this.gEff = THREE.MathUtils.clamp((2 * fallH) / (this.plannedFallSec * this.plannedFallSec), 3.2, 65);
+    const T = isLowG ? 12.2 : 11.5;
+    this.plannedFallSec = T;
+
+    // Predict where the Heart of Gold will be at impact time t = T at its normal unchanged speed/heading!
+    const predShipX = shipPos.x + shipVel.x * T;
+    const predShipZ = shipPos.z + shipVel.z * T;
+    const predShipY = shipPos.y + THREE.MathUtils.clamp(shipVel.y, -15, 15) * T;
+
+    // Two-pass ground & ~21° downward viewing angle lead so impact happens dead ahead in clear view!
+    const g0 = sampleGroundY(predShipX + fwd.x * 260, predShipZ + fwd.z * 260);
+    const predAgl = Math.max(75, predShipY - g0);
+    const impactLeadM = THREE.MathUtils.clamp(predAgl * 2.6, 110, 850);
+    const impactX = predShipX + fwd.x * impactLeadM;
+    const impactZ = predShipZ + fwd.z * impactLeadM;
+    const impactGroundY = sampleGroundY(impactX, impactZ);
+    this.impactScale = THREE.MathUtils.clamp(impactLeadM / 280, 1.0, 2.3);
+
+    // Spawn whale visibly right in front of the windshield at t = 0
+    const spawnLeadM = THREE.MathUtils.clamp(65 + shipSpeedH * 0.15, 65, 140);
+    const spawnX = shipPos.x + fwd.x * spawnLeadM;
+    const spawnZ = shipPos.z + fwd.z * spawnLeadM;
+    const spawnY = Math.max(shipPos.y + 18, impactGroundY + 95);
+
+    this.whalePos.set(spawnX, spawnY, spawnZ);
+    this.whaleVel.set((impactX - spawnX) / T, -2.0, (impactZ - spawnZ) / T);
+    this.whaleGroundY = impactGroundY;
+
+    // Exact vertical gravity so impact occurs cleanly at t = T right at (impactX, impactGroundY, impactZ)
+    const fallH = Math.max(40, spawnY - (impactGroundY + 1.8));
+    this.gEff = Math.max(1.5, (2 * (fallH - 2.0 * T)) / (T * T));
+
+    // Bowl of Petunias spawns 10m right and hits ~0.35s after the whale right beside the crater
+    const potT = T + 0.35;
+    const potSpawnX = spawnX + right.x * 10;
+    const potSpawnZ = spawnZ + right.z * 10;
+    const potTargetX = impactX + right.x * 16;
+    const potTargetZ = impactZ + right.z * 16;
+    this.potPos.set(potSpawnX, spawnY + 8, potSpawnZ);
+    this.potVel.set((potTargetX - potSpawnX) / potT, 1.2, (potTargetZ - potSpawnZ) / potT);
+    this.potGroundY = sampleGroundY(potTargetX, potTargetZ);
 
     this.active = true;
     this.whaleLanded = false;
@@ -546,6 +570,7 @@ export class ImprobabilityEventManager {
       WHALE_THOUGHT_SCHEDULE[0].bubble,
       '#0284c7'
     );
+    return T;
   }
 
   private spawnCraterDecal(x: number, y: number, z: number, radius: number, isPetunia: boolean): void {
@@ -625,39 +650,41 @@ export class ImprobabilityEventManager {
     this.impactPos.copy(this.whalePos);
     this.impactPos.y = this.whaleGroundY;
 
+    const s = this.impactScale;
     const nearOcean = this.currentBody === 'earth' && this.whaleGroundY <= 2.5;
-    this.spawnCraterDecal(this.whalePos.x, this.whaleGroundY, this.whalePos.z, 19, false);
+    this.spawnCraterDecal(this.whalePos.x, this.whaleGroundY, this.whalePos.z, 19 * s, false);
 
     // Expanding ground shockwave ring
     this.shockwaveRing.position.set(this.whalePos.x, this.whaleGroundY + 1.1, this.whalePos.z);
-    this.shockwaveRing.scale.setScalar(1);
+    this.shockwaveRing.scale.setScalar(s);
     this.shockwaveMat.color.setHex(nearOcean ? 0xbae6fd : 0xfca5a5);
     this.shockwaveMat.opacity = 0.88;
     this.shockwaveRing.visible = true;
     this.shockwaveAge = 0;
 
     // Dramatic graphic gore, blubber chunks, ivory bones & dust/ocean splash fountain!
-    this.emitParticles(this.impactPos, 'mist', 48, 4, 24, 14, 42, 2.2, 5.2, 1.8, 3.6, nearOcean);
-    this.emitParticles(this.impactPos, 'blubber', 46, 8, 34, 18, 48, 0.8, 2.4, 3.2, 6.2, nearOcean);
-    this.emitParticles(this.impactPos, 'bone', 18, 6, 26, 16, 42, 0.9, 1.7, 3.8, 6.5, nearOcean);
-    this.emitParticles(this.impactPos, 'dust', 28, 6, 28, 12, 34, 3.2, 7.5, 2.6, 5.4, nearOcean);
+    this.emitParticles(this.impactPos, 'mist', 48, 4 * s, 24 * s, 14 * s, 42 * s, 2.2 * s, 5.2 * s, 1.8, 3.6, nearOcean);
+    this.emitParticles(this.impactPos, 'blubber', 46, 8 * s, 34 * s, 18 * s, 48 * s, 0.8 * s, 2.4 * s, 3.2, 6.2, nearOcean);
+    this.emitParticles(this.impactPos, 'bone', 18, 6 * s, 26 * s, 16 * s, 42 * s, 0.9 * s, 1.7 * s, 3.8, 6.5, nearOcean);
+    this.emitParticles(this.impactPos, 'dust', 28, 6 * s, 28 * s, 12 * s, 34 * s, 3.2 * s, 7.5 * s, 2.6, 5.4, nearOcean);
 
     this.cameraShake = 1.0;
   }
 
   private impactPetunias(): void {
+    const s = this.impactScale;
     this.potLanded = true;
     this.potGroup.visible = false;
     this.potBubble.visible = false;
     const pImpact = new THREE.Vector3(this.potPos.x, this.potGroundY, this.potPos.z);
-    this.spawnCraterDecal(pImpact.x, pImpact.y, pImpact.z, 4.2, true);
-    this.emitParticles(pImpact, 'pot', 18, 4, 14, 8, 22, 0.45, 0.95, 2.8, 4.8);
-    this.emitParticles(pImpact, 'petal', 14, 2, 10, 5, 16, 0.55, 1.1, 4.2, 7.5);
+    this.spawnCraterDecal(pImpact.x, pImpact.y, pImpact.z, 4.2 * s, true);
+    this.emitParticles(pImpact, 'pot', 18, 4 * s, 14 * s, 8 * s, 22 * s, 0.45 * s, 0.95 * s, 2.8, 4.8);
+    this.emitParticles(pImpact, 'petal', 14, 2 * s, 10 * s, 5 * s, 16 * s, 0.55 * s, 1.1 * s, 4.2, 7.5);
   }
 
   public update(
     dt: number,
-    _cameraPos: THREE.Vector3,
+    cameraPos: THREE.Vector3,
     sampleGroundY: (x: number, z: number) => number
   ): ImprobabilityEventUpdate {
     const out: ImprobabilityEventUpdate = {
@@ -686,7 +713,10 @@ export class ImprobabilityEventManager {
         this.whaleTailPivot.rotation.x = Math.sin(this.elapsed * 14.0) * 0.52;
         this.blowholeMist.scale.setScalar(3.5 + Math.sin(this.elapsed * 8.0) * 1.4);
 
-        this.whaleBubble.position.set(this.whalePos.x, this.whalePos.y + 8.5, this.whalePos.z);
+        const wDist = this.whalePos.distanceTo(cameraPos);
+        const wBubW = THREE.MathUtils.clamp(wDist * 0.16, 16, 95);
+        this.whaleBubble.scale.set(wBubW, wBubW * 0.375, 1);
+        this.whaleBubble.position.set(this.whalePos.x, this.whalePos.y + Math.max(10, wBubW * 0.32), this.whalePos.z);
 
         for (let i = WHALE_THOUGHT_SCHEDULE.length - 1; i >= 0; i--) {
           if (frac >= WHALE_THOUGHT_SCHEDULE[i].frac) {
@@ -696,7 +726,7 @@ export class ImprobabilityEventManager {
                 this.whaleBubbleCtx,
                 this.whaleBubbleTex,
                 WHALE_THOUGHT_SCHEDULE[i].bubble,
-                i >= 3 ? '#ea580c' : '#0284c7'
+                i >= 2 ? '#ea580c' : '#0284c7'
               );
               out.whaleSpokenLine = WHALE_THOUGHT_SCHEDULE[i].spoken;
             }
@@ -717,9 +747,12 @@ export class ImprobabilityEventManager {
         this.potGroup.position.copy(this.potPos);
         this.potGroup.rotation.x += clampedDt * 3.8;
         this.potGroup.rotation.z += clampedDt * 2.7;
-        this.potBubble.position.set(this.potPos.x, this.potPos.y + 5.2, this.potPos.z);
+        const pDist = this.potPos.distanceTo(cameraPos);
+        const pBubW = THREE.MathUtils.clamp(pDist * 0.11, 12, 62);
+        this.potBubble.scale.set(pBubW, pBubW * 0.375, 1);
+        this.potBubble.position.set(this.potPos.x, this.potPos.y + Math.max(5.5, pBubW * 0.3), this.potPos.z);
 
-        if (!this.potSpoke && frac >= 0.34) {
+        if (!this.potSpoke && frac >= 0.50) {
           this.potSpoke = true;
           out.petuniaSpokenLine = 'Oh no, not again.';
         }
@@ -743,7 +776,7 @@ export class ImprobabilityEventManager {
         this.shockwaveAge = -1;
         this.shockwaveRing.visible = false;
       } else {
-        this.shockwaveRing.scale.setScalar(1 + u * 20);
+        this.shockwaveRing.scale.setScalar(this.impactScale * (1 + u * 20));
         this.shockwaveMat.opacity = (1 - u) * (1 - u) * 0.85;
       }
     }

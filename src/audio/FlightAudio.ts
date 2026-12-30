@@ -1036,10 +1036,12 @@ export class FlightAudio {
     this.init();
     if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
     try {
+      // Cancel any stale queued whale/petunia thought so lines NEVER pile up past impact!
+      window.speechSynthesis.cancel();
       const utter = new SpeechSynthesisUtterance(text);
       const bestVoice = this.pickBestBrowserVoice('en-GB', isPetunia ? 'marvin' : 'pilot');
       if (bestVoice) utter.voice = bestVoice;
-      utter.rate = isPetunia ? 0.88 : 1.05;
+      utter.rate = isPetunia ? 0.95 : 1.18;
       utter.pitch = isPetunia ? 0.86 : 1.04;
       utter.volume = 0.94;
       window.speechSynthesis.speak(utter);
@@ -1096,7 +1098,7 @@ export class FlightAudio {
   public playWhaleFallWhistle(durationSec = 7.4): void {
     if (this.paused || !this.ctx || !this.masterGain) return;
     const now = this.ctx.currentTime;
-    const dur = THREE.MathUtils.clamp(durationSec, 3.0, 10.0);
+    const dur = THREE.MathUtils.clamp(durationSec, 3.0, 14.0);
 
     const whistle = this.ctx.createOscillator();
     whistle.type = 'sine';
@@ -1135,6 +1137,14 @@ export class FlightAudio {
    * Graphic multi-layered whale impact splat + seismic crater boom + terracotta pot shatter!
    */
   public playWhaleImpactSplat(): void {
+    // Cut off any remaining whale/petunia dialogue DEAD mid-syllable at impact!
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      try {
+        window.speechSynthesis.cancel();
+      } catch {
+        // ignore cancel errors
+      }
+    }
     if (this.paused || !this.ctx || !this.masterGain) return;
     const now = this.ctx.currentTime;
 

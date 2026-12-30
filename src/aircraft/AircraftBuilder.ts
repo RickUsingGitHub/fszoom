@@ -1550,29 +1550,29 @@ export function buildAircraftRig(config: AircraftConfig): AircraftRig {
       clearcoatRoughness: 0.12,
       envMapIntensity: 1.35
     }));
-    const dashBase = new THREE.Mesh(new THREE.BoxGeometry(1.42, 0.36, 0.28), deckMat);
-    dashBase.position.set(0, -0.10, -0.60);
+    const dashBase = new THREE.Mesh(new THREE.BoxGeometry(1.42, 0.26, 0.28), deckMat);
+    dashBase.position.set(0, -0.22, -0.60);
     cockpitGroup.add(dashBase);
 
     const goldTrim = new THREE.Mesh(new THREE.BoxGeometry(1.46, 0.028, 0.055), goldMat);
-    goldTrim.position.set(0, 0.088, -0.475);
+    goldTrim.position.set(0, -0.085, -0.475);
     glareShieldGroup.add(goldTrim);
 
     // Wide slanted holographic bridge display (DON'T PANIC / Tea Oscilloscope / Marvin Status)
     const displayMat = new THREE.MeshBasicMaterial({ map: instruments.panelTexture });
-    const displayScreen = new THREE.Mesh(new THREE.PlaneGeometry(0.86, 0.43), displayMat);
-    displayScreen.position.set(0, 0.09, -0.53);
-    displayScreen.rotation.x = -0.26;
+    const displayScreen = new THREE.Mesh(new THREE.PlaneGeometry(0.78, 0.34), displayMat);
+    displayScreen.position.set(0, -0.02, -0.52);
+    displayScreen.rotation.x = -0.42;
     cockpitGroup.add(displayScreen);
 
-    const displayGlass = new THREE.Mesh(new THREE.PlaneGeometry(0.86, 0.43), gaugeGlassMat);
-    displayGlass.position.set(0, 0.09, -0.526);
-    displayGlass.rotation.x = -0.26;
+    const displayGlass = new THREE.Mesh(new THREE.PlaneGeometry(0.78, 0.34), gaugeGlassMat);
+    displayGlass.position.set(0, -0.02, -0.516);
+    displayGlass.rotation.x = -0.42;
     cockpitGroup.add(displayGlass);
 
-    const displayFrame = new THREE.Mesh(new THREE.BoxGeometry(0.90, 0.46, 0.03), goldMat);
-    displayFrame.position.set(0, 0.09, -0.55);
-    displayFrame.rotation.x = -0.26;
+    const displayFrame = new THREE.Mesh(new THREE.BoxGeometry(0.82, 0.37, 0.03), goldMat);
+    displayFrame.position.set(0, -0.02, -0.54);
+    displayFrame.rotation.x = -0.42;
     cockpitGroup.add(displayFrame);
 
     // Center Golden Improbability Sphere Joystick
@@ -1606,7 +1606,7 @@ export function buildAircraftRig(config: AircraftConfig): AircraftRig {
 
     // Left-hand Improbability Factor Throttle Lever
     const thrBase = new THREE.Group();
-    thrBase.position.set(-0.38, -0.18, -0.26);
+    thrBase.position.set(-0.36, -0.10, -0.36);
     cockpitGroup.add(thrBase);
     const thrHousing = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.09, 0.24), deckMat);
     const thrSlot = new THREE.Mesh(new THREE.BoxGeometry(0.022, 0.095, 0.18), slotMat);
@@ -1638,7 +1638,7 @@ export function buildAircraftRig(config: AircraftConfig): AircraftRig {
 
     // Nutrimatic Steaming Cup of Tea on left bridge ledge!
     const teaGroup = new THREE.Group();
-    teaGroup.position.set(-0.56, 0.085, -0.45);
+    teaGroup.position.set(-0.48, -0.08, -0.46);
     const mug = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.031, 0.072, 16), whiteKnobMat);
     mug.position.y = 0.036;
     const mugHandle = new THREE.Mesh(new THREE.TorusGeometry(0.018, 0.005, 8, 14, Math.PI), whiteKnobMat);
@@ -1666,7 +1666,7 @@ export function buildAircraftRig(config: AircraftConfig): AircraftRig {
     masterVisual = createSwitch({
       id: 'master_switch',
       label: 'DRIVE 42',
-      pos: [-0.56, -0.05, -0.455],
+      pos: [-0.56, -0.14, -0.455],
       knobMat: yellowKnobMat,
       kind: 'toggle',
       labelColor: '#fde047',
@@ -1675,7 +1675,7 @@ export function buildAircraftRig(config: AircraftConfig): AircraftRig {
     avionicsVisual = createSwitch({
       id: 'avionics_switch',
       label: 'SUB-ETHA',
-      pos: [-0.46, -0.05, -0.455],
+      pos: [-0.46, -0.14, -0.455],
       knobMat: blueKnobMat,
       kind: 'toggle',
       labelColor: '#7dd3fc',
@@ -1684,7 +1684,7 @@ export function buildAircraftRig(config: AircraftConfig): AircraftRig {
     airbrakeVisual = createSwitch({
       id: 'airbrake',
       label: 'DAMPENER',
-      pos: [-0.36, -0.05, -0.455],
+      pos: [-0.36, -0.14, -0.455],
       knobMat: greenKnobMat,
       kind: 'toggle',
       labelColor: '#86efac',
@@ -1693,7 +1693,7 @@ export function buildAircraftRig(config: AircraftConfig): AircraftRig {
 
     // Big Glowing Red/Gold Dome Button: IMPROBABILIZE! (Drop Whale & Petunias!)
     const impBtnMount = new THREE.Group();
-    impBtnMount.position.set(0.24, -0.14, -0.34);
+    impBtnMount.position.set(0.24, -0.06, -0.38);
     impBtnMount.rotation.x = -0.35;
     cockpitGroup.add(impBtnMount);
     const impBezel = new THREE.Mesh(new THREE.CylinderGeometry(0.068, 0.078, 0.028, 22), goldMat);
@@ -1741,8 +1741,8 @@ export function buildAircraftRig(config: AircraftConfig): AircraftRig {
 
     // ==================== ANIMATED 3D MARVIN THE PARANOID ANDROID ====================
     const marvin = new THREE.Group();
-    marvin.position.set(0.46, -0.10, -0.02);
-    marvin.rotation.y = -0.34;
+    marvin.position.set(0.46, -0.06, -0.22);
+    marvin.rotation.y = -0.52;
     cockpitGroup.add(marvin);
 
     // Co-pilot chair back

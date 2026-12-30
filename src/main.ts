@@ -1387,6 +1387,15 @@ class FszoomApp {
     // Aircraft dropdown
     this.selectAircraft.addEventListener('change', () => {
       this.settings.aircraftId = this.selectAircraft.value as AircraftId;
+      // Switching into an aircraft cleanly exits no-plane Superman mode into clickable cockpit mode!
+      if (this.settings.flightMode === 'arms_out') {
+        this.settings.flightMode = 'cockpit_forgiving';
+        this.settings.hideAircraft = false;
+        this.chkHideAircraft.checked = false;
+        this.aircraftRig?.setAircraftVisible(true);
+        this.interactor.setHideAircraft(false);
+        this.syncScenarioWorldObjects();
+      }
       this.syncUiFromSettings();
       this.saveSettings();
       if (this.simRunning) {
@@ -2884,6 +2893,10 @@ class FszoomApp {
 
   private setHideAircraft(hide: boolean): void {
     this.settings.hideAircraft = hide;
+    if (!hide && this.settings.flightMode === 'arms_out' && !this.renderer.xr.isPresenting) {
+      this.settings.flightMode = 'cockpit_forgiving';
+      this.physics.setAircraftAndMode(AIRCRAFT_CONFIGS[this.settings.aircraftId], this.settings.flightMode);
+    }
     this.chkHideAircraft.checked = hide;
     this.aircraftRig?.setAircraftVisible(!this.pureMapView && !hide);
     this.interactor.setHideAircraft(hide);
@@ -4734,15 +4747,14 @@ class FszoomApp {
     this.improbabilityEvents.clear();
 
     const isHogArrival = !aborted && this.settings.aircraftId === 'heart_of_gold';
-    const effArrivalSpeed = isHogArrival ? Math.min(arrivalSpeedMps, 24) : arrivalSpeedMps;
     const s = this.physics.state;
     s.position.set(0, arrivalAltM, 0);
     this._travelEuler.set(0, THREE.MathUtils.degToRad(-headingDeg), 0, 'YXZ');
     s.quaternion.setFromEuler(this._travelEuler);
     this._travelFwd.set(0, 0, -1).applyQuaternion(s.quaternion);
-    s.velocity.copy(this._travelFwd).multiplyScalar(effArrivalSpeed);
-    s.airspeedMps = effArrivalSpeed;
-    s.airspeedKts = effArrivalSpeed * 1.943844;
+    s.velocity.copy(this._travelFwd).multiplyScalar(arrivalSpeedMps);
+    s.airspeedMps = arrivalSpeedMps;
+    s.airspeedKts = arrivalSpeedMps * 1.943844;
     s.altitudeM = arrivalAltM;
     s.altitudeFt = arrivalAltM * 3.28084;
     s.headingDeg = (headingDeg + 360) % 360;
@@ -4826,17 +4838,14 @@ class FszoomApp {
       this.physics.state.position.x,
       this.physics.state.position.z
     ) ?? 0;
-    this.improbabilityEvents.triggerWhaleAndPetunias(
+    const fallSec = this.improbabilityEvents.triggerWhaleAndPetunias(
       this.physics.state.position,
       this.physics.state.quaternion,
+      this.physics.state.velocity,
       this.settings.celestialBody,
       (x, z) => this.world.sampleSurfaceAt(x, z) ?? groundFallback
     );
-    const isLowG =
-      this.settings.celestialBody === 'moon' ||
-      this.settings.celestialBody === 'enceladus' ||
-      this.settings.celestialBody === 'europa';
-    this.audio.playWhaleFallWhistle(isLowG ? 9.0 : 7.4);
+    this.audio.playWhaleFallWhistle(fallSec);
     this.fallbackBannerText = '🐋 Improbability Anomaly! A Sperm Whale & Bowl of Petunias just materialized!';
     this.fallbackBannerTimer = 4.5;
   }

@@ -863,6 +863,13 @@ export class CockpitInteractor {
         return;
       }
 
+      if (this.isFreeLooking && (e.buttons & 7) === 0) {
+        this.isFreeLooking = false;
+        this.mouseLeftDown = false;
+        this.mouseRightDown = false;
+        this.mouseMiddleDown = false;
+      }
+
       if (this.isFreeLooking) {
         if (this.lastHoveredPinIdx !== -1) {
           this.lastHoveredPinIdx = -1;
@@ -884,6 +891,10 @@ export class CockpitInteractor {
         this.lookYaw = this.targetLookYaw;
         this.lookPitch = this.targetLookPitch;
         return;
+      }
+
+      if (this.activeGrabs.has(-1) && (e.buttons & 1) === 0) {
+        this.endGrab(-1);
       }
 
       const mouseGrab = this.activeGrabs.get(-1);
@@ -932,6 +943,15 @@ export class CockpitInteractor {
         this.endGrab(-1);
         if (clickedPinIdx >= 0) this.onPinClick?.(clickedPinIdx);
       }
+    });
+
+    window.addEventListener('pointercancel', () => {
+      this.endGrab(-1);
+      this.isFreeLooking = false;
+      this.mouseLeftDown = false;
+      this.mouseRightDown = false;
+      this.mouseMiddleDown = false;
+      this.leftDownPinIdx = -1;
     });
   }
 
@@ -1933,8 +1953,8 @@ export class CockpitInteractor {
       const kbYaw =
         (this.keysPressed.has('KeyE') ? 1 : 0) - (this.keysPressed.has('KeyQ') ? 1 : 0);
 
-      pitch = kbPitch !== 0 ? kbPitch : this.pathwayAutopilotActive ? 0 : this.mouseArmsPitch * 0.75;
-      roll = kbRoll !== 0 ? kbRoll : this.pathwayAutopilotActive ? 0 : this.mouseArmsRoll * 0.85;
+      pitch = kbPitch;
+      roll = kbRoll;
       yaw = kbYaw;
       if (this.keysPressed.has('Space') || this.keysPressed.has('ShiftLeft')) {
         manualBoost = 1;
@@ -2279,6 +2299,16 @@ export class CockpitInteractor {
     } else {
       this.lastHoveredId = null;
       this.activeStatusHint = '';
+    }
+
+    if (!inVr) {
+      if (this.activeGrabs.has(-1)) {
+        this.domElement.style.cursor = 'grabbing';
+      } else if (hovered) {
+        this.domElement.style.cursor = 'pointer';
+      } else if (this.lastHoveredPinIdx < 0) {
+        this.domElement.style.cursor = '';
+      }
     }
   }
 }
