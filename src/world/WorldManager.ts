@@ -45,6 +45,52 @@ function keyFingerprint(key: string): string {
   return (h >>> 0).toString(36);
 }
 
+// Smooth EGM96 geoid undulation (WGS84 ellipsoid height of 0 m Mean Sea Level)
+// so ocean animations align accurately with Google 3D Tiles water surfaces worldwide.
+const GEOID_CTRL_PTS: ReadonlyArray<[number, number, number]> = [
+  [-33.85, 151.22, 22],   // Sydney
+  [-27.47, 153.40, 40],   // Brisbane / Gold Coast
+  [-16.92, 145.78, 62],   // Cairns / PNG
+  [-37.85, 144.96, 6],    // Melbourne
+  [-42.88, 147.33, -4],   // Hobart
+  [-34.93, 138.60, -6],   // Adelaide
+  [-31.95, 115.86, -28],  // Perth
+  [-12.46, 130.85, 50],   // Darwin
+  [-36.85, 174.76, 30],   // Auckland / NZ
+  [-41.29, 174.78, 16],   // Wellington / South Island NZ
+  [51.50, -0.04, 47],     // UK / English Channel
+  [64.15, -21.94, 65],    // Iceland
+  [43.00, 12.00, 44],     // Continental Europe / Med
+  [37.83, -122.50, -33],  // US West Coast
+  [40.69, -74.03, -32],   // US East Coast
+  [21.31, -157.86, 15],   // Hawaii
+  [35.62, 139.78, 36],    // Japan / Tokyo
+  [8.00, 78.00, -95],     // India / Sri Lanka
+  [-33.92, 18.42, 30],    // South Africa
+  [-33.45, -71.60, 20],   // Chile / West South America
+  [-14.20, -38.50, -10]   // Brazil / Atlantic South America
+];
+
+function estimateGeoidUndulationM(latDeg: number, lonDeg: number): number {
+  const latR = THREE.MathUtils.degToRad(latDeg);
+  const lonR = THREE.MathUtils.degToRad(lonDeg);
+  const sLat = Math.sin(latR);
+  const cLat = Math.cos(latR);
+  let wSum = 0;
+  let vSum = 0;
+  for (let i = 0; i < GEOID_CTRL_PTS.length; i++) {
+    const [pLat, pLon, val] = GEOID_CTRL_PTS[i];
+    const pLatR = THREE.MathUtils.degToRad(pLat);
+    const pLonR = THREE.MathUtils.degToRad(pLon);
+    const cosAng = Math.max(-1, Math.min(1, sLat * Math.sin(pLatR) + cLat * Math.cos(pLatR) * Math.cos(lonR - pLonR)));
+    const ang = Math.acos(cosAng);
+    const w = Math.exp(-(ang * ang) / 0.012) + 0.0001;
+    wSum += w;
+    vSum += w * val;
+  }
+  return THREE.MathUtils.clamp(vSum / Math.max(1e-6, wSum), -105, 85);
+}
+
 function isKeyQuotaExhaustedToday(apiKey: string): boolean {
   try {
     const raw = localStorage.getItem(QUOTA_STORAGE_KEY);
@@ -899,6 +945,7 @@ export class WorldManager {
     this.currentOriginLat = options.lat;
     this.currentOriginLon = options.lon;
     this.currentBaseElevM = options.baseElevationM;
+    this.waterTileUniforms.uSeaLevelY.value = this.computeSeaLevelY();
     const sig = `${apiKey}|${options.lat.toFixed(5)}|${options.lon.toFixed(5)}|${options.baseElevationM}|${options.tilesQuality}`;
 
     if (sig === this.lastLoadSignature && (this.tilesRenderer || !apiKey)) {
@@ -1107,7 +1154,7 @@ export class WorldManager {
                 side: std.side,
                 fog: true
               });
-              basic.customProgramCacheKey = () => 'fszoom_tile_water_v2';
+              basic.customProgramCacheKey = () => 'fszoom_tile_water_v3';
               basic.onBeforeCompile = (shader) => {
                 Object.assign(shader.uniforms, this.waterTileUniforms);
                 shader.vertexShader = shader.vertexShader
@@ -1142,12 +1189,16 @@ uniform float uWaterAltFade;`
                     `vec3 outgoingLight = reflectedLight.indirectDiffuse;
 if (uWaterEnabled > 0.5 && uWaterAltFade > 0.01) {
   vec3 fN = normalize(cross(dFdx(vTileWorldPos), dFdy(vTileWorldPos)));
-  float flatMask = smoothstep(0.92, 0.985, abs(fN.y));
+  vec3 localUp = normalize(vec3(vTileWorldPos.x, 6371000.0 + vTileWorldPos.y, vTileWorldPos.z));
+  float flatMask = smoothstep(0.90, 0.975, abs(dot(fN, localUp)));
   if (flatMask > 0.01) {
     vec3 rawCol = clamp(diffuseColor.rgb / max(diffuse, vec3(0.08)), 0.0, 1.0);
     float horizD2 = dot(vTileWorldPos.xz, vTileWorldPos.xz);
     float curvedSeaY = uSeaLevelY - horizD2 / 12742000.0;
-    float seaLevelMask = 1.0 - smoothstep(6.0, 14.0, abs(vTileWorldPos.y - curvedSeaY));
+    float dy = vTileWorldPos.y - curvedSeaY;
+    float aboveSeaMask = 1.0 - smoothstep(10.0, 22.0, max(0.0, dy));
+    float belowSeaMask = 1.0 - smoothstep(45.0, 95.0, max(0.0, -dy));
+    float seaLevelMask = aboveSeaMask * belowSeaMask;
     float blueDom = rawCol.b - rawCol.r;
     float cyanDom = min(rawCol.g, rawCol.b) - rawCol.r;
     float notFoliage = 1.0 - smoothstep(0.012, 0.045, rawCol.g - rawCol.b);
@@ -1915,11 +1966,15 @@ if (uWaterEnabled > 0.5 && uWaterAltFade > 0.01) {
     }
   }
 
+  private computeSeaLevelY(): number {
+    return estimateGeoidUndulationM(this.currentOriginLat, this.currentOriginLon) - this.currentBaseElevM;
+  }
+
   public recenterGoogleOrigin(lat: number, lon: number, baseElevationM = 0): void {
     this.currentOriginLat = lat;
     this.currentOriginLon = lon;
     this.currentBaseElevM = baseElevationM;
-    this.waterTileUniforms.uSeaLevelY.value = -baseElevationM;
+    this.waterTileUniforms.uSeaLevelY.value = this.computeSeaLevelY();
     this.lastLoadSignature = `${this.currentApiKey}|${lat.toFixed(5)}|${lon.toFixed(5)}|${baseElevationM}|${this.currentQuality}`;
     if (this.reorientationPlugin && this.tilesRenderer && this.tilesRenderer.root) {
       const latRad = THREE.MathUtils.degToRad(lat);
@@ -1995,7 +2050,7 @@ if (uWaterEnabled > 0.5 && uWaterAltFade > 0.01) {
       this.horizonSkirtUniforms.uTime.value = this.elapsedTime;
     }
     this.waterTileUniforms.uWaterTime.value = this.elapsedTime;
-    this.waterTileUniforms.uSeaLevelY.value = -this.currentBaseElevM;
+    this.waterTileUniforms.uSeaLevelY.value = this.computeSeaLevelY();
     this.waterTileUniforms.uWaterAltFade.value = 1.0 - THREE.MathUtils.smoothstep(altM, 16000, 34000);
     this.camera.getWorldPosition(this._waterCamPos);
     this.waterTileUniforms.uWaterCamPos.value.copy(this._waterCamPos);
