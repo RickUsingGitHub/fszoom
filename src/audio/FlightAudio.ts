@@ -1,6 +1,11 @@
 import * as THREE from 'three';
 import { AircraftConfig, FlightState } from '../types';
-import { AmbientAtcContext, AtcRole, buildAmbientAtcExchange } from './AtcChatter';
+import {
+  AmbientAtcContext,
+  AtcRole,
+  buildAmbientAtcExchange,
+  buildHeartOfGoldExchange
+} from './AtcChatter';
 
 export type { AtcRole };
 
@@ -55,6 +60,7 @@ export class FlightAudio {
   private stallGain: GainNode | null = null;
 
   private isProp = true;
+  private isHeartOfGold = false;
   private initialized = false;
   private paused = false;
   private atcEnabled = true;
@@ -291,8 +297,12 @@ export class FlightAudio {
 
   public configureAircraft(config: AircraftConfig): void {
     this.isProp = config.propeller;
+    this.isHeartOfGold = config.id === 'heart_of_gold';
     if (!this.engineOsc || !this.engineOsc2) return;
-    if (this.isProp) {
+    if (this.isHeartOfGold) {
+      this.engineOsc.type = 'sine';
+      this.engineOsc2.type = 'triangle';
+    } else if (this.isProp) {
       this.engineOsc.type = 'sawtooth';
       this.engineOsc2.type = 'triangle';
     } else {
@@ -551,6 +561,12 @@ export class FlightAudio {
   }
 
   private pickNeuralVoice(role: AtcRole, locationId: string): { voice: string; rate: string; lang: string } {
+    if (role === 'marvin') {
+      return { voice: 'en-GB-RyanNeural', rate: '-12%', lang: 'en-GB' };
+    }
+    if (role === 'eddie') {
+      return { voice: 'en-US-AndrewNeural', rate: '+8%', lang: 'en-US' };
+    }
     const spin = this.speakerSpin;
     if (role === 'carrier') {
       const voices = ['en-US-BrianNeural', 'en-US-ChristopherNeural'];
@@ -771,6 +787,8 @@ export class FlightAudio {
       else if (this.currentIsUk && /^(en-gb|en-ie|en-au)/i.test(v.lang)) s += 14;
 
       if (role === 'approach' && femaleHintRe.test(name)) s += 16;
+      if (role === 'marvin' && /^(en-gb|en-au)/i.test(v.lang) && maleHintRe.test(name)) s += 28;
+      if (role === 'eddie' && maleHintRe.test(name)) s += 16;
       if ((role === 'tower' || role === 'carrier' || role === 'pilot' || role === 'pilot2') && maleHintRe.test(name)) {
         s += 14;
       }
@@ -803,19 +821,31 @@ export class FlightAudio {
         const utter = new SpeechSynthesisUtterance(item.text);
         const bestVoice = this.pickBestBrowserVoice(lang, item.role);
         if (bestVoice) utter.voice = bestVoice;
-        // Keep pitch strictly at 1.0 on browser speechSynthesis to prevent metallic pitch-shift artifacts!
-        utter.rate = item.role === 'carrier' ? 1.04 : 1.01;
-        utter.pitch = 1.0;
+        const isBridgeVoice = item.role === 'marvin' || item.role === 'eddie';
+        if (item.role === 'marvin') {
+          utter.rate = 0.84;
+          utter.pitch = 0.78;
+        } else if (item.role === 'eddie') {
+          utter.rate = 1.12;
+          utter.pitch = 1.08;
+        } else {
+          utter.rate = item.role === 'carrier' ? 1.04 : 1.01;
+          utter.pitch = 1.0;
+        }
         utter.volume = 0.95;
 
         this.isAtcSpeaking = true;
-        this.playRadioSquelch('ptt', item.forceInMenu);
-        if (this.ctx && this.radioCarrierGain) {
-          this.radioCarrierGain.gain.setTargetAtTime(0.024, this.ctx.currentTime, 0.03);
+        if (item.role === 'eddie') {
+          this.playDoorSighChime();
+        } else if (!isBridgeVoice) {
+          this.playRadioSquelch('ptt', item.forceInMenu);
+          if (this.ctx && this.radioCarrierGain) {
+            this.radioCarrierGain.gain.setTargetAtTime(0.024, this.ctx.currentTime, 0.03);
+          }
         }
 
         const finish = () => {
-          this.playRadioSquelch('tail', item.forceInMenu);
+          if (!isBridgeVoice) this.playRadioSquelch('tail', item.forceInMenu);
           resolve();
         };
         utter.onend = finish;
@@ -954,10 +984,248 @@ export class FlightAudio {
     if (this.paused || !this.atcEnabled || !this.initialized || this.atcBusy || this.isTourGuideSpeaking) return;
     this.atcCooldown -= dt;
     if (this.atcCooldown > 0) return;
-    this.atcCooldown = 22 + Math.random() * 16;
+    this.atcCooldown = ctx.isHeartOfGold ? 18 + Math.random() * 14 : 22 + Math.random() * 16;
 
-    const exchange = buildAmbientAtcExchange(ctx);
+    const exchange = ctx.isHeartOfGold ? buildHeartOfGoldExchange(ctx) : buildAmbientAtcExchange(ctx);
     this.speakAtcExchange(exchange);
+  }
+
+  private playDoorSighChime(): void {
+    if (this.paused || !this.ctx || !this.masterGain) return;
+    const now = this.ctx.currentTime;
+    const notes = [523.25, 659.25];
+    notes.forEach((f, i) => {
+      if (!this.ctx || !this.masterGain) return;
+      const o = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      o.type = 'sine';
+      o.frequency.setValueAtTime(f, now + i * 0.09);
+      g.gain.setValueAtTime(0.001, now + i * 0.09);
+      g.gain.linearRampToValueAtTime(0.11, now + i * 0.09 + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.001, now + i * 0.09 + 0.22);
+      o.connect(g);
+      g.connect(this.masterGain);
+      o.start(now + i * 0.09);
+      o.stop(now + i * 0.09 + 0.24);
+    });
+  }
+
+  public speakMarvin(text: string, force = false): void {
+    if (!force && (this.paused || !this.guideVoiceEnabled)) return;
+    this.init();
+    if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+    try {
+      if (force) window.speechSynthesis.cancel();
+      const utter = new SpeechSynthesisUtterance(text);
+      const bestVoice = this.pickBestBrowserVoice('en-GB', 'marvin');
+      if (bestVoice) utter.voice = bestVoice;
+      utter.rate = 0.84;
+      utter.pitch = 0.78;
+      utter.volume = 0.96;
+      this.isTourGuideSpeaking = true;
+      utter.onend = () => { this.isTourGuideSpeaking = false; };
+      utter.onerror = () => { this.isTourGuideSpeaking = false; };
+      window.speechSynthesis.speak(utter);
+    } catch {
+      this.isTourGuideSpeaking = false;
+    }
+  }
+
+  public speakWhaleThought(text: string, isPetunia = false): void {
+    if (this.paused || !this.guideVoiceEnabled) return;
+    this.init();
+    if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+    try {
+      const utter = new SpeechSynthesisUtterance(text);
+      const bestVoice = this.pickBestBrowserVoice('en-GB', isPetunia ? 'marvin' : 'pilot');
+      if (bestVoice) utter.voice = bestVoice;
+      utter.rate = isPetunia ? 0.88 : 1.05;
+      utter.pitch = isPetunia ? 0.86 : 1.04;
+      utter.volume = 0.94;
+      window.speechSynthesis.speak(utter);
+    } catch {
+      // ignore speech errors
+    }
+  }
+
+  /**
+   * BBC Radiophonic Workshop-style Infinite Improbability Drive jump SFX:
+   * Bubbling quantum arpeggio + sweeping phase shimmer + crystalline "Normality Restored" bell chord!
+   */
+  public playImprobabilityJump(): void {
+    if (this.paused || !this.ctx || !this.masterGain) return;
+    const now = this.ctx.currentTime;
+    const notes = [261.6, 392.0, 523.3, 440.0, 659.3, 587.3, 880.0, 1046.5, 784.0, 1318.5];
+    notes.forEach((f, idx) => {
+      if (!this.ctx || !this.masterGain) return;
+      const t0 = now + idx * 0.085;
+      const osc = this.ctx.createOscillator();
+      osc.type = idx % 2 === 0 ? 'triangle' : 'sine';
+      osc.frequency.setValueAtTime(f * (0.94 + Math.random() * 0.14), t0);
+      osc.frequency.exponentialRampToValueAtTime(f * 1.12, t0 + 0.09);
+      const g = this.ctx.createGain();
+      g.gain.setValueAtTime(0.001, t0);
+      g.gain.linearRampToValueAtTime(0.16, t0 + 0.015);
+      g.gain.exponentialRampToValueAtTime(0.001, t0 + 0.24);
+      osc.connect(g);
+      g.connect(this.masterGain);
+      osc.start(t0);
+      osc.stop(t0 + 0.26);
+    });
+
+    // Shimmering "Normality Restored" bell chord
+    [523.25, 659.25, 783.99, 1046.5].forEach((f) => {
+      if (!this.ctx || !this.masterGain) return;
+      const bell = this.ctx.createOscillator();
+      const bg = this.ctx.createGain();
+      bell.type = 'sine';
+      bell.frequency.setValueAtTime(f, now + 0.92);
+      bg.gain.setValueAtTime(0.001, now + 0.92);
+      bg.gain.linearRampToValueAtTime(0.11, now + 0.96);
+      bg.gain.exponentialRampToValueAtTime(0.001, now + 2.25);
+      bell.connect(bg);
+      bg.connect(this.masterGain);
+      bell.start(now + 0.92);
+      bell.stop(now + 2.3);
+    });
+  }
+
+  /**
+   * Classic comedic descending Doppler whistle + mournful resonant whale moan!
+   */
+  public playWhaleFallWhistle(durationSec = 7.4): void {
+    if (this.paused || !this.ctx || !this.masterGain) return;
+    const now = this.ctx.currentTime;
+    const dur = THREE.MathUtils.clamp(durationSec, 3.0, 10.0);
+
+    const whistle = this.ctx.createOscillator();
+    whistle.type = 'sine';
+    whistle.frequency.setValueAtTime(820, now);
+    whistle.frequency.exponentialRampToValueAtTime(155, now + dur);
+    const wg = this.ctx.createGain();
+    wg.gain.setValueAtTime(0.001, now);
+    wg.gain.linearRampToValueAtTime(0.085, now + 0.6);
+    wg.gain.linearRampToValueAtTime(0.11, now + dur * 0.85);
+    wg.gain.exponentialRampToValueAtTime(0.001, now + dur);
+    whistle.connect(wg);
+    wg.connect(this.masterGain);
+    whistle.start(now);
+    whistle.stop(now + dur + 0.05);
+
+    // Mournful deep whale song moan
+    const moan = this.ctx.createOscillator();
+    moan.type = 'triangle';
+    moan.frequency.setValueAtTime(165, now + 0.8);
+    moan.frequency.exponentialRampToValueAtTime(92, now + 2.9);
+    const mg = this.ctx.createGain();
+    mg.gain.setValueAtTime(0.001, now + 0.8);
+    mg.gain.linearRampToValueAtTime(0.12, now + 1.4);
+    mg.gain.exponentialRampToValueAtTime(0.001, now + 3.1);
+    const mlp = this.ctx.createBiquadFilter();
+    mlp.type = 'lowpass';
+    mlp.frequency.value = 340;
+    moan.connect(mlp);
+    mlp.connect(mg);
+    mg.connect(this.masterGain);
+    moan.start(now + 0.8);
+    moan.stop(now + 3.2);
+  }
+
+  /**
+   * Graphic multi-layered whale impact splat + seismic crater boom + terracotta pot shatter!
+   */
+  public playWhaleImpactSplat(): void {
+    if (this.paused || !this.ctx || !this.masterGain) return;
+    const now = this.ctx.currentTime;
+
+    // 1. Massive seismic crater sub-boom
+    const sub = this.ctx.createOscillator();
+    sub.type = 'sine';
+    sub.frequency.setValueAtTime(52, now);
+    sub.frequency.exponentialRampToValueAtTime(18, now + 0.72);
+    const subG = this.ctx.createGain();
+    subG.gain.setValueAtTime(0.75, now);
+    subG.gain.exponentialRampToValueAtTime(0.005, now + 0.78);
+    sub.connect(subG);
+    subG.connect(this.masterGain);
+    sub.start(now);
+    sub.stop(now + 0.82);
+
+    // 2. Wet resonant bandpass splatter burst
+    const dur = 0.85;
+    const buf = this.ctx.createBuffer(1, Math.floor(this.ctx.sampleRate * dur), this.ctx.sampleRate);
+    const ch = buf.getChannelData(0);
+    for (let i = 0; i < ch.length; i++) {
+      const t = i / ch.length;
+      const env = Math.sin(Math.min(1, t * 24) * Math.PI * 0.5) * Math.pow(1 - t, 1.3);
+      ch[i] = (Math.random() * 2 - 1) * env;
+    }
+    const splat = this.ctx.createBufferSource();
+    splat.buffer = buf;
+    const bp = this.ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.Q.value = 1.4;
+    bp.frequency.setValueAtTime(980, now);
+    bp.frequency.exponentialRampToValueAtTime(190, now + dur);
+    const sg = this.ctx.createGain();
+    sg.gain.setValueAtTime(0.58, now);
+    sg.gain.exponentialRampToValueAtTime(0.008, now + dur);
+    splat.connect(bp);
+    bp.connect(sg);
+    sg.connect(this.masterGain);
+    splat.start(now);
+
+    // 3. Squelchy pitch-drop crunch
+    const squelch = this.ctx.createOscillator();
+    squelch.type = 'sawtooth';
+    squelch.frequency.setValueAtTime(240, now);
+    squelch.frequency.exponentialRampToValueAtTime(42, now + 0.32);
+    const sqLp = this.ctx.createBiquadFilter();
+    sqLp.type = 'lowpass';
+    sqLp.frequency.setValueAtTime(750, now);
+    sqLp.frequency.exponentialRampToValueAtTime(110, now + 0.32);
+    const sqG = this.ctx.createGain();
+    sqG.gain.setValueAtTime(0.32, now);
+    sqG.gain.exponentialRampToValueAtTime(0.005, now + 0.35);
+    squelch.connect(sqLp);
+    sqLp.connect(sqG);
+    sqG.connect(this.masterGain);
+    squelch.start(now);
+    squelch.stop(now + 0.38);
+
+    // 4. Delayed terracotta pot shatter tink-crash (~0.35s after whale)
+    const pt = now + 0.35;
+    const potBuf = this.ctx.createBuffer(1, Math.floor(this.ctx.sampleRate * 0.28), this.ctx.sampleRate);
+    const pch = potBuf.getChannelData(0);
+    for (let i = 0; i < pch.length; i++) {
+      const t = i / pch.length;
+      pch[i] = (Math.random() * 2 - 1) * Math.pow(1 - t, 2.5);
+    }
+    const potSrc = this.ctx.createBufferSource();
+    potSrc.buffer = potBuf;
+    const hp = this.ctx.createBiquadFilter();
+    hp.type = 'highpass';
+    hp.frequency.value = 1850;
+    const pg = this.ctx.createGain();
+    pg.gain.setValueAtTime(0.38, pt);
+    pg.gain.exponentialRampToValueAtTime(0.004, pt + 0.28);
+    potSrc.connect(hp);
+    hp.connect(pg);
+    pg.connect(this.masterGain);
+    potSrc.start(pt);
+    [2150, 2940, 3420].forEach((f, idx) => {
+      if (!this.ctx || !this.masterGain) return;
+      const tink = this.ctx.createOscillator();
+      const tg = this.ctx.createGain();
+      tink.type = 'triangle';
+      tink.frequency.setValueAtTime(f, pt + idx * 0.045);
+      tg.gain.setValueAtTime(0.09, pt + idx * 0.045);
+      tg.gain.exponentialRampToValueAtTime(0.001, pt + idx * 0.045 + 0.14);
+      tink.connect(tg);
+      tg.connect(this.masterGain);
+      tink.start(pt + idx * 0.045);
+      tink.stop(pt + idx * 0.045 + 0.16);
+    });
   }
 
   public playThunder(): void {
@@ -1217,7 +1485,19 @@ export class FlightAudio {
       return;
     }
 
-    if (isCranking && !state.engineRunning) {
+    if (this.isHeartOfGold) {
+      // Smooth futuristic Heart of Gold Quantum Improbability Hum (subtle Brownian wobble!)
+      const wobble = Math.sin(now * 3.1) * 4.5 + Math.cos(now * 7.3) * 2.2;
+      const baseFreq = state.afterburnerActive ? 148 + rpm * 120 : 62 + rpm * 86;
+      this.engineOsc.frequency.setTargetAtTime(baseFreq + wobble, now, 0.08);
+      this.engineOsc2.frequency.setTargetAtTime(baseFreq * 1.498 - wobble * 0.5, now, 0.08);
+      this.engineSubOsc.frequency.setTargetAtTime(baseFreq * 0.5, now, 0.08);
+      this.engineFilter.frequency.setTargetAtTime(state.afterburnerActive ? 1450 : 480 + rpm * 420, now, 0.1);
+      const humGain = state.engineRunning
+        ? (state.afterburnerActive ? 0.18 : 0.065 + rpm * 0.095) * engScale
+        : 0;
+      this.engineGain.gain.setTargetAtTime(humGain, now, 0.08);
+    } else if (isCranking && !state.engineRunning) {
       // Rhythmic starter motor chug-chug-chug!
       const chug = 0.55 + 0.45 * Math.sin(now * 28);
       this.engineOsc.frequency.setTargetAtTime(28 + chug * 16, now, 0.03);

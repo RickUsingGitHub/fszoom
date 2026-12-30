@@ -195,15 +195,18 @@ export class FlightDynamics {
     } else {
       // Launch at healthy, energetic cruise speed with slight positive pitch trim for instant 1G level flight!
       const isSupermanLaunch = this.mode === 'arms_out' && supermanMode;
+      const isHogLaunch = this.config.id === 'heart_of_gold' && !isSupermanLaunch;
       const cruiseLaunchKts = Math.min(this.config.cruiseSpeedKts * 0.96, 340);
       const initSpeedMps = isSupermanLaunch
         ? startHovering
           ? 0
           : 1000 / 3.6
+        : isHogLaunch
+        ? 55 // ~200 km/h smooth level sightseeing glide across any planet/moon
         : this.mode === 'arms_out'
         ? this.config.armsCruiseSpeedMps
         : cruiseLaunchKts / MPS_TO_KTS;
-      this._tmpEuler.set(isSupermanLaunch ? 0 : THREE.MathUtils.degToRad(1.4), headingRad, 0, 'YXZ');
+      this._tmpEuler.set(isSupermanLaunch || isHogLaunch ? 0 : THREE.MathUtils.degToRad(1.4), headingRad, 0, 'YXZ');
       this.state.quaternion.setFromEuler(this._tmpEuler);
       this._vForward.set(0, 0, -1).applyQuaternion(this.state.quaternion);
       this.state.velocity.copy(this._vForward).multiplyScalar(initSpeedMps);
@@ -211,11 +214,11 @@ export class FlightDynamics {
       this.state.onGround = false;
       this.wasOnGround = false;
       this.state.engineRunning = !isSupermanLaunch;
-      this.state.engineRpmNorm = isSupermanLaunch ? 0 : 0.84;
+      this.state.engineRpmNorm = isSupermanLaunch ? 0 : isHogLaunch ? 0.35 : 0.84;
       controls.pitch = 0;
       controls.roll = 0;
       controls.yaw = 0;
-      controls.throttle = 0.78;
+      controls.throttle = isHogLaunch ? 0.22 : 0.78;
       controls.mixture = 1.0;
       controls.flaps = 0;
       controls.gearDown = !this.config.hasRetractableGear;
@@ -246,6 +249,11 @@ export class FlightDynamics {
 
     if (this.mode === 'arms_out' && armsInput) {
       this.stepArmsOut(clampedDt, armsInput, groundHeightM, weather);
+      return;
+    }
+
+    if (this.config.id === 'heart_of_gold') {
+      this.stepImprobabilityDrive(clampedDt, controls, groundHeightM, weather);
       return;
     }
 
@@ -385,6 +393,142 @@ export class FlightDynamics {
       groundHeightM,
       s.onGround ? g / 9.81 : Math.max(0.0, thrustAccel / 9.81)
     );
+  }
+
+  /**
+   * Infinite Improbability Drive anti-gravity propulsion (Heart of Gold):
+   * Works identically and effortlessly across Earth, Moon, Mars, Titan, Enceladus & Europa!
+   * Zero stalls, zero blackout/redout, silky hover-to-4,500 km/h overdrive.
+   */
+  private stepImprobabilityDrive(
+    dt: number,
+    controls: ControlInputs,
+    groundHeightM: number,
+    weather?: LiveWeatherState
+  ): void {
+    const s = this.state;
+    const cfg = this.config;
+    const localG =
+      this.celestialBody === 'earth' ? GRAVITY : PLANET_CONFIGS[this.celestialBody].gravityMps2;
+
+    s.warnings.length = 0;
+    s.cautions.length = 0;
+    s.engineRunning = controls.masterSwitch;
+    s.engineCranking = false;
+    const overdrive = s.engineRunning && !controls.airbrake && controls.throttle > 0.84;
+    s.afterburnerActive = overdrive;
+    s.fuelPct = 100; // Runs on Brownian motion & a hot cup of tea!
+
+    const rpmTarget = s.engineRunning
+      ? controls.airbrake
+        ? 0.14
+        : 0.14 + controls.throttle * (overdrive ? 1.1 : 0.88)
+      : 0;
+    s.engineRpmNorm = THREE.MathUtils.lerp(s.engineRpmNorm, rpmTarget, 1 - Math.exp(-dt * 5.0));
+
+    // Smooth 3D attitude (zero adverse yaw, effortless hover turns)
+    this._euler.setFromQuaternion(s.quaternion, 'YXZ');
+    const maxPitch = THREE.MathUtils.degToRad(78);
+    const maxRoll = THREE.MathUtils.degToRad(68);
+    const newPitchRaw = this._euler.x + controls.pitch * 1.65 * dt;
+    let newRoll = this._euler.z - controls.roll * 2.1 * dt;
+    if (Math.abs(controls.roll) < 0.04) {
+      newRoll = THREE.MathUtils.lerp(newRoll, 0, 1 - Math.exp(-dt * 2.8));
+    }
+    const bankTurnRate = Math.sin(newRoll) * 0.95;
+    const directYawRate = -controls.yaw * 1.45;
+    const newYaw = this._euler.y + (bankTurnRate + directYawRate) * dt;
+
+    let newPitch = THREE.MathUtils.clamp(newPitchRaw, -maxPitch, maxPitch);
+    newRoll = THREE.MathUtils.clamp(newRoll, -maxRoll, maxRoll);
+
+    if (s.onGround) {
+      newPitch = THREE.MathUtils.lerp(newPitch, Math.max(0, newPitch * 0.3), 1 - Math.exp(-dt * 9));
+      newRoll = THREE.MathUtils.lerp(newRoll, 0, 1 - Math.exp(-dt * 10));
+    }
+
+    this._tmpEuler.set(newPitch, newYaw, newRoll, 'YXZ');
+    s.quaternion.setFromEuler(this._tmpEuler);
+
+    // Anti-gravity Inertial Dampener envelope
+    const hovering = !s.engineRunning || controls.airbrake || controls.throttle <= 0.05;
+    let targetSpeed = 0;
+    if (s.engineRunning && !hovering) {
+      if (controls.throttle <= 0.84) {
+        const u = (controls.throttle - 0.05) / 0.79;
+        // Exponential curve: silky slow sightseeing (0–200 km/h) up to 420 m/s (~1,512 km/h)
+        targetSpeed = Math.pow(Math.max(0, u), 1.85) * 420;
+      } else {
+        const u = (controls.throttle - 0.84) / 0.16;
+        targetSpeed = THREE.MathUtils.lerp(420, 1250, THREE.MathUtils.clamp(u, 0, 1));
+      }
+    }
+
+    this._vForward.set(0, 0, -1).applyQuaternion(s.quaternion);
+
+    if (!s.engineRunning) {
+      // Master Drive OFF: gentle 0.35× local gravity drift (never a brutal crash!)
+      s.velocity.y -= localG * 0.35 * dt;
+      const airDamp = Math.exp(-dt * 0.4);
+      s.velocity.x *= airDamp;
+      s.velocity.z *= airDamp;
+      s.cautions.push('IMPROBABILITY FIELD OFF');
+    } else {
+      this._vTargetVel.copy(this._vForward).multiplyScalar(targetSpeed);
+      if (controls.throttle < 0.14 && !s.onGround && !controls.airbrake) {
+        // Fine vertical hover climb/descent for effortless lunar/Mars pad landings & whale watching
+        this._vTargetVel.y += controls.pitch * 28;
+      }
+      if (weather && this.celestialBody === 'earth' && weather.turbulence > 0.25 && targetSpeed > 40) {
+        const t = this.turbClock;
+        this._vTargetVel.y += Math.sin(t * 2.1) * weather.turbulence * 0.65;
+      }
+      const dampRate = controls.airbrake ? 5.0 : 2.8;
+      const alpha = 1 - Math.exp(-dt * dampRate);
+      s.velocity.lerp(this._vTargetVel, alpha);
+
+      if (overdrive) {
+        s.cautions.push('IMPROBABILITY OVERDRIVE · 2^276,709:1');
+      } else if (hovering || targetSpeed < 8) {
+        s.cautions.push("ANTI-GRAV HOVER · DON'T PANIC");
+      } else {
+        s.cautions.push(`IMPROBABILITY DRIVE · ${this.celestialBody.toUpperCase()}`);
+      }
+    }
+
+    const prevVy = s.velocity.y;
+    const prevVh = Math.hypot(s.velocity.x, s.velocity.z);
+    s.position.addScaledVector(s.velocity, dt);
+
+    const minY = groundHeightM + cfg.gearHeightM;
+    if (s.position.y <= minY + 0.05) {
+      s.position.y = minY;
+      if (!this.wasOnGround && prevVy < -0.15) {
+        this.justTouchedDown = true;
+        this.lastTouchdownVSpeedMps = Math.abs(prevVy);
+        this.lastTouchdownHSpeedMps = prevVh;
+      }
+      s.onGround = true;
+      if (s.velocity.y < 0) s.velocity.y = 0;
+      const friction = Math.exp(-dt * (controls.parkingBrake ? 14 : 6.0));
+      s.velocity.x *= friction;
+      s.velocity.z *= friction;
+    } else {
+      s.onGround = false;
+    }
+    this.wasOnGround = s.onGround;
+
+    s.stalled = false;
+    s.overspeed = false;
+    s.flapOverspeed = false;
+    s.gearWarning = false;
+    s.crashed = false;
+    s.blackoutAlpha = 0;
+    s.redoutAlpha = 0;
+    s.aoaDeg = 0;
+    s.slipDeg = 0;
+
+    this.updateDerivedMetrics(groundHeightM, s.onGround ? localG / GRAVITY : 1.0);
   }
 
   private stepArmsOut(

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 
-export type AircraftId = 'cessna172' | 'fighter' | 'bushplane';
+export type AircraftId = 'cessna172' | 'fighter' | 'bushplane' | 'heart_of_gold';
 
 export type AircraftModelStyle = 'pbr' | 'glb';
 
@@ -160,7 +160,9 @@ export interface InteractiveControl {
     | 'vr_seat_up'
     | 'vr_seat_down'
     | 'vr_guide_next'
-    | 'vr_guide_close';
+    | 'vr_guide_close'
+    | 'improbability_btn'
+    | 'marvin_copilot';
   label: string;
   kind: InteractiveControlKind;
   mesh: THREE.Object3D;

@@ -2,7 +2,11 @@ import * as THREE from 'three';
 import { Scheduler } from '3d-tiles-renderer';
 import { AIRCRAFT_CONFIGS, LOCATION_PRESETS, LOCATION_REGIONS } from './aircraft/aircraftConfigs';
 import { AircraftRig, buildAircraftRig } from './aircraft/AircraftBuilder';
-import { loadBuiltInAircraftGlb, loadCustomAircraftGlb } from './aircraft/GlbAircraftLoader';
+import {
+  hasBuiltInAircraftGlb,
+  loadBuiltInAircraftGlb,
+  loadCustomAircraftGlb
+} from './aircraft/GlbAircraftLoader';
 import { FlightAudio } from './audio/FlightAudio';
 import { CockpitInteractor, DesktopCameraPreset } from './input/CockpitInteractor';
 import { VoiceEngineMic } from './input/VoiceEngineMic';
@@ -65,6 +69,8 @@ import { CourseTelemetry, SkyCourseManager } from './world/SkyCourseManager';
 import { OpsEventStatus, SpecialOpsManager } from './world/SpecialOpsManager';
 import { SpeedLinesEffect } from './world/SpeedLinesEffect';
 import { WarpCutsceneEffect } from './world/WarpCutsceneEffect';
+import { ImprobabilityEventManager } from './world/ImprobabilityEventManager';
+import { MarvinContext, pickMarvinRemark } from './audio/AtcChatter';
 import {
   fetchTerrainElevationM,
   ResolvedDestination,
@@ -614,6 +620,9 @@ class FszoomApp {
   private scenicCamMode: ScenicCamMode = 'cockpit';
   private speedLines: SpeedLinesEffect;
   private warpCutscene: WarpCutsceneEffect;
+  private improbabilityEvents: ImprobabilityEventManager;
+  private marvinFollowupTimer = 0;
+  private marvinFollowupContext: MarvinContext | null = null;
   private plaidAudioTriggered = false;
   private vrVignetteMesh: THREE.Mesh;
   private vrVignetteMat: THREE.MeshBasicMaterial;
@@ -738,6 +747,9 @@ class FszoomApp {
   private btnGotoGo = document.getElementById('btn-goto-go') as HTMLButtonElement;
   private btnWhereAmI = document.getElementById('btn-where-am-i') as HTMLButtonElement;
   private btnPlaceFacts = document.getElementById('btn-place-facts') as HTMLButtonElement;
+  private cogImprobRow = document.getElementById('cog-improb-row');
+  private btnDropWhale = document.getElementById('btn-drop-whale') as HTMLButtonElement | null;
+  private btnAskMarvin = document.getElementById('btn-ask-marvin') as HTMLButtonElement | null;
   private guideCard = document.getElementById('guide-card')!;
   private guideBadge = document.getElementById('guide-badge')!;
   private guideTitle = document.getElementById('guide-title')!;
@@ -1085,6 +1097,10 @@ class FszoomApp {
     this.interactor.xrRig.add(this.speedLines.root);
     this.warpCutscene = new WarpCutsceneEffect();
     this.interactor.xrRig.add(this.warpCutscene.root);
+    this.improbabilityEvents = new ImprobabilityEventManager();
+    this.scene.add(this.improbabilityEvents.root);
+    this.interactor.onImprobabilityTrigger = () => this.triggerImprobabilityWhaleDrop(true);
+    this.interactor.onMarvinInteract = () => this.triggerMarvinChat('poke');
     this.interactor.setVrActionHooks({
       onToggleHideAircraft: () => this.setHideAircraft(!this.settings.hideAircraft),
       onTogglePureMapView: () => this.setPureMapView(!this.pureMapView),
@@ -1385,6 +1401,8 @@ class FszoomApp {
           ? 11.4
           : this.settings.aircraftId === 'bushplane'
           ? 10.4
+          : this.settings.aircraftId === 'heart_of_gold'
+          ? 14.0
           : 10.8;
       this.btnLoadGlb.disabled = true;
       this.btnLoadGlb.textContent = 'Loading…';
@@ -2029,6 +2047,16 @@ class FszoomApp {
       this.closeCogMenu();
       void this.handleInterestingFacts();
     });
+    this.btnDropWhale?.addEventListener('click', () => {
+      if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+      this.closeCogMenu();
+      this.triggerImprobabilityWhaleDrop(true);
+    });
+    this.btnAskMarvin?.addEventListener('click', () => {
+      if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+      this.closeCogMenu();
+      this.triggerMarvinChat('poke');
+    });
     this.btnGuideClose.addEventListener('click', () => {
       this.guideCard.classList.add('hidden');
       this.audio.stopTourGuide();
@@ -2136,6 +2164,32 @@ class FszoomApp {
         ) {
           this.setHideAircraft(!this.settings.hideAircraft);
         }
+      } else if (
+        e.code === 'KeyJ' &&
+        !e.repeat &&
+        !e.metaKey &&
+        !e.ctrlKey &&
+        !e.altKey &&
+        this.settings.aircraftId === 'heart_of_gold' &&
+        this.simRunning &&
+        this.menuModal.classList.contains('hidden') &&
+        this.pathwayBuilderModal.classList.contains('hidden') &&
+        this.helpModal.classList.contains('hidden')
+      ) {
+        this.triggerImprobabilityWhaleDrop(true);
+      } else if (
+        e.code === 'KeyM' &&
+        !e.repeat &&
+        !e.metaKey &&
+        !e.ctrlKey &&
+        !e.altKey &&
+        this.settings.aircraftId === 'heart_of_gold' &&
+        this.simRunning &&
+        this.menuModal.classList.contains('hidden') &&
+        this.pathwayBuilderModal.classList.contains('hidden') &&
+        this.helpModal.classList.contains('hidden')
+      ) {
+        this.triggerMarvinChat('poke');
       } else if (e.code === 'KeyN' && !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey) {
         if (
           this.simRunning &&
@@ -2175,7 +2229,10 @@ class FszoomApp {
         ? 'F/A-18 Hornet — Supersonic carrier jet with HOTAS stick/throttle, holographic HUD, afterburner, speedbrake, and retractable gear.'
         : this.settings.aircraftId === 'bushplane'
         ? 'Carbon Cub STOL — Backcountry bush plane with Garmin G3X Touch glass EFIS, floor stick, oversized tundra tires, and 32 kt stall speed.'
+        : this.settings.aircraftId === 'heart_of_gold'
+        ? "Heart of Gold — Infinite Improbability Drive starship! Zero-stall anti-gravity across every planet & moon, animated 3D Marvin co-pilot, and falling Sperm Whales & Petunias!"
         : 'Cessna 172 Skyhawk — Classic yoke trainer with analog six-pack instruments, flaps, fuel mixture, and 122 kt cruise.';
+    this.cogImprobRow?.classList.toggle('hidden', this.settings.aircraftId !== 'heart_of_gold');
 
     document.querySelectorAll('#model-style-switcher .model-style-btn').forEach((el) => {
       el.classList.toggle(
@@ -2996,7 +3053,7 @@ class FszoomApp {
     const loadSeq = ++this.glbLoadSeq;
     if (this.customGlbModel) {
       this.aircraftRig.setCustomExteriorModel(this.customGlbModel, 'custom_upload');
-    } else if (this.settings.aircraftModelStyle === 'glb') {
+    } else if (this.settings.aircraftModelStyle === 'glb' && hasBuiltInAircraftGlb(cfg.id)) {
       const rigRef = this.aircraftRig;
       void loadBuiltInAircraftGlb(cfg.id)
         .then((glbGroup) => {
@@ -3031,6 +3088,9 @@ class FszoomApp {
     this.physics.setAircraftAndMode(cfg, this.settings.flightMode);
     this.audio.configureAircraft(cfg);
     this.updateModeHudLabels();
+    if (this.simRunning && cfg.id === 'heart_of_gold') {
+      this.triggerMarvinChat('launch', false);
+    }
   }
 
   private disposeCustomGlb(): void {
@@ -3843,7 +3903,7 @@ class FszoomApp {
         this.resetFlight(this.renderer.xr.isPresenting);
         break;
       case 'cycle_aircraft': {
-        const order: AircraftId[] = ['cessna172', 'fighter', 'bushplane'];
+        const order: AircraftId[] = ['cessna172', 'fighter', 'bushplane', 'heart_of_gold'];
         const next = order[(order.indexOf(this.settings.aircraftId) + 1) % order.length];
         this.settings.aircraftId = next;
         this.saveSettings();
@@ -4595,15 +4655,23 @@ class FszoomApp {
 
     this.audio.init();
     const isInterplanetary = (dest.body ?? 'earth') !== this.settings.celestialBody;
-    if (startInfo.totalKm >= 40) {
-      this.audio.playSonicBoom();
+    const isHog = this.settings.aircraftId === 'heart_of_gold';
+    if (isHog) {
+      this.audio.playImprobabilityJump();
+      this.audio.speakMarvin(pickMarvinRemark('jump'), true);
+    } else {
+      if (startInfo.totalKm >= 40) {
+        this.audio.playSonicBoom();
+      }
+      this.speakTravelVoice(
+        isInterplanetary
+          ? `Engaging Ludicrous Speed to ${dest.name}! Hang on!`
+          : `Course locked for ${dest.name}, ${Math.round(startInfo.totalKm)} kilometres. Hold on!`
+      );
     }
-    this.speakTravelVoice(
-      isInterplanetary
-        ? `Engaging Ludicrous Speed to ${dest.name}! Hang on!`
-        : `Course locked for ${dest.name}, ${Math.round(startInfo.totalKm)} kilometres. Hold on!`
-    );
-    this.fallbackBannerText = isInterplanetary
+    this.fallbackBannerText = isHog
+      ? `🛸 Infinite Improbability Drive → ${dest.name} (2^276,709 : 1)`
+      : isInterplanetary
       ? `🚀 Launching toward ${dest.name} — Preparing for Ludicrous Speed!`
       : `🚀 Super-Superman → ${dest.name} (${Math.round(startInfo.totalKm)} km)`;
     this.fallbackBannerTimer = 2.8;
@@ -4663,15 +4731,18 @@ class FszoomApp {
     // Zero-quota globe recenter at destination!
     this.world.recenterGoogleOrigin(lat, lon, dest.baseElevationM);
     this.world.resetGroundSample();
+    this.improbabilityEvents.clear();
 
+    const isHogArrival = !aborted && this.settings.aircraftId === 'heart_of_gold';
+    const effArrivalSpeed = isHogArrival ? Math.min(arrivalSpeedMps, 24) : arrivalSpeedMps;
     const s = this.physics.state;
     s.position.set(0, arrivalAltM, 0);
     this._travelEuler.set(0, THREE.MathUtils.degToRad(-headingDeg), 0, 'YXZ');
     s.quaternion.setFromEuler(this._travelEuler);
     this._travelFwd.set(0, 0, -1).applyQuaternion(s.quaternion);
-    s.velocity.copy(this._travelFwd).multiplyScalar(arrivalSpeedMps);
-    s.airspeedMps = arrivalSpeedMps;
-    s.airspeedKts = arrivalSpeedMps * 1.943844;
+    s.velocity.copy(this._travelFwd).multiplyScalar(effArrivalSpeed);
+    s.airspeedMps = effArrivalSpeed;
+    s.airspeedKts = effArrivalSpeed * 1.943844;
     s.altitudeM = arrivalAltM;
     s.altitudeFt = arrivalAltM * 3.28084;
     s.headingDeg = (headingDeg + 360) % 360;
@@ -4715,10 +4786,17 @@ class FszoomApp {
     this.refreshEnvironment(true);
 
     if (!aborted) {
-      this.audio.playGateChime(4, true);
-      this.speakTravelVoice(`Arrived at ${dest.name}.`);
-      this.fallbackBannerText = `✅ Arrived at ${dest.name}!`;
-      this.fallbackBannerTimer = 4.0;
+      if (isHogArrival) {
+        this.audio.playImprobabilityJump();
+        this.triggerImprobabilityWhaleDrop(false);
+        this.fallbackBannerText = `🐋 Arrived at ${dest.name}! Wait... what is THAT falling?!`;
+        this.fallbackBannerTimer = 5.0;
+      } else {
+        this.audio.playGateChime(4, true);
+        this.speakTravelVoice(`Arrived at ${dest.name}.`);
+        this.fallbackBannerText = `✅ Arrived at ${dest.name}!`;
+        this.fallbackBannerTimer = 4.0;
+      }
     } else {
       this.fallbackBannerText = 'Travel stopped — resuming free flight';
       this.fallbackBannerTimer = 3.0;
@@ -4732,9 +4810,43 @@ class FszoomApp {
     });
   }
 
+  private triggerMarvinChat(context: MarvinContext, force = true): void {
+    const line = pickMarvinRemark(context);
+    this.audio.speakMarvin(line, force);
+    this.fallbackBannerText = `🤖 Marvin: "${line}"`;
+    this.fallbackBannerTimer = 5.5;
+  }
+
+  private triggerImprobabilityWhaleDrop(playJumpSfx = true): void {
+    this.audio.init();
+    if (playJumpSfx) {
+      this.audio.playImprobabilityJump();
+    }
+    const groundFallback = this.world.sampleSurfaceAt(
+      this.physics.state.position.x,
+      this.physics.state.position.z
+    ) ?? 0;
+    this.improbabilityEvents.triggerWhaleAndPetunias(
+      this.physics.state.position,
+      this.physics.state.quaternion,
+      this.settings.celestialBody,
+      (x, z) => this.world.sampleSurfaceAt(x, z) ?? groundFallback
+    );
+    const isLowG =
+      this.settings.celestialBody === 'moon' ||
+      this.settings.celestialBody === 'enceladus' ||
+      this.settings.celestialBody === 'europa';
+    this.audio.playWhaleFallWhistle(isLowG ? 9.0 : 7.4);
+    this.fallbackBannerText = '🐋 Improbability Anomaly! A Sperm Whale & Bowl of Petunias just materialized!';
+    this.fallbackBannerTimer = 4.5;
+  }
+
   private resetFlight(launchVr = false): void {
     this.clearGuideAndPins();
     this.warpCutscene.hide();
+    this.improbabilityEvents.clear();
+    this.marvinFollowupTimer = 0;
+    this.marvinFollowupContext = null;
     this.plaidAudioTriggered = false;
     if (this.superTravel.active) {
       this.superTravel.abort();
@@ -4888,6 +5000,10 @@ class FszoomApp {
       this.aircraftRig.root.position.copy(this.physics.state.position);
       this.aircraftRig.root.quaternion.copy(this.physics.state.quaternion);
     }
+    if (this.settings.aircraftId === 'heart_of_gold' && this.simRunning) {
+      const b = this.settings.celestialBody;
+      this.triggerMarvinChat(b === 'earth' ? 'launch' : b, false);
+    }
   }
 
   private tick(_time?: number, xrFrame?: XRFrame): void {
@@ -4960,7 +5076,10 @@ class FszoomApp {
             0,
             1
           );
+          const isHogWarp = this.settings.aircraftId === 'heart_of_gold';
           this.speedLines.update(dt, tf.speedMps, !this.pureMapView && !tf.isInterplanetary, travelBoost);
+          const samePlanetHogFlash =
+            !tf.isInterplanetary && isHogWarp && (tf.progress < 0.18 || tf.progress > 0.86);
           if (tf.isInterplanetary) {
             this.warpCutscene.update(dt, this.camera.position, {
               active: !this.pureMapView && tf.warpIntensity > 0.005,
@@ -4968,16 +5087,34 @@ class FszoomApp {
               plaidMix: tf.plaidMix,
               flash: tf.warpFlash,
               fromBody: tf.fromBody,
-              targetBody: tf.targetBody
+              targetBody: tf.targetBody,
+              improbabilityMode: isHogWarp
             });
             if (tf.plaidMix > 0.25 && !this.plaidAudioTriggered) {
               this.plaidAudioTriggered = true;
-              this.audio.playLudicrousPlaidWarp();
+              if (isHogWarp) this.audio.playImprobabilityJump();
+              else this.audio.playLudicrousPlaidWarp();
             }
             if (tf.cutsceneBanner) {
-              this.fallbackBannerText = tf.cutsceneBanner;
+              this.fallbackBannerText = isHogWarp
+                ? '🛸 INFINITE IMPROBABILITY DRIVE · 2^276,709 : 1'
+                : tf.cutsceneBanner;
               this.fallbackBannerTimer = 0.5;
             }
+          } else if (samePlanetHogFlash) {
+            const flashAmt =
+              tf.progress < 0.18
+                ? Math.sin((tf.progress / 0.18) * Math.PI)
+                : Math.sin(((tf.progress - 0.86) / 0.14) * Math.PI);
+            this.warpCutscene.update(dt, this.camera.position, {
+              active: !this.pureMapView && flashAmt > 0.04,
+              intensity: flashAmt * 0.72,
+              plaidMix: flashAmt * 0.88,
+              flash: flashAmt * 0.35,
+              fromBody: tf.fromBody,
+              targetBody: tf.targetBody,
+              improbabilityMode: true
+            });
           } else {
             this.warpCutscene.hide();
           }
@@ -5230,6 +5367,7 @@ class FszoomApp {
           locationId: this.settings.locationId,
           cityLabel: this.getCityDisplayName(),
           celestialBody: this.settings.celestialBody,
+          isHeartOfGold: this.settings.aircraftId === 'heart_of_gold',
           isAustralia: Boolean(activePreset?.isAustralia),
           isUk: Boolean(activePreset?.isUk),
           isGoogleTiles: this.world.isUsingGoogleTiles,
@@ -5240,6 +5378,39 @@ class FszoomApp {
           callsigns: this.lastTrafficSummary.callsigns,
           onCarrier: this.lastOpsStatus.onCarrierDeck
         });
+
+        // Update falling Sperm Whale & Bowl of Petunias graphic event!
+        const impRes = this.improbabilityEvents.update(
+          dt,
+          this.camera.position,
+          (x, z) => this.world.sampleSurfaceAt(x, z) ?? groundY
+        );
+        if (impRes.whaleSpokenLine) {
+          this.audio.speakWhaleThought(impRes.whaleSpokenLine, false);
+        }
+        if (impRes.petuniaSpokenLine) {
+          this.audio.speakWhaleThought(impRes.petuniaSpokenLine, true);
+        }
+        if (impRes.whaleImpactJustHappened) {
+          this.audio.playWhaleImpactSplat();
+          this.fallbackBannerText = '💥 WHALE IMPACT! Ground did NOT want to be friends.';
+          this.fallbackBannerTimer = 4.5;
+          this.marvinFollowupTimer = 1.7;
+          this.marvinFollowupContext = 'whale_splat';
+        }
+        if (impRes.cameraShake > 0.01 && !this.renderer.xr.isPresenting) {
+          const amp = impRes.cameraShake * 0.14;
+          this.interactor.xrRig.position.x += (Math.random() - 0.5) * amp;
+          this.interactor.xrRig.position.y += (Math.random() - 0.5) * amp;
+        }
+        if (this.marvinFollowupTimer > 0 && this.marvinFollowupContext) {
+          this.marvinFollowupTimer -= dt;
+          if (this.marvinFollowupTimer <= 0) {
+            const ctx = this.marvinFollowupContext;
+            this.marvinFollowupContext = null;
+            this.triggerMarvinChat(ctx, false);
+          }
+        }
         }
       }
 

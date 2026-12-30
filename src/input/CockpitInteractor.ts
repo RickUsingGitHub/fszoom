@@ -115,6 +115,8 @@ export class CockpitInteractor {
   private onVrWristBadgeRaycast?: (raycaster: THREE.Raycaster) => boolean;
   private onVrTerrainPinTrigger?: (raycaster: THREE.Raycaster, handIndex: number) => boolean;
   private onVrTerrainPinHover?: (raycaster: THREE.Raycaster | null) => void;
+  public onImprobabilityTrigger: (() => void) | null = null;
+  public onMarvinInteract: (() => void) | null = null;
   private vrPathwaySpeedAccum = 0;
   private vrPathwayAglAccum = 0;
   private vrPathwaySpeedHapticAccum = 0;
@@ -1181,6 +1183,18 @@ export class CockpitInteractor {
       if (handIndex >= 0) this.pulseHaptics(handIndex, 0.45, 24);
       return;
     }
+    if (control.id === 'improbability_btn') {
+      this.onImprobabilityTrigger?.();
+      this.onControlClickAudio?.('switch');
+      if (handIndex >= 0) this.pulseHaptics(handIndex, 0.72, 48);
+      return;
+    }
+    if (control.id === 'marvin_copilot') {
+      this.onMarvinInteract?.();
+      this.onControlClickAudio?.('switch');
+      if (handIndex >= 0) this.pulseHaptics(handIndex, 0.38, 28);
+      return;
+    }
 
     if (control.kind === 'toggle' || control.kind === 'detent') {
       this.pendingActions.push({ control, phase: 'click' });
@@ -1699,7 +1713,7 @@ export class CockpitInteractor {
     if (this.keysPressed.has('KeyT')) controls.trim = Math.min(1, controls.trim + dt * 0.5);
     if (this.keysPressed.has('KeyY')) controls.trim = Math.max(-1, controls.trim - dt * 0.5);
     if (this.keysPressed.has('KeyU')) controls.mixture = Math.min(1, controls.mixture + dt * 0.6);
-    if (this.keysPressed.has('KeyJ')) controls.mixture = Math.max(0, controls.mixture - dt * 0.6);
+    if (this.keysPressed.has('KeyJ') && config.id !== 'heart_of_gold') controls.mixture = Math.max(0, controls.mixture - dt * 0.6);
 
     controls.brakes = this.keysPressed.has('KeyB') ? 1 : 0;
     const starterTapped = this.consumeOneShotKey('KeyI');
@@ -1726,7 +1740,7 @@ export class CockpitInteractor {
       controls.parkingBrake = !controls.parkingBrake;
       this.onControlClickAudio?.('switch');
     }
-    if (this.consumeOneShotKey('KeyM')) {
+    if (this.consumeOneShotKey('KeyM') && config.id !== 'heart_of_gold') {
       controls.masterSwitch = !controls.masterSwitch;
       this.onControlClickAudio?.('switch');
     }

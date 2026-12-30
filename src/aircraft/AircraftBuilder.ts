@@ -222,6 +222,7 @@ export function buildAircraftRig(config: AircraftConfig): AircraftRig {
 
   const isCessnaMat = config.id === 'cessna172';
   const isFighterMat = config.id === 'fighter';
+  const isHogMat = config.id === 'heart_of_gold';
 
   const darkMetal = trackEnv(new THREE.MeshStandardMaterial({
     color: 0x242c37,
@@ -296,14 +297,27 @@ export function buildAircraftRig(config: AircraftConfig): AircraftRig {
   const bodyMat = trackEnv(new THREE.MeshPhysicalMaterial({
     map: livery.map,
     bumpMap: livery.bump,
-    bumpScale: isFighterMat ? 0.008 : 0.006,
+    bumpScale: isFighterMat ? 0.008 : isHogMat ? 0.003 : 0.006,
     roughnessMap: livery.roughness,
-    roughness: isFighterMat ? 0.52 : 0.34,
-    metalness: isFighterMat ? 0.36 : isCessnaMat ? 0.16 : 0.10,
-    clearcoat: isFighterMat ? 0.22 : 0.85,
-    clearcoatRoughness: isFighterMat ? 0.42 : 0.12,
-    envMapIntensity: 1.3
+    roughness: isFighterMat ? 0.52 : isHogMat ? 0.14 : 0.34,
+    metalness: isFighterMat ? 0.36 : isHogMat ? 0.25 : isCessnaMat ? 0.16 : 0.10,
+    clearcoat: isFighterMat ? 0.22 : isHogMat ? 1.0 : 0.85,
+    clearcoatRoughness: isFighterMat ? 0.42 : isHogMat ? 0.06 : 0.12,
+    envMapIntensity: isHogMat ? 1.55 : 1.3
   }));
+  const goldMat = trackEnv(new THREE.MeshStandardMaterial({
+    color: 0xfbbf24,
+    roughness: 0.22,
+    metalness: 0.86,
+    envMapIntensity: 1.6
+  }));
+  const marvinSilverMat = trackEnv(new THREE.MeshStandardMaterial({
+    color: 0xcbd5e1,
+    roughness: 0.28,
+    metalness: 0.78,
+    envMapIntensity: 1.35
+  }));
+  const improbCoreMat = new THREE.MeshBasicMaterial({ color: 0xfef08a });
   const glassMat = trackEnv(new THREE.MeshPhysicalMaterial({
     color: isFighterMat ? 0xc2e7ff : 0xb8e2ff,
     transparent: true,
@@ -348,6 +362,15 @@ export function buildAircraftRig(config: AircraftConfig): AircraftRig {
   let compassCard: THREE.Mesh | null = null;
   let strobeClock = 0;
 
+  // Heart of Gold / Marvin animated references
+  let marvinHeadPivot: THREE.Group | null = null;
+  const marvinEyeMats: THREE.MeshBasicMaterial[] = [];
+  let improbGyroOuter: THREE.Mesh | null = null;
+  let improbGyroInner: THREE.Mesh | null = null;
+  const teaSteamPuffs: THREE.Mesh[] = [];
+  const improbGlowDiscs: THREE.MeshBasicMaterial[] = [];
+  let improbClock = 0;
+
   // Animated cockpit controls
   let yokeColumn: THREE.Group | null = null;
   let yokeWheel: THREE.Group | null = null;
@@ -368,6 +391,7 @@ export function buildAircraftRig(config: AircraftConfig): AircraftRig {
   const isCessna = config.id === 'cessna172';
   const isFighter = config.id === 'fighter';
   const isBush = config.id === 'bushplane';
+  const isHeartOfGold = config.id === 'heart_of_gold';
 
   // Exact point-to-point structural strut builder so NO pillar or wing strut can ever float or disconnect!
   const makeStrutBetween = (
@@ -549,8 +573,8 @@ export function buildAircraftRig(config: AircraftConfig): AircraftRig {
   };
 
   // ==================== SHARED CABIN TUB (WIDE ENOUGH SO ZERO CONTROLS TOUCH WALLS!) ====================
-  // Inner cabin wall half-widths: Cessna ±0.68m, Fighter ±0.56m, Bush ±0.56m
-  const innerHalfW = isCessna ? 0.68 : 0.56;
+  // Inner cabin wall half-widths: Cessna ±0.68m, Fighter ±0.56m, Bush ±0.56m, Heart of Gold ±0.72m
+  const innerHalfW = isHeartOfGold ? 0.72 : isCessna ? 0.68 : 0.56;
   const wallThick = 0.07;
 
   const floor = new THREE.Mesh(new THREE.BoxGeometry((innerHalfW + wallThick) * 2, 0.05, 1.56), darkMetal);
@@ -596,7 +620,7 @@ export function buildAircraftRig(config: AircraftConfig): AircraftRig {
   cockpitGroup.add(glareShieldGroup);
 
   // Classic 3D Magnetic Standby Wet Compass mounted on top of the glareshield (Cessna & Bush Plane)
-  if (!isFighter) {
+  if (!isFighter && !isHeartOfGold) {
     const compHousing = new THREE.Group();
     compHousing.position.set(isCessna ? -0.02 : 0, isCessna ? 0.39 : 0.38, -0.57);
     const compBody = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.04, 0.052, 16), gripMat);
@@ -1512,6 +1536,285 @@ export function buildAircraftRig(config: AircraftConfig): AircraftRig {
     windshield.position.set(0, 0.52, -0.465);
     windshield.rotation.x = -0.54;
     cockpitGroup.add(windshield);
+  } else if (isHeartOfGold) {
+    // =========================================================================
+    // 4) HEART OF GOLD — Panoramic White Ceramic & Gold Starship Bridge
+    //    Zero front pillars · Animated 3D Marvin co-pilot · Nutrimatic Tea Cup!
+    // =========================================================================
+    // Ceramic white lower wrap deck & gleaming golden trim strip
+    const deckMat = trackEnv(new THREE.MeshPhysicalMaterial({
+      color: 0xf1f5f9,
+      roughness: 0.22,
+      metalness: 0.14,
+      clearcoat: 0.9,
+      clearcoatRoughness: 0.12,
+      envMapIntensity: 1.35
+    }));
+    const dashBase = new THREE.Mesh(new THREE.BoxGeometry(1.42, 0.36, 0.28), deckMat);
+    dashBase.position.set(0, -0.10, -0.60);
+    cockpitGroup.add(dashBase);
+
+    const goldTrim = new THREE.Mesh(new THREE.BoxGeometry(1.46, 0.028, 0.055), goldMat);
+    goldTrim.position.set(0, 0.088, -0.475);
+    glareShieldGroup.add(goldTrim);
+
+    // Wide slanted holographic bridge display (DON'T PANIC / Tea Oscilloscope / Marvin Status)
+    const displayMat = new THREE.MeshBasicMaterial({ map: instruments.panelTexture });
+    const displayScreen = new THREE.Mesh(new THREE.PlaneGeometry(0.86, 0.43), displayMat);
+    displayScreen.position.set(0, 0.09, -0.53);
+    displayScreen.rotation.x = -0.26;
+    cockpitGroup.add(displayScreen);
+
+    const displayGlass = new THREE.Mesh(new THREE.PlaneGeometry(0.86, 0.43), gaugeGlassMat);
+    displayGlass.position.set(0, 0.09, -0.526);
+    displayGlass.rotation.x = -0.26;
+    cockpitGroup.add(displayGlass);
+
+    const displayFrame = new THREE.Mesh(new THREE.BoxGeometry(0.90, 0.46, 0.03), goldMat);
+    displayFrame.position.set(0, 0.09, -0.55);
+    displayFrame.rotation.x = -0.26;
+    cockpitGroup.add(displayFrame);
+
+    // Center Golden Improbability Sphere Joystick
+    const stickMount = new THREE.Group();
+    stickMount.position.set(0, -0.26, -0.24);
+    cockpitGroup.add(stickMount);
+    const stickBase = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.09, 0.05, 18), deckMat);
+    stickMount.add(stickBase);
+    stickPivot = new THREE.Group();
+    stickPivot.position.y = 0.025;
+    const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.011, 0.015, 0.24, 12), chromeMat);
+    shaft.position.y = 0.12;
+    const orbGrip = new THREE.Mesh(new THREE.SphereGeometry(0.036, 18, 16), goldMat);
+    orbGrip.position.y = 0.25;
+    const orbRing = new THREE.Mesh(new THREE.TorusGeometry(0.044, 0.005, 8, 24), improbCoreMat);
+    orbRing.rotation.x = Math.PI / 2;
+    orbRing.position.y = 0.25;
+    stickPivot.add(shaft, orbGrip, orbRing);
+    stickMount.add(stickPivot);
+    const hitStick = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.34, 0.16), new THREE.MeshBasicMaterial({ visible: false }));
+    hitStick.position.y = 0.17;
+    stickMount.add(hitStick);
+    registerInteractive({
+      id: 'flight_stick',
+      label: 'Improbability Control Orb',
+      kind: 'axes2d',
+      mesh: hitStick,
+      highlightMeshes: [orbGrip, shaft],
+      getStatus: (_c, s) => `Pitch ${s.pitchDeg.toFixed(0)}° · Bank ${s.rollDeg.toFixed(0)}°`
+    });
+
+    // Left-hand Improbability Factor Throttle Lever
+    const thrBase = new THREE.Group();
+    thrBase.position.set(-0.38, -0.18, -0.26);
+    cockpitGroup.add(thrBase);
+    const thrHousing = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.09, 0.24), deckMat);
+    const thrSlot = new THREE.Mesh(new THREE.BoxGeometry(0.022, 0.095, 0.18), slotMat);
+    thrBase.add(thrHousing, thrSlot);
+    throttlePivot = new THREE.Group();
+    throttlePivot.position.y = 0.02;
+    const tArm = new THREE.Mesh(new THREE.CylinderGeometry(0.009, 0.009, 0.17, 10), chromeMat);
+    tArm.position.y = 0.085;
+    const tKnob = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.075, 16), goldMat);
+    tKnob.rotation.z = Math.PI / 2;
+    tKnob.position.y = 0.17;
+    throttlePivot.add(tArm, tKnob);
+    thrBase.add(throttlePivot);
+    const tLbl = makeLabelPlate('FACTOR', '#fde047', 0.095);
+    tLbl.position.set(0, 0.048, 0.105);
+    tLbl.rotation.x = -Math.PI / 2 + 0.18;
+    thrBase.add(tLbl);
+    const hitThr = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.24, 0.24), new THREE.MeshBasicMaterial({ visible: false }));
+    hitThr.position.y = 0.11;
+    thrBase.add(hitThr);
+    registerInteractive({
+      id: 'throttle',
+      label: 'Improbability Factor Throttle',
+      kind: 'slider',
+      mesh: hitThr,
+      highlightMeshes: [tKnob],
+      getStatus: (c) => (c.throttle > 0.84 ? `OVERDRIVE ${Math.round(c.throttle * 100)}% (2^276,709:1)` : `Drive ${Math.round(c.throttle * 100)}%`)
+    });
+
+    // Nutrimatic Steaming Cup of Tea on left bridge ledge!
+    const teaGroup = new THREE.Group();
+    teaGroup.position.set(-0.56, 0.085, -0.45);
+    const mug = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.031, 0.072, 16), whiteKnobMat);
+    mug.position.y = 0.036;
+    const mugHandle = new THREE.Mesh(new THREE.TorusGeometry(0.018, 0.005, 8, 14, Math.PI), whiteKnobMat);
+    mugHandle.rotation.z = -Math.PI / 2;
+    mugHandle.position.set(-0.036, 0.036, 0);
+    const teaLiquid = new THREE.Mesh(
+      new THREE.CircleGeometry(0.031, 16),
+      new THREE.MeshBasicMaterial({ color: 0x92400e })
+    );
+    teaLiquid.rotation.x = -Math.PI / 2;
+    teaLiquid.position.y = 0.068;
+    teaGroup.add(mug, mugHandle, teaLiquid);
+    for (let i = 0; i < 3; i++) {
+      const puff = new THREE.Mesh(
+        new THREE.SphereGeometry(0.016 + i * 0.005, 8, 8),
+        new THREE.MeshBasicMaterial({ color: 0xf8fafc, transparent: true, opacity: 0.35, depthWrite: false })
+      );
+      puff.position.set((i - 1) * 0.008, 0.095 + i * 0.035, 0);
+      teaGroup.add(puff);
+      teaSteamPuffs.push(puff);
+    }
+    cockpitGroup.add(teaGroup);
+
+    // Bridge switches (Drive 42 Master, Sub-Etha Avionics, Inertial Dampener)
+    masterVisual = createSwitch({
+      id: 'master_switch',
+      label: 'DRIVE 42',
+      pos: [-0.56, -0.05, -0.455],
+      knobMat: yellowKnobMat,
+      kind: 'toggle',
+      labelColor: '#fde047',
+      getStatus: (c) => `Improbability Field: ${c.masterSwitch ? 'ONLINE' : 'OFF'}`
+    });
+    avionicsVisual = createSwitch({
+      id: 'avionics_switch',
+      label: 'SUB-ETHA',
+      pos: [-0.46, -0.05, -0.455],
+      knobMat: blueKnobMat,
+      kind: 'toggle',
+      labelColor: '#7dd3fc',
+      getStatus: (c) => `Sub-Etha Sens-O-Matic: ${c.avionicsSwitch ? 'ON' : 'OFF'}`
+    });
+    airbrakeVisual = createSwitch({
+      id: 'airbrake',
+      label: 'DAMPENER',
+      pos: [-0.36, -0.05, -0.455],
+      knobMat: greenKnobMat,
+      kind: 'toggle',
+      labelColor: '#86efac',
+      getStatus: (c) => `Inertial Dampener Hover: ${c.airbrake ? 'HOLDING' : 'AUTO'}`
+    });
+
+    // Big Glowing Red/Gold Dome Button: IMPROBABILIZE! (Drop Whale & Petunias!)
+    const impBtnMount = new THREE.Group();
+    impBtnMount.position.set(0.24, -0.14, -0.34);
+    impBtnMount.rotation.x = -0.35;
+    cockpitGroup.add(impBtnMount);
+    const impBezel = new THREE.Mesh(new THREE.CylinderGeometry(0.068, 0.078, 0.028, 22), goldMat);
+    const impDome = new THREE.Mesh(
+      new THREE.SphereGeometry(0.052, 20, 14, 0, Math.PI * 2, 0, Math.PI / 2),
+      new THREE.MeshPhysicalMaterial({
+        color: 0xef4444,
+        emissive: 0x991b1b,
+        emissiveIntensity: 0.75,
+        roughness: 0.16,
+        clearcoat: 1.0
+      })
+    );
+    impDome.position.y = 0.012;
+    const impLbl = makeLabelPlate("DON'T PANIC", '#fef08a', 0.115);
+    impLbl.position.set(0, 0.022, 0.088);
+    impLbl.rotation.x = -Math.PI / 2;
+    impBtnMount.add(impBezel, impDome, impLbl);
+    const impHit = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.085, 0.085, 0.12, 16),
+      new THREE.MeshBasicMaterial({ visible: false })
+    );
+    impHit.position.y = 0.03;
+    impBtnMount.add(impHit);
+    registerInteractive({
+      id: 'improbability_btn',
+      label: 'IMPROBABILIZE! (Drop Whale & Petunias)',
+      kind: 'toggle',
+      mesh: impHit,
+      highlightMeshes: [impDome, impBezel],
+      getStatus: () => 'Click to trigger a Sperm Whale & Bowl of Petunias!'
+    });
+
+    // Left wall Seat Height Up/Down buttons
+    createSeatAdjusterPanel([-0.71, -0.02, -0.20], 1);
+
+    // Subtle open panoramic wraparound bubble glass (zero front pillars!)
+    const domeGlass = new THREE.Mesh(
+      new THREE.SphereGeometry(0.95, 28, 16, 0, Math.PI * 2, 0, Math.PI * 0.56),
+      glassMat
+    );
+    domeGlass.scale.set(1.0, 0.85, 1.35);
+    domeGlass.position.set(0, 0.06, -0.08);
+    cockpitGroup.add(domeGlass);
+
+    // ==================== ANIMATED 3D MARVIN THE PARANOID ANDROID ====================
+    const marvin = new THREE.Group();
+    marvin.position.set(0.46, -0.10, -0.02);
+    marvin.rotation.y = -0.34;
+    cockpitGroup.add(marvin);
+
+    // Co-pilot chair back
+    const mSeat = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.44, 0.06), deckMat);
+    mSeat.position.set(0, 0.04, 0.18);
+    marvin.add(mSeat);
+
+    // Slumped brushed-silver torso
+    const mTorso = new THREE.Mesh(new THREE.CylinderGeometry(0.105, 0.085, 0.30, 14), marvinSilverMat);
+    mTorso.position.set(0, -0.04, 0.02);
+    mTorso.rotation.x = 0.16; // permanently slumped posture!
+    marvin.add(mTorso);
+
+    const mChestPlate = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.08, 0.03), darkMetal);
+    mChestPlate.position.set(0, 0.01, -0.068);
+    mChestPlate.rotation.x = 0.16;
+    const mBadge = makeLabelPlate('MARVIN', '#6ee7b7', 0.10);
+    mBadge.position.set(0, 0.01, -0.085);
+    mBadge.rotation.y = Math.PI;
+    marvin.add(mChestPlate, mBadge);
+
+    // Limp silver arms resting downward in quiet despair
+    for (const side of [-1, 1]) {
+      const upper = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.022, 0.24, 10), marvinSilverMat);
+      upper.position.set(side * 0.125, -0.06, 0.0);
+      upper.rotation.z = side * 0.14;
+      upper.rotation.x = 0.22;
+      const fore = new THREE.Mesh(new THREE.CylinderGeometry(0.020, 0.018, 0.22, 10), marvinSilverMat);
+      fore.position.set(side * 0.145, -0.19, -0.07);
+      fore.rotation.x = 1.05;
+      marvin.add(upper, fore);
+    }
+
+    // Neck strut
+    const mNeck = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.032, 0.09, 10), darkMetal);
+    mNeck.position.set(0, 0.14, -0.01);
+    marvin.add(mNeck);
+
+    // Iconic oversized brushed-silver spherical head ("brain the size of a planet")
+    marvinHeadPivot = new THREE.Group();
+    marvinHeadPivot.position.set(0, 0.28, -0.04);
+    marvin.add(marvinHeadPivot);
+
+    const mHead = new THREE.Mesh(new THREE.SphereGeometry(0.155, 22, 18), marvinSilverMat);
+    const mBrow = new THREE.Mesh(new THREE.BoxGeometry(0.028, 0.12, 0.035), darkMetal);
+    mBrow.position.set(0, 0.02, -0.148);
+    const mSeam = new THREE.Mesh(new THREE.TorusGeometry(0.156, 0.005, 6, 26), darkMetal);
+    mSeam.rotation.y = Math.PI / 2;
+    marvinHeadPivot.add(mHead, mBrow, mSeam);
+
+    // Melancholic downturned emerald-green triangular eyes
+    for (const side of [-1, 1]) {
+      const eyeMat = new THREE.MeshBasicMaterial({ color: 0x34d399 });
+      marvinEyeMats.push(eyeMat);
+      const eye = new THREE.Mesh(new THREE.ConeGeometry(0.026, 0.042, 3), eyeMat);
+      eye.position.set(side * 0.056, -0.006, -0.146);
+      eye.rotation.x = Math.PI / 2;
+      eye.rotation.z = side * 0.48;
+      marvinHeadPivot.add(eye);
+    }
+
+    const mHit = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.56, 0.34), new THREE.MeshBasicMaterial({ visible: false }));
+    mHit.position.set(0, 0.10, -0.02);
+    marvin.add(mHit);
+    registerInteractive({
+      id: 'marvin_copilot',
+      label: 'Marvin the Paranoid Android (Click to Chat)',
+      kind: 'toggle',
+      mesh: mHit,
+      highlightMeshes: [mHead, mTorso],
+      getStatus: () => 'Click Marvin for profoundly depressing wisdom'
+    });
   }
 
   // ==================== SCULPTED PHOTOREALISTIC EXTERIOR AIRFRAME ====================
@@ -1734,7 +2037,7 @@ export function buildAircraftRig(config: AircraftConfig): AircraftRig {
     nW.position.set(0, -1.18, -2.6);
     retractGearGroup.add(nLeg, nW);
     airframe.add(retractGearGroup);
-  } else {
+  } else if (isBush) {
     // Carbon Cub STOL: Rounded Yellow + Carbon Cowling, Cheek Fairings, Ribbed Tailcone & Huge 31" Tundra Tires
     const cowlGeo = createLoftedFuselageGeometry([
       { z: -0.68, rx: 0.56, ry: 0.42, yOffset: -0.12, flatBottom: 0.75 },
@@ -1795,9 +2098,108 @@ export function buildAircraftRig(config: AircraftConfig): AircraftRig {
     tailWheel.rotation.z = Math.PI / 2;
     tailWheel.position.set(0, -0.46, 4.48);
     airframe.add(tailWheel);
+  } else if (isHeartOfGold) {
+    // Iconic Douglas Adams "sleek white running shoe" starship silhouette!
+    // Front lower ceramic keel kept strictly below y = -0.18 so panoramic bridge sightlines stay 100% clear!
+    const bowKeelGeo = createLoftedFuselageGeometry([
+      { z: -0.60, rx: 0.86, ry: 0.36, yOffset: -0.48, flatBottom: 0.72 },
+      { z: -1.80, rx: 0.78, ry: 0.32, yOffset: -0.52, flatBottom: 0.75 },
+      { z: -3.10, rx: 0.62, ry: 0.24, yOffset: -0.56, flatBottom: 0.80 },
+      { z: -4.20, rx: 0.36, ry: 0.15, yOffset: -0.58, flatBottom: 0.85 },
+      { z: -4.85, rx: 0.10, ry: 0.06, yOffset: -0.58 }
+    ], 24);
+    airframe.add(new THREE.Mesh(bowKeelGeo, bodyMat));
+
+    // Sculpted wide sneaker-heel aft engineering hull behind the bridge
+    const aftHullGeo = createLoftedFuselageGeometry([
+      { z: 0.78, rx: 1.05, ry: 0.74, yOffset: -0.16, flatBottom: 0.62 },
+      { z: 1.85, rx: 1.62, ry: 0.96, yOffset: -0.02, flatBottom: 0.58 },
+      { z: 3.15, rx: 1.92, ry: 1.12, yOffset: 0.06, flatBottom: 0.56 },
+      { z: 4.45, rx: 1.68, ry: 0.96, yOffset: 0.08, flatBottom: 0.60 },
+      { z: 5.25, rx: 0.92, ry: 0.56, yOffset: 0.08, flatBottom: 0.68 }
+    ], 26);
+    airframe.add(new THREE.Mesh(aftHullGeo, bodyMat));
+
+    // Golden-trim lateral stabilizer fins (running-shoe sole accent)
+    for (const side of [-1, 1]) {
+      const goldFin = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.09, 2.85), goldMat);
+      goldFin.position.set(side * 1.48, -0.34, 2.95);
+      goldFin.rotation.y = side * -0.18;
+      goldFin.rotation.z = side * 0.12;
+      airframe.add(goldFin);
+
+      const navLight = new THREE.Mesh(
+        new THREE.SphereGeometry(0.08, 10, 10),
+        new THREE.MeshBasicMaterial({ color: side === -1 ? 0xff2222 : 0x22ff55 })
+      );
+      navLight.position.set(side * 2.15, -0.28, 3.35);
+      airframe.add(navLight);
+
+      // Golden under-hull anti-gravity levitation glow discs
+      const glowMat = new THREE.MeshBasicMaterial({
+        color: 0x38bdf8,
+        transparent: true,
+        opacity: 0.62,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false
+      });
+      improbGlowDiscs.push(glowMat);
+      const disc = new THREE.Mesh(new THREE.CircleGeometry(0.75, 24), glowMat);
+      disc.rotation.x = Math.PI / 2;
+      disc.position.set(side * 0.95, -0.68, 2.65);
+      airframe.add(disc);
+    }
+
+    // Exterior Spinning Golden Infinite Improbability Generator Core on aft dorsal spine!
+    const coreMount = new THREE.Group();
+    coreMount.position.set(0, 1.32, 2.95);
+    const pylon = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.42, 0.45, 16), goldMat);
+    pylon.position.y = -0.38;
+    const coreSphere = new THREE.Mesh(new THREE.SphereGeometry(0.32, 20, 18), improbCoreMat);
+    improbGyroOuter = new THREE.Mesh(new THREE.TorusGeometry(0.58, 0.045, 12, 32), goldMat);
+    improbGyroInner = new THREE.Mesh(new THREE.TorusGeometry(0.45, 0.036, 12, 28), chromeMat);
+    coreMount.add(pylon, coreSphere, improbGyroOuter, improbGyroInner);
+    animatedEffectsGroup.add(coreMount);
+
+    // Twin Golden-Magenta Improbability Plasma Exhaust Plumes
+    const makeImprobPlume = (px: number): THREE.Group => {
+      const g = new THREE.Group();
+      g.position.set(px, -0.02, 5.20);
+      const outerGeo = new THREE.ConeGeometry(0.42, 4.2, 18);
+      outerGeo.rotateX(Math.PI / 2);
+      const outer = new THREE.Mesh(
+        outerGeo,
+        new THREE.MeshBasicMaterial({
+          color: 0xe879f9,
+          transparent: true,
+          opacity: 0.62,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false
+        })
+      );
+      outer.position.z = 1.95;
+      const coreGeo = new THREE.ConeGeometry(0.24, 2.8, 16);
+      coreGeo.rotateX(Math.PI / 2);
+      const core = new THREE.Mesh(
+        coreGeo,
+        new THREE.MeshBasicMaterial({
+          color: 0xfef08a,
+          transparent: true,
+          opacity: 0.88,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false
+        })
+      );
+      core.position.z = 1.25;
+      g.add(outer, core);
+      return g;
+    };
+    afterburnerLeft = makeImprobPlume(-0.62);
+    afterburnerRight = makeImprobPlume(0.62);
+    animatedEffectsGroup.add(afterburnerLeft, afterburnerRight);
   }
 
-  // ==================== SCULPTED CAMBERED NACA WINGS (ALL 3 AIRCRAFT) ====================
+  // ==================== SCULPTED CAMBERED NACA WINGS (STANDARD AIRCRAFT) ====================
   // Strictly clear of cockpit walls (Cessna ±0.75, Cub ±0.63, F/A-18 ±0.66) & roof (0.74 > 0.72)!
   const wingY = isFighter ? -0.08 : 0.74;
   const wingSpanHalf = isFighter ? 4.7 : isBush ? 5.0 : 5.3;
@@ -1807,7 +2209,7 @@ export function buildAircraftRig(config: AircraftConfig): AircraftRig {
   const wingDihedral = isFighter ? -0.02 : isBush ? 0.025 : 0.035;
   const wingRootX = isFighter ? 0.66 : innerHalfW + wallThick;
 
-  for (const side of [-1, 1] as const) {
+  for (const side of (isHeartOfGold ? [] : ([-1, 1] as const))) {
     const wingGroup = new THREE.Group();
     wingGroup.position.set(side * wingRootX, wingY, isFighter ? 0.80 : -0.22);
 
@@ -2256,13 +2658,62 @@ export function buildAircraftRig(config: AircraftConfig): AircraftRig {
     }
 
     if (afterburnerLeft && afterburnerRight) {
-      const showAb = state.afterburnerActive;
-      afterburnerLeft.visible = showAb;
-      afterburnerRight.visible = showAb;
-      if (showAb) {
-        const flicker = 0.85 + Math.random() * 0.35;
-        afterburnerLeft.scale.set(abBaseScale, abBaseScale, abBaseScale * flicker);
-        afterburnerRight.scale.set(abBaseScale, abBaseScale, abBaseScale * flicker);
+      if (isHeartOfGold) {
+        const showPlume = state.engineRunning && controls.throttle > 0.06 && !controls.airbrake;
+        afterburnerLeft.visible = showPlume;
+        afterburnerRight.visible = showPlume;
+        if (showPlume) {
+          const pScale = 0.35 + controls.throttle * (state.afterburnerActive ? 1.45 : 0.85) + Math.random() * 0.15;
+          afterburnerLeft.scale.set(0.75 + controls.throttle * 0.35, 0.75 + controls.throttle * 0.35, pScale);
+          afterburnerRight.scale.set(0.75 + controls.throttle * 0.35, 0.75 + controls.throttle * 0.35, pScale);
+        }
+      } else {
+        const showAb = state.afterburnerActive;
+        afterburnerLeft.visible = showAb;
+        afterburnerRight.visible = showAb;
+        if (showAb) {
+          const flicker = 0.85 + Math.random() * 0.35;
+          afterburnerLeft.scale.set(abBaseScale, abBaseScale, abBaseScale * flicker);
+          afterburnerRight.scale.set(abBaseScale, abBaseScale, abBaseScale * flicker);
+        }
+      }
+    }
+
+    // Animate Heart of Gold Improbability Core gyros, Nutrimatic tea steam & Marvin's gloom!
+    if (isHeartOfGold) {
+      improbClock += dt;
+      const spinMult = state.afterburnerActive ? 6.0 : state.engineRunning ? 1.2 + controls.throttle * 3.0 : 0.18;
+      if (improbGyroOuter) {
+        improbGyroOuter.rotation.x += dt * 1.4 * spinMult;
+        improbGyroOuter.rotation.y += dt * 0.9 * spinMult;
+      }
+      if (improbGyroInner) {
+        improbGyroInner.rotation.y -= dt * 2.1 * spinMult;
+        improbGyroInner.rotation.z += dt * 1.6 * spinMult;
+      }
+      improbCoreMat.color.setHex(
+        state.afterburnerActive ? (Math.sin(improbClock * 18) > 0 ? 0xf0abfc : 0xfef08a) : 0xfef08a
+      );
+      for (let i = 0; i < improbGlowDiscs.length; i++) {
+        improbGlowDiscs[i].color.setHex(state.afterburnerActive ? 0xf0abfc : 0x38bdf8);
+        improbGlowDiscs[i].opacity = state.engineRunning ? 0.55 + Math.sin(improbClock * 5 + i) * 0.18 : 0.08;
+      }
+      for (let i = 0; i < teaSteamPuffs.length; i++) {
+        const ph = (improbClock * 0.55 + i * 0.33) % 1;
+        teaSteamPuffs[i].position.y = 0.085 + ph * 0.12;
+        teaSteamPuffs[i].position.x = Math.sin(improbClock * 2.2 + i * 2.1) * 0.015;
+        teaSteamPuffs[i].scale.setScalar(0.65 + ph * 1.0);
+        (teaSteamPuffs[i].material as THREE.MeshBasicMaterial).opacity = (1 - ph) * 0.36;
+      }
+      if (marvinHeadPivot) {
+        // Slow gloomy head droop + occasional resigned side-shake
+        marvinHeadPivot.rotation.x = 0.24 + Math.sin(improbClock * 0.65) * 0.09;
+        marvinHeadPivot.rotation.y = 0.26 + Math.sin(improbClock * 0.38) * 0.18;
+        marvinHeadPivot.rotation.z = Math.sin(improbClock * 0.51) * 0.08;
+      }
+      const blink = (improbClock % 5.8) > 5.65;
+      for (let i = 0; i < marvinEyeMats.length; i++) {
+        marvinEyeMats[i].color.setHex(blink ? 0x064e3b : state.afterburnerActive ? 0xfbbf24 : 0x34d399);
       }
     }
   };

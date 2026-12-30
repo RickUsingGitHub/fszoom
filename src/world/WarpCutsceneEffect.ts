@@ -8,6 +8,7 @@ export interface WarpCutsceneParams {
   flash: number;
   fromBody: CelestialBody;
   targetBody: CelestialBody;
+  improbabilityMode?: boolean;
 }
 
 const BODY_TINT_HEX: Record<CelestialBody, number> = {
@@ -34,6 +35,7 @@ export class WarpCutsceneEffect {
   private readonly sphereMesh: THREE.Mesh;
   private readonly bannerSprite: THREE.Sprite;
   private readonly bannerTex: THREE.CanvasTexture;
+  private readonly improbBannerTex: THREE.CanvasTexture;
   private readonly bannerMat: THREE.SpriteMaterial;
   private readonly tmpTintA = new THREE.Color(0x38bdf8);
   private readonly tmpTintB = new THREE.Color(0xe2e8f0);
@@ -56,6 +58,7 @@ export class WarpCutsceneEffect {
         uIntensity: { value: 0 },
         uPlaidMix: { value: 0 },
         uFlash: { value: 0 },
+        uImprobability: { value: 0 },
         uTintA: { value: new THREE.Color(0x38bdf8) },
         uTintB: { value: new THREE.Color(0xe2e8f0) }
       },
@@ -71,6 +74,7 @@ export class WarpCutsceneEffect {
         uniform float uIntensity;
         uniform float uPlaidMix;
         uniform float uFlash;
+        uniform float uImprobability;
         uniform vec3 uTintA;
         uniform vec3 uTintB;
         varying vec3 vLocalDir;
@@ -153,11 +157,21 @@ export class WarpCutsceneEffect {
           float centerGlow = exp(-r * r * 14.0) * smoothstep(-0.2, 0.8, -d.z);
           hyperCol += mix(uTintB, vec3(1.0), 0.55) * centerGlow * 1.15;
 
-          // ---- Phase 2: Spaceballs Ludicrous Speed Tartan Plaid ----
+          // ---- Phase 2: Spaceballs Tartan Plaid OR Golden-Magenta Quantum Improbability Kaleidoscope ----
           vec3 plaidCol = evalTartanPlaid(theta, depth, uTime);
+          if (uImprobability > 0.01) {
+            float rip1 = sin(depth * 4.5 - uTime * 7.5 + sin(theta * 5.0 + uTime * 2.2) * 1.4);
+            float rip2 = cos(theta * 7.0 - uTime * 4.2 + depth * 2.2);
+            float arc = smoothstep(0.25, 0.85, sin(theta * 12.0 + depth * 3.0 - uTime * 6.0));
+            vec3 qBase = mix(vec3(0.08, 0.02, 0.16), vec3(0.95, 0.72, 0.10), 0.5 + 0.5 * rip1);
+            vec3 qMag = mix(vec3(0.86, 0.18, 0.90), vec3(0.14, 0.85, 0.92), 0.5 + 0.5 * rip2);
+            vec3 qCol = mix(qBase, qMag, 0.48 + 0.25 * sin(uTime * 3.5 + depth));
+            qCol += vec3(1.0, 0.94, 0.55) * arc * 0.48;
+            plaidCol = mix(plaidCol, qCol, uImprobability);
+          }
           // Warm bright vortex core straight ahead + rear vortex so looking around in VR stays awesome!
           float vortex = exp(-r * r * 9.5);
-          plaidCol += vec3(1.0, 0.95, 0.72) * vortex * 1.35;
+          plaidCol += mix(vec3(1.0, 0.95, 0.72), vec3(1.0, 0.92, 0.48), uImprobability) * vortex * 1.35;
           // Radial speed vignette shimmer
           plaidCol *= 0.88 + 0.24 * smoothstep(0.25, 0.95, r);
 
@@ -204,6 +218,29 @@ export class WarpCutsceneEffect {
     }
     this.bannerTex = new THREE.CanvasTexture(c);
     this.bannerTex.colorSpace = THREE.SRGBColorSpace;
+
+    const c2 = document.createElement('canvas');
+    c2.width = 768;
+    c2.height = 128;
+    const ctx2 = c2.getContext('2d');
+    if (ctx2) {
+      ctx2.clearRect(0, 0, 768, 128);
+      ctx2.fillStyle = 'rgba(18, 8, 32, 0.88)';
+      ctx2.strokeStyle = '#f0abfc';
+      ctx2.lineWidth = 6;
+      ctx2.beginPath();
+      ctx2.roundRect(14, 14, 740, 100, 26);
+      ctx2.fill();
+      ctx2.stroke();
+      ctx2.font = 'bold 34px "Segoe UI", system-ui, -apple-system, sans-serif';
+      ctx2.textAlign = 'center';
+      ctx2.textBaseline = 'middle';
+      ctx2.fillStyle = '#fef08a';
+      ctx2.fillText('INFINITE IMPROBABILITY DRIVE · 2^276,709 : 1', 384, 66);
+    }
+    this.improbBannerTex = new THREE.CanvasTexture(c2);
+    this.improbBannerTex.colorSpace = THREE.SRGBColorSpace;
+
     this.bannerMat = new THREE.SpriteMaterial({
       map: this.bannerTex,
       transparent: true,
@@ -233,12 +270,20 @@ export class WarpCutsceneEffect {
     this.tmpTintA.setHex(BODY_TINT_HEX[params.fromBody] ?? 0x38bdf8);
     this.tmpTintB.setHex(BODY_TINT_HEX[params.targetBody] ?? 0xe2e8f0);
 
+    const isImp = Boolean(params.improbabilityMode);
     this.mat.uniforms.uTime.value = this.elapsed;
     this.mat.uniforms.uIntensity.value = THREE.MathUtils.clamp(params.intensity, 0, 1);
     this.mat.uniforms.uPlaidMix.value = THREE.MathUtils.clamp(params.plaidMix, 0, 1);
     this.mat.uniforms.uFlash.value = THREE.MathUtils.clamp(params.flash, 0, 1);
+    this.mat.uniforms.uImprobability.value = isImp ? 1.0 : 0.0;
     this.mat.uniforms.uTintA.value.copy(this.tmpTintA);
     this.mat.uniforms.uTintB.value.copy(this.tmpTintB);
+
+    const targetTex = isImp ? this.improbBannerTex : this.bannerTex;
+    if (this.bannerMat.map !== targetTex) {
+      this.bannerMat.map = targetTex;
+      this.bannerMat.needsUpdate = true;
+    }
 
     const showBanner = params.plaidMix > 0.38 && params.intensity > 0.5;
     this.bannerSprite.visible = showBanner;
@@ -259,6 +304,7 @@ export class WarpCutsceneEffect {
     this.sphereGeo.dispose();
     this.mat.dispose();
     this.bannerTex.dispose();
+    this.improbBannerTex.dispose();
     this.bannerMat.dispose();
   }
 }

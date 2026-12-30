@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { AircraftId } from '../types';
 
 let cachedPanelGrain: THREE.CanvasTexture | null = null;
 let cachedGripTex: THREE.CanvasTexture | null = null;
@@ -8,7 +9,7 @@ let cachedLeatherTex: THREE.CanvasTexture | null = null;
 let cachedCarbonWeave: { map: THREE.CanvasTexture; bump: THREE.CanvasTexture } | null = null;
 let cachedPropBlurTex: THREE.CanvasTexture | null = null;
 const cachedLiveryMap = new Map<
-  'cessna172' | 'fighter' | 'bushplane',
+  AircraftId,
   { map: THREE.CanvasTexture; bump: THREE.CanvasTexture; roughness: THREE.CanvasTexture }
 >();
 
@@ -422,7 +423,7 @@ export function getPropBlurTexture(): THREE.CanvasTexture {
 /**
  * Photorealistic PBR aircraft skin textures (albedo + riveted panel bump + roughness).
  */
-export function getAircraftLiveryTextures(id: 'cessna172' | 'fighter' | 'bushplane'): {
+export function getAircraftLiveryTextures(id: AircraftId): {
   map: THREE.CanvasTexture;
   bump: THREE.CanvasTexture;
   roughness: THREE.CanvasTexture;
@@ -440,7 +441,7 @@ export function getAircraftLiveryTextures(id: 'cessna172' | 'fighter' | 'bushpla
   const b = cBump.getContext('2d')!;
   const r = cRough.getContext('2d')!;
 
-  let s = id === 'cessna172' ? 17201 : id === 'fighter' ? 18002 : 31003;
+  let s = id === 'cessna172' ? 17201 : id === 'fighter' ? 18002 : id === 'heart_of_gold' ? 42424 : 31003;
   const rnd = () => {
     s = (s * 16807) % 2147483647;
     return (s - 1) / 2147483646;
@@ -500,7 +501,7 @@ export function getAircraftLiveryTextures(id: 'cessna172' | 'fighter' | 'bushpla
     m.fillStyle = 'rgba(30,41,59,0.75)';
     m.font = 'bold 26px monospace';
     m.fillText('1804', 380, 180);
-  } else {
+  } else if (id === 'bushplane') {
     // High-vis Carbon Cub saffron-yellow with black lightning stripe & subtle fabric ribs
     m.fillStyle = '#f6c318';
     m.fillRect(0, 0, size, size);
@@ -532,16 +533,53 @@ export function getAircraftLiveryTextures(id: 'cessna172' | 'fighter' | 'bushpla
     m.fillStyle = '#111827';
     m.font = 'bold 28px "Segoe UI", sans-serif';
     m.fillText('VH-CUB', 32, 344);
+  } else if (id === 'heart_of_gold') {
+    // Sleek pearlescent ceramic-white starship hull with golden Improbability stripes & quantum circuits
+    m.fillStyle = '#f8fafc';
+    m.fillRect(0, 0, size, size);
+    r.fillStyle = '#242424';
+    r.fillRect(0, 0, size, size);
+    b.fillStyle = '#808080';
+    b.fillRect(0, 0, size, size);
+
+    // Golden-champagne racing stripes
+    m.fillStyle = '#facc15';
+    m.fillRect(0, 272, size, 26);
+    m.fillStyle = '#d97706';
+    m.fillRect(0, 302, size, 12);
+    m.fillStyle = '#fef08a';
+    m.fillRect(0, 260, size, 6);
+
+    // Subtle quantum cyan circuit trace lines
+    m.strokeStyle = 'rgba(56, 189, 248, 0.36)';
+    m.lineWidth = 2;
+    for (let y = 70; y <= 450; y += 95) {
+      m.beginPath();
+      m.moveTo(0, y);
+      m.lineTo(140, y);
+      m.lineTo(168, y + 18);
+      m.lineTo(360, y + 18);
+      m.lineTo(384, y);
+      m.lineTo(size, y);
+      m.stroke();
+      m.fillStyle = 'rgba(56, 189, 248, 0.52)';
+      m.fillRect(164, y + 14, 8, 8);
+      m.fillRect(356, y + 14, 8, 8);
+    }
+
+    m.fillStyle = '#92400e';
+    m.font = 'bold 20px "Segoe UI", sans-serif';
+    m.fillText('HEART OF GOLD · ZZ9 PLURAL Z ALPHA', 26, 244);
   }
 
-  // Riveted aluminum panel seams & fastener rows across all three aircraft
-  const grid = id === 'fighter' ? 64 : 128;
-  b.strokeStyle = '#383838';
-  b.lineWidth = id === 'fighter' ? 2.2 : 1.6;
-  r.strokeStyle = '#b4b4b4';
-  r.lineWidth = 2;
-  m.strokeStyle = id === 'fighter' ? 'rgba(20,26,34,0.38)' : 'rgba(30,41,59,0.14)';
-  m.lineWidth = 1.4;
+  // Riveted aluminum panel seams & fastener rows across aircraft (minimal sleek seams for Heart of Gold)
+  const grid = id === 'fighter' ? 64 : id === 'heart_of_gold' ? 256 : 128;
+  b.strokeStyle = id === 'heart_of_gold' ? '#6c6c6c' : '#383838';
+  b.lineWidth = id === 'fighter' ? 2.2 : id === 'heart_of_gold' ? 1.0 : 1.6;
+  r.strokeStyle = id === 'heart_of_gold' ? '#404040' : '#b4b4b4';
+  r.lineWidth = id === 'heart_of_gold' ? 1.2 : 2;
+  m.strokeStyle = id === 'fighter' ? 'rgba(20,26,34,0.38)' : id === 'heart_of_gold' ? 'rgba(148,163,184,0.16)' : 'rgba(30,41,59,0.14)';
+  m.lineWidth = id === 'heart_of_gold' ? 1.0 : 1.4;
 
   for (let p = 0; p <= size; p += grid) {
     m.beginPath(); m.moveTo(p, 0); m.lineTo(p, size); m.stroke();
@@ -552,7 +590,7 @@ export function getAircraftLiveryTextures(id: 'cessna172' | 'fighter' | 'bushpla
     r.beginPath(); r.moveTo(0, p); r.lineTo(size, p); r.stroke();
 
     // Rivet dot lines along seams
-    if (id !== 'bushplane') {
+    if (id !== 'bushplane' && id !== 'heart_of_gold') {
       for (let q = 8; q < size; q += 16) {
         b.fillStyle = '#b8b8b8';
         b.fillRect(p + 3, q, 2, 2);

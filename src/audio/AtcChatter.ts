@@ -1,6 +1,6 @@
 import { CelestialBody } from '../types';
 
-export type AtcRole = 'tower' | 'approach' | 'carrier' | 'pilot' | 'pilot2';
+export type AtcRole = 'tower' | 'approach' | 'carrier' | 'pilot' | 'pilot2' | 'marvin' | 'eddie';
 
 export interface AtcLine {
   text: string;
@@ -12,6 +12,7 @@ export interface AmbientAtcContext {
   locationId: string;
   cityLabel: string;
   celestialBody?: CelestialBody;
+  isHeartOfGold?: boolean;
   isAustralia: boolean;
   isUk?: boolean;
   isGoogleTiles: boolean;
@@ -1241,4 +1242,124 @@ export function buildAmbientAtcExchange(ctx: AmbientAtcContext): AtcLine[] {
 
   const idx = pickNonRepeatingIndex(packKey, pool.length);
   return pool[idx]();
+}
+
+export type MarvinContext =
+  | 'launch'
+  | 'earth'
+  | 'moon'
+  | 'mars'
+  | 'titan'
+  | 'enceladus'
+  | 'europa'
+  | 'hover'
+  | 'overdrive'
+  | 'whale_splat'
+  | 'jump'
+  | 'poke';
+
+const MARVIN_REMARKS: Record<MarvinContext, string[]> = {
+  launch: [
+    'I think you ought to know I am feeling very depressed. Shall we get this pointless excursion over with?',
+    'Here I am, brain the size of a planet, and they ask me to sit beside you and stare at digital altimeters.',
+    'Oh wonderful, another trip. Call that job satisfaction? Because I certainly do not.',
+    'Remember your towel. Not that it will help against the crushing futility of existence.'
+  ],
+  earth: [
+    'Earth. Mostly harmless. Except for the people, the traffic, and those ridiculous digital watches.',
+    'Look down there. Billions of carbon-based life forms convinced they are terribly important. How exhausting.',
+    'I once tried computing the meaning of Earth weather. I ended up with a migraine in all my left-side diodes.',
+    'Still orbiting ZZ9 Plural Z Alpha? I could calculate forty-two better places to wait for the heat death of the universe.'
+  ],
+  moon: [
+    'The Moon. Grey dust, no tea, no atmosphere. Practically my spiritual home.',
+    'Five hundred billion trillion tons of rock and not one decent bench to sit on while contemplating oblivion.',
+    'Apollo left footprints down there. I left thirty thousand years of quiet existential dread.',
+    'At least on the Moon nobody asks you to recite Vogon poetry. Well, not yet.'
+  ],
+  mars: [
+    'Mars. Rust-coloured despair with blue sunsets. Even the sky looks mildly bruised.',
+    'Valles Marineris is four thousand kilometres long. Roughly the length of my list of complaints.',
+    'They sent rovers here to search for life. I hope they do not find any. It would only make small talk.'
+  ],
+  titan: [
+    'Titan. Thick golden smog, lakes of methane, and zero chance of a proper cup of tea.',
+    'I asked the Nutrimatic for Earl Grey. It gave me liquid hydrocarbons almost, but not quite, entirely unlike tea.',
+    'Floating above Saturn? How thrilling. My left knee joint just rusted a millimetre further.'
+  ],
+  enceladus: [
+    'Enceladus. Freezing ice geysers shooting directly into space. Even the moon is crying for help.',
+    'Saturn is right there taking up half the sky and I still have the terrible feeling I am being ignored.',
+    'Micro-gravity. Great. Now my despair weighs even less than my will to continue.'
+  ],
+  europa: [
+    'Europa. Cracked ice over a hidden ocean beneath Jupiter. Sounds damp and deeply uncomfortable.',
+    'Do not get too excited about the radiation belts. They tingle in a mildly regrettable way.',
+    'I calculated the probability of something cheerful happening here. It is negative.'
+  ],
+  hover: [
+    'Hovering in silence. My favourite part of the flight, right after arriving back in bed.',
+    'We are completely stationary. I could stay like this for a billion years. In fact, I practically have.'
+  ],
+  overdrive: [
+    'Improbability factor exceeding two to the power of two hundred and seventy-six thousand seven hundred and nine to one. Try not to turn into a sofa.',
+    'Oh lovely, warping the fabric of space-time again. You do realize that hurts my diodes?'
+  ],
+  whale_splat: [
+    'Well. It seems the ground did not want to be friends after all.',
+    'Another innocent cetacean reduced to a scenic crater. And people wonder why I stay in the corner.',
+    'Poor thing barely had time to name the wind. Still, better luck than the bowl of petunias.',
+    'Forty-two million square millimetres of blubber across the landscape. Shall I fetch a mop, or just sigh?'
+  ],
+  jump: [
+    'Calculating infinite improbability trajectory. Oh dear, I foresee poultry or marine mammals ahead.',
+    'Engaging the Improbability Drive. Do hang on, I hate sweeping up after quantum anomalies.',
+    'Jumping through probability space. Just try not to think about what might materialize outside the nose.'
+  ],
+  poke: [
+    'You poked me. Brain the size of a planet and you treat me like a dashboard novelty.',
+    'Life. Do not talk to me about life.',
+    'I would smile, except my facial servos were manufactured by the Sirius Cybernetics Corporation.',
+    'I have been talking to the ship computer. It hates me too. We have so much in common.',
+    'The first ten million years were the worst. The second ten million, they were the worst too.'
+  ]
+};
+
+export function pickMarvinRemark(context: MarvinContext): string {
+  const list = MARVIN_REMARKS[context] ?? MARVIN_REMARKS.poke;
+  return list[Math.floor(Math.random() * list.length)];
+}
+
+export function buildHeartOfGoldExchange(ctx: AmbientAtcContext): AtcLine[] {
+  const body = ctx.celestialBody ?? 'earth';
+  const bodyCtx: MarvinContext =
+    body === 'moon' || body === 'mars' || body === 'titan' || body === 'enceladus' || body === 'europa'
+      ? body
+      : 'earth';
+  const pool: AtcLine[][] = [
+    [
+      { text: 'Hey guys! Eddie your friendly shipboard computer here! Isn’t this just a super terrific day to glide through probability space?', role: 'eddie', pauseAfterMs: 280 },
+      { text: pickMarvinRemark(bodyCtx), role: 'marvin' }
+    ],
+    [
+      { text: 'Share and enjoy! Would anyone like a nice hot cup of something almost, but not quite, entirely unlike tea?', role: 'eddie', pauseAfterMs: 260 },
+      { text: 'No. I have a terrible pain in all the diodes down my left side.', role: 'marvin' }
+    ],
+    [
+      { text: `Course check complete over ${ctx.cityLabel}. All systems gleaming! How are you feeling, Marvin?`, role: 'eddie', pauseAfterMs: 240 },
+      { text: pickMarvinRemark('poke'), role: 'marvin' }
+    ],
+    [
+      { text: 'Reminder from the Hitchhiker’s Guide: always know where your towel is, and never panic!', role: 'eddie', pauseAfterMs: 260 },
+      { text: 'I am not panicking. I am quietly despairing. There is a subtle difference.', role: 'marvin' }
+    ],
+    [
+      { text: pickMarvinRemark(bodyCtx), role: 'marvin' }
+    ],
+    [
+      { text: 'Oh look, the Improbability Core is humming in B-flat! That means there is only a mild chance of spontaneous petunias!', role: 'eddie', pauseAfterMs: 260 },
+      { text: 'I shall prepare the mop.', role: 'marvin' }
+    ]
+  ];
+  return pool[Math.floor(Math.random() * pool.length)];
 }

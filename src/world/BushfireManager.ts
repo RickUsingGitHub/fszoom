@@ -498,6 +498,9 @@ export class BushfireManager {
     } else if (aircraftId === 'fighter') {
       nextCap = 12000;
       nextDrain = 2600;
+    } else if (aircraftId === 'heart_of_gold') {
+      nextCap = 20000;
+      nextDrain = 6500;
     }
     if (nextCap !== this.tankCapacityL) {
       const ratio = this.tankCapacityL > 0 ? this.tankLitres / this.tankCapacityL : 1;

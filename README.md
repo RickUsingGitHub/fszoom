@@ -1,13 +1,20 @@
 # Fszoom — Flight Simulator Zoom (VR & Desktop)
 
 **Live Demo:** https://rickusinggithub.github.io/fszoom/  
-**Current Release:** `v3.1.5`
+**Current Release:** `v3.2.0`
 
 A Meta Quest 1 / 2 / 3 WebXR and Desktop / Mac flight & superhero simulator powered by **Three.js** and **Google Maps Photorealistic 3D Tiles** (`3d-tiles-renderer`). Fly three fully modeled 3D cockpits or ditch the plane to soar across a curved Earth up to **100 km** high — with an automatic built-in 3D **Procedural Coastal Bay** fallback when flying offline or when an API quota runs out.
 
 ---
 
 ## Highlights
+
+### 🛸 Heart of Gold — Infinite Improbability Drive (`v3.2.0`)
+- **All-Planet Anti-Gravity Starship:** Select **`🛸 Heart of Gold (Infinite Improbability Drive)`** from the Aircraft dropdown (or cycle in VR) to glide smoothly from dead-stop **Inertial Dampener Hover** up to **`4,500 km/h` Improbability Overdrive** (`2^276,709 : 1`) across **Earth, Moon, Mars, Titan, Enceladus & Europa** — zero stalls, zero blackouts, effortless hover landings on any moon!
+- **Panoramic White-and-Gold Bridge:** Iconic curved white ceramic running-shoe hull with spinning dorsal **golden Improbability Core gyros**, glowing magenta-gold plasma plumes, a steaming **Nutrimatic Cup of Tea**, **`DON'T PANIC`** holographic bridge display with live Brownian-motion tea oscilloscope, and a big red **`IMPROBABILIZE!`** dome button.
+- **Animated 3D Marvin the Paranoid Android & Eddie Banter:** Slumped silver co-pilot with oversized spherical head and blinking downturned emerald eyes right beside you! Click Marvin (or press **`M`** / Cog button) for deadpan wisdom, and enjoy **Eddie ↔ Marvin** shipboard banter across every planet & moon.
+- **Graphic Falling Sperm Whale & Bowl of Petunias:** Every Super-Superman / *"Go To"* jump (and anytime via **`J`**, the Cog **`🐋 Drop Whale`** button, or the bridge **`DON'T PANIC`** button) drops a flapping ~15 m Sperm Whale (`"Who am I? Hello ground!"`) and a tumbling Bowl of Petunias (`"Oh no, not again."`) complete with comic thought bubbles, Doppler whistle, seismic crater decal, shockwave ring, and 170+ bouncing blubber/bone/crimson/terracotta/petal particles!
+- **Quantum Improbability Warp Cutscene:** Golden-magenta-teal probability kaleidoscope tunnel for jumps aboard the Heart of Gold with BBC Radiophonic Workshop-style jump synth.
 
 ### 🌌 Space Expansion: Earth · Moon · Mars · Titan · Enceladus · Europa (`v3.1.0`)
 - **Zero-Key NASA Solar System Treks 3D Terrain:** Switch between **🌍 Earth** (Google Maps Photorealistic 3D Tiles) and 5 free NASA worlds right from the Hangar dropdown, the **`🌌 Solar System Icons`** `State / Region` list, the `⚙` Cog menu, or the **VR Quick Palette**:

@@ -6,11 +6,15 @@ import { AircraftId } from '../types';
 let cachedDraco: DRACOLoader | null = null;
 const builtInCache = new Map<AircraftId, THREE.Group>();
 
-const BUILT_IN_GLB_FILES: Record<AircraftId, string> = {
+const BUILT_IN_GLB_FILES: Partial<Record<AircraftId, string>> = {
   cessna172: 'models/cessna172.glb',
   fighter: 'models/fa18.glb',
   bushplane: 'models/cub.glb'
 };
+
+export function hasBuiltInAircraftGlb(aircraftId: AircraftId): boolean {
+  return Boolean(BUILT_IN_GLB_FILES[aircraftId]);
+}
 
 function getDracoLoader(): DRACOLoader {
   if (!cachedDraco) {
@@ -46,8 +50,12 @@ export async function loadBuiltInAircraftGlb(aircraftId: AircraftId): Promise<TH
   if (existing) {
     return existing.clone(true);
   }
+  const file = BUILT_IN_GLB_FILES[aircraftId];
+  if (!file) {
+    throw new Error(`No built-in FlightGear GLB for ${aircraftId}`);
+  }
   const base = (import.meta.env.BASE_URL || '/').replace(/\/?$/, '/');
-  const url = `${base}${BUILT_IN_GLB_FILES[aircraftId]}`;
+  const url = `${base}${file}`;
   const loader = new GLTFLoader();
   loader.setDRACOLoader(getDracoLoader());
   const gltf = await loader.loadAsync(url);

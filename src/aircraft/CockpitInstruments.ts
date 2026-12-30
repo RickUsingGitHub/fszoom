@@ -21,6 +21,7 @@ export class CockpitInstruments {
 
   private config: AircraftConfig;
   private accumDt = 1; // Draw immediately on frame 1
+  private hogClock = 0;
 
   constructor(config: AircraftConfig) {
     this.config = config;
@@ -62,6 +63,7 @@ export class CockpitInstruments {
 
   public update(dt: number, state: FlightState, controls: ControlInputs, inVr = false): void {
     this.accumDt += dt;
+    this.hogClock += dt;
     // Refresh ~20Hz in Quest 2 VR (saves GPU texture upload bandwidth) and ~25Hz on desktop
     const interval = inVr ? 0.05 : 0.04;
     if (this.accumDt < interval) return;
@@ -69,6 +71,11 @@ export class CockpitInstruments {
 
     const powered = controls.masterSwitch;
     const avionics = controls.masterSwitch && controls.avionicsSwitch;
+
+    if (this.config.id === 'heart_of_gold') {
+      this.drawHeartOfGoldBridge(state, controls, powered, avionics);
+      return;
+    }
 
     if (this.config.hasHud) {
       this.drawFighterHud(state, controls, avionics);
@@ -1316,6 +1323,271 @@ export class CockpitInstruments {
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillText(txt, cx + 86, cy + 43);
+    });
+
+    this.panelTexture.needsUpdate = true;
+  }
+
+  private drawHeartOfGoldBridge(
+    state: FlightState,
+    controls: ControlInputs,
+    powered: boolean,
+    avionics: boolean
+  ): void {
+    const ctx = this.panelCtx;
+    const W = this.panelCanvas.width;
+    const H = this.panelCanvas.height;
+    const t = this.hogClock;
+    const overdrive = state.afterburnerActive;
+
+    // Sleek dark-sapphire & brushed-gold holographic bridge display
+    const bg = ctx.createLinearGradient(0, 0, 0, H);
+    bg.addColorStop(0, '#091124');
+    bg.addColorStop(1, '#04070f');
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, W, H);
+
+    // Golden frame border
+    ctx.strokeStyle = overdrive ? '#e879f9' : '#facc15';
+    ctx.lineWidth = 5;
+    ctx.strokeRect(4, 4, W - 8, H - 8);
+
+    // Top banner: Friendly DON'T PANIC (or pulsing Improbability Factor in overdrive!)
+    const bannerGrad = ctx.createLinearGradient(20, 0, W - 20, 0);
+    if (overdrive) {
+      bannerGrad.addColorStop(0, 'rgba(217,70,239,0.28)');
+      bannerGrad.addColorStop(0.5, 'rgba(250,204,21,0.34)');
+      bannerGrad.addColorStop(1, 'rgba(56,189,248,0.28)');
+    } else {
+      bannerGrad.addColorStop(0, 'rgba(250,204,21,0.08)');
+      bannerGrad.addColorStop(0.5, 'rgba(250,204,21,0.22)');
+      bannerGrad.addColorStop(1, 'rgba(250,204,21,0.08)');
+    }
+    ctx.fillStyle = bannerGrad;
+    ctx.fillRect(18, 16, W - 36, 62);
+    ctx.strokeStyle = overdrive ? '#f0abfc' : 'rgba(250,204,21,0.65)';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(18, 16, W - 36, 62);
+
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    if (!powered) {
+      ctx.fillStyle = '#64748b';
+      ctx.font = 'bold 34px "Segoe UI", sans-serif';
+      ctx.fillText('IMPROBABILITY FIELD STANDBY', W / 2, 47);
+    } else if (overdrive) {
+      const pulse = Math.sin(t * 9) > 0;
+      ctx.fillStyle = pulse ? '#fef08a' : '#f0abfc';
+      ctx.font = 'bold 32px "Segoe UI", sans-serif';
+      ctx.fillText('IMPROBABILITY FACTOR: 2^276,709 : 1', W / 2, 47);
+    } else {
+      ctx.fillStyle = '#facc15';
+      ctx.font = 'bold 40px "Segoe UI", sans-serif';
+      ctx.fillText("DON'T PANIC", W / 2, 48);
+    }
+
+    // Left panel: Holographic Attitude Horizon & Heading Arc
+    ctx.save();
+    ctx.beginPath();
+    ctx.roundRect(24, 96, 260, 392, 16);
+    ctx.fillStyle = '#070f1e';
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(56,189,248,0.55)';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    const cx = 154;
+    const cy = 248;
+    const hr = 104;
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(cx, cy, hr, 0, Math.PI * 2);
+    ctx.clip();
+    ctx.translate(cx, cy);
+    ctx.rotate(-THREE.MathUtils.degToRad(powered ? state.rollDeg : 0));
+    const py = powered ? state.pitchDeg * 2.2 : 0;
+    ctx.fillStyle = '#0369a1';
+    ctx.fillRect(-160, -160 + py, 320, 160);
+    ctx.fillStyle = '#78350f';
+    ctx.fillRect(-160, py, 320, 160);
+    ctx.strokeStyle = '#fde047';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(-140, py);
+    ctx.lineTo(140, py);
+    ctx.stroke();
+    ctx.strokeStyle = 'rgba(255,255,255,0.65)';
+    ctx.lineWidth = 1.5;
+    for (const deg of [-30, -15, 15, 30]) {
+      const ly = py - deg * 2.2;
+      ctx.beginPath();
+      ctx.moveTo(-28, ly);
+      ctx.lineTo(28, ly);
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    // Fixed gold wings reticle
+    ctx.strokeStyle = '#facc15';
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(cx - 46, cy);
+    ctx.lineTo(cx - 12, cy);
+    ctx.lineTo(cx, cy + 8);
+    ctx.lineTo(cx + 12, cy);
+    ctx.lineTo(cx + 46, cy);
+    ctx.stroke();
+
+    ctx.fillStyle = '#38bdf8';
+    ctx.font = 'bold 24px monospace';
+    ctx.textAlign = 'center';
+    ctx.fillText(`HDG ${String(Math.round((state.headingDeg + 360) % 360)).padStart(3, '0')}°`, cx, 405);
+    ctx.fillStyle = '#94a3b8';
+    ctx.font = 'bold 16px monospace';
+    ctx.fillText(`PITCH ${state.pitchDeg.toFixed(0)}° · BANK ${state.rollDeg.toFixed(0)}°`, cx, 444);
+    ctx.restore();
+
+    // Center panel: Brownian Motion / Hot Cup of Tea Oscilloscope + Flight Telemetry
+    ctx.fillStyle = '#070f1e';
+    ctx.strokeStyle = 'rgba(250,204,21,0.5)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.roundRect(304, 96, 400, 392, 16);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = '#fde047';
+    ctx.font = 'bold 17px monospace';
+    ctx.textAlign = 'center';
+    ctx.fillText('QUANTUM BROWNIAN TEA OSCILLOSCOPE', 504, 126);
+
+    // Waveform box
+    ctx.fillStyle = '#030812';
+    ctx.fillRect(326, 142, 356, 134);
+    ctx.strokeStyle = 'rgba(56,189,248,0.3)';
+    ctx.lineWidth = 1;
+    for (let gx = 326; gx <= 682; gx += 44) {
+      ctx.beginPath();
+      ctx.moveTo(gx, 142);
+      ctx.lineTo(gx, 276);
+      ctx.stroke();
+    }
+    ctx.strokeStyle = overdrive ? '#f0abfc' : avionics ? '#22d3ee' : '#475569';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    const amp = powered ? (overdrive ? 48 : 16 + controls.throttle * 26) : 2;
+    for (let i = 0; i <= 88; i++) {
+      const fx = 326 + (i / 88) * 356;
+      const u = i / 88;
+      const wave =
+        Math.sin(u * 14 + t * (overdrive ? 15 : 5)) * 0.55 +
+        Math.sin(u * 31 - t * (overdrive ? 23 : 9)) * 0.30 +
+        Math.cos(u * 7 + t * 3.1) * 0.15;
+      const fy = 209 + wave * amp;
+      if (i === 0) ctx.moveTo(fx, fy);
+      else ctx.lineTo(fx, fy);
+    }
+    ctx.stroke();
+
+    // Big Speed / Alt / VSI / Drive mode tiles
+    const kmh = state.airspeedMps * 3.6;
+    const driveMode = !powered
+      ? 'FIELD OFF'
+      : controls.airbrake || kmh < 8
+      ? 'HOVER'
+      : overdrive
+      ? 'OVERDRIVE'
+      : 'CRUISE';
+    const driveCol = !powered
+      ? '#ef4444'
+      : driveMode === 'OVERDRIVE'
+      ? '#f0abfc'
+      : driveMode === 'HOVER'
+      ? '#38bdf8'
+      : '#facc15';
+    const hogTiles: Array<[string, string, string]> = [
+      ['SPEED', `${Math.round(kmh)} km/h`, '#f8fafc'],
+      ['MACH', `${state.mach.toFixed(2)} M`, '#7dd3fc'],
+      ['ALTITUDE', `${Math.round(state.altitudeM)} m`, '#fef08a'],
+      ['DRIVE', driveMode, driveCol]
+    ];
+    hogTiles.forEach(([lbl, val, col], idx) => {
+      const tx = 326 + (idx % 2) * 184;
+      const ty = 296 + Math.floor(idx / 2) * 86;
+      ctx.fillStyle = '#0c162b';
+      ctx.strokeStyle = 'rgba(148,163,184,0.35)';
+      ctx.lineWidth = 2;
+      ctx.fillRect(tx, ty, 172, 74);
+      ctx.strokeRect(tx, ty, 172, 74);
+      ctx.fillStyle = '#94a3b8';
+      ctx.font = 'bold 14px monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText(lbl, tx + 86, ty + 24);
+      ctx.fillStyle = col;
+      ctx.font = 'bold 23px monospace';
+      ctx.fillText(val, tx + 86, ty + 52);
+    });
+
+    // Right panel: Marvin Co-Pilot Status + Towel + Answer 42
+    ctx.fillStyle = '#070f1e';
+    ctx.strokeStyle = 'rgba(16,185,129,0.55)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.roundRect(724, 96, 276, 392, 16);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = '#34d399';
+    ctx.font = 'bold 20px monospace';
+    ctx.textAlign = 'center';
+    ctx.fillText('MARVIN STATUS', 862, 130);
+
+    const moods = [
+      'BRAIN SIZE: PLANET',
+      'DIODES: ACHING',
+      'MOOD: GLOOMY',
+      'WHY BOTHER?'
+    ];
+    const moodText = moods[Math.floor(t / 4.2) % moods.length];
+    ctx.fillStyle = '#041216';
+    ctx.fillRect(744, 152, 236, 56);
+    ctx.strokeStyle = '#10b981';
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(744, 152, 236, 56);
+    ctx.fillStyle = '#6ee7b7';
+    ctx.font = 'bold 16px monospace';
+    ctx.fillText(moodText, 862, 182);
+
+    // Towel & 42 badges
+    ctx.fillStyle = '#0f172a';
+    ctx.fillRect(744, 224, 236, 46);
+    ctx.fillStyle = '#38bdf8';
+    ctx.font = 'bold 17px monospace';
+    ctx.fillText('TOWEL: LOCATED ✓', 862, 248);
+
+    ctx.fillStyle = '#1c1917';
+    ctx.fillRect(744, 282, 236, 52);
+    ctx.strokeStyle = '#facc15';
+    ctx.strokeRect(744, 282, 236, 52);
+    ctx.fillStyle = '#fde047';
+    ctx.font = 'bold 24px monospace';
+    ctx.fillText('ANSWER: 42', 862, 309);
+
+    // Status pills
+    const pills: Array<[string, boolean, string]> = [
+      [`DRIVE ${controls.masterSwitch ? 'ON' : 'OFF'}`, controls.masterSwitch, '#22c55e'],
+      [`SUB-ETHA ${avionics ? 'ON' : 'OFF'}`, avionics, '#38bdf8'],
+      [`DAMPENER ${controls.airbrake ? 'HOLD' : 'AUTO'}`, controls.airbrake, '#f59e0b']
+    ];
+    pills.forEach(([txt, on, col], i) => {
+      const py2 = 352 + i * 42;
+      ctx.fillStyle = on ? 'rgba(16,185,129,0.16)' : '#0f172a';
+      ctx.strokeStyle = on ? col : '#334155';
+      ctx.fillRect(744, py2, 236, 33);
+      ctx.strokeRect(744, py2, 236, 33);
+      ctx.fillStyle = on ? col : '#64748b';
+      ctx.font = 'bold 16px monospace';
+      ctx.fillText(txt, 862, py2 + 17);
     });
 
     this.panelTexture.needsUpdate = true;
