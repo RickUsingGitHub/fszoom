@@ -860,8 +860,8 @@ export class WorldManager {
         void main() {
           vec3 sea = uSeaColor;
           if (uWaterEnabled > 0.5) {
-            float swell = sin(vWorldPos.x * 0.00055 + uTime * 0.65) * cos(vWorldPos.z * 0.00048 - uTime * 0.48);
-            sea *= (1.0 + swell * 0.045 * (1.0 - vRadialFrac));
+            float swell = sin((vWorldPos.x * 0.7 + vWorldPos.z * 0.7) * 0.0022 - uTime * 0.16);
+            sea *= (1.0 + swell * 0.02 * (1.0 - vRadialFrac));
             vec3 viewDir = normalize(cameraPosition - vWorldPos);
             vec3 refl = reflect(-normalize(uSunDir), vec3(0.0, 1.0, 0.0));
             float glint = pow(max(dot(refl, viewDir), 0.0), 18.0);
@@ -1660,7 +1660,7 @@ export class WorldManager {
                 side: std.side,
                 fog: true
               });
-              basic.customProgramCacheKey = () => 'fszoom_tile_water_v3';
+              basic.customProgramCacheKey = () => 'fszoom_tile_water_v4';
               basic.onBeforeCompile = (shader) => {
                 Object.assign(shader.uniforms, this.waterTileUniforms);
                 shader.vertexShader = shader.vertexShader
@@ -1696,7 +1696,7 @@ uniform float uWaterAltFade;`
 if (uWaterEnabled > 0.5 && uWaterAltFade > 0.01) {
   vec3 fN = normalize(cross(dFdx(vTileWorldPos), dFdy(vTileWorldPos)));
   vec3 localUp = normalize(vec3(vTileWorldPos.x, 6371000.0 + vTileWorldPos.y, vTileWorldPos.z));
-  float flatMask = smoothstep(0.90, 0.975, abs(dot(fN, localUp)));
+  float flatMask = smoothstep(0.70, 0.90, abs(dot(fN, localUp)));
   if (flatMask > 0.01) {
     vec3 rawCol = clamp(diffuseColor.rgb / max(diffuse, vec3(0.08)), 0.0, 1.0);
     float horizD2 = dot(vTileWorldPos.xz, vTileWorldPos.xz);
@@ -1713,34 +1713,41 @@ if (uWaterEnabled > 0.5 && uWaterAltFade > 0.01) {
     float waterMask = uWaterAltFade * flatMask * oceanMask;
     if (waterMask > 0.01) {
       float camDist = length(uWaterCamPos - vTileWorldPos);
-      float rippleFade = 1.0 - smoothstep(4500.0, 24000.0, camDist);
-      float swellFade = 1.0 - smoothstep(25000.0, 120000.0, camDist);
-      float wSpeed = 0.8 + min(uWaterWindSpeed, 18.0) * 0.11;
+      float rippleFade = 1.0 - smoothstep(1400.0, 7500.0, camDist);
+      float swellFade = 1.0 - smoothstep(4500.0, 26000.0, camDist);
+      float wSpeed = 0.42 + min(uWaterWindSpeed, 16.0) * 0.035;
       vec2 wp = vTileWorldPos.xz + uWaterScrollXZ;
       vec2 wd = normalize(uWaterWindDir + vec2(0.0001));
       vec2 wo = vec2(-wd.y, wd.x);
-      float p1 = dot(wp, wd) * 0.032 - uWaterTime * 1.05 * wSpeed;
-      float p2 = dot(wp, normalize(wd * 0.78 + wo * 0.62)) * 0.058 - uWaterTime * 1.38 * wSpeed;
-      float p3 = dot(wp, normalize(wd * 0.65 - wo * 0.76)) * 0.145 - uWaterTime * 2.15 * wSpeed;
-      float p4 = dot(wp, normalize(-wd * 0.35 + wo * 0.93)) * 0.24 - uWaterTime * 2.6 * wSpeed;
-      float h = (sin(p1) * 0.42 + sin(p2) * 0.30) * swellFade + (sin(p3) * 0.18 + cos(p4) * 0.10) * rippleFade;
-      float dH1 = cos(p1) * 0.032 * 0.42 * swellFade;
-      float dH2 = cos(p2) * 0.058 * 0.30 * swellFade;
-      float dH3 = cos(p3) * 0.145 * 0.18 * rippleFade;
-      float dH4 = -sin(p4) * 0.24 * 0.10 * rippleFade;
-      vec2 grad = wd * (dH1 + dH2 * 0.78 + dH3 * 0.65 - dH4 * 0.35) + wo * (dH2 * 0.62 - dH3 * 0.76 + dH4 * 0.93);
-      vec3 waveN = normalize(vec3(-grad.x * 2.2, 1.0, -grad.y * 2.2));
+      vec2 d1 = wd;
+      vec2 d2 = normalize(wd + wo * 0.13);
+      vec2 d3 = normalize(wd - wo * 0.16);
+      vec2 d4 = normalize(wd + wo * 0.32);
+      float alongO = dot(wp, wo);
+      float alongD = dot(wp, wd);
+      float bend = sin(alongO * 0.022 + alongD * 0.008) * 1.15 + sin(alongO * 0.051 - 1.3) * 0.45;
+      float p1 = dot(wp, d1) * 0.26 + bend - uWaterTime * 0.42 * wSpeed;
+      float p2 = dot(wp, d2) * 0.43 + bend * 0.7 - uWaterTime * 0.56 * wSpeed;
+      float p3 = dot(wp, d3) * 0.78 - uWaterTime * 0.78 * wSpeed;
+      float p4 = dot(wp, d4) * 1.55 - uWaterTime * 1.05 * wSpeed;
+      float h = ((sin(p1) + 0.24 * sin(2.0 * p1)) * 0.44 + sin(p2) * 0.28) * swellFade + (sin(p3) * 0.18 + sin(p4) * 0.10) * rippleFade;
+      float dH1 = (cos(p1) + 0.48 * cos(2.0 * p1)) * 0.26 * 0.44 * swellFade;
+      float dH2 = cos(p2) * 0.43 * 0.28 * swellFade;
+      float dH3 = cos(p3) * 0.78 * 0.18 * rippleFade;
+      float dH4 = cos(p4) * 1.55 * 0.10 * rippleFade;
+      vec2 grad = d1 * dH1 + d2 * dH2 + d3 * dH3 + d4 * dH4;
+      vec3 waveN = normalize(vec3(-grad.x * 0.42, 1.0, -grad.y * 0.42));
       vec3 viewDir = normalize(uWaterCamPos - vTileWorldPos);
       float fresnel = pow(1.0 - max(dot(viewDir, waveN), 0.0), 3.6);
       vec3 sunD = normalize(uWaterSunDir);
       vec3 refl = reflect(-sunD, waveN);
-      float specTight = pow(max(dot(refl, viewDir), 0.0), 46.0);
-      float specSoft = pow(max(dot(refl, viewDir), 0.0), 9.0);
-      vec3 waterCol = outgoingLight * (1.0 + h * 0.18);
-      waterCol = mix(waterCol, uWaterSkyColor * mix(0.65, 0.28, uWaterNight), fresnel * 0.46);
-      waterCol += uWaterSunColor * (specTight * 0.85 + specSoft * 0.14) * mix(1.0, 0.42, uWaterNight);
-      float windFoam = smoothstep(7.5, 16.0, uWaterWindSpeed) * smoothstep(0.52, 0.86, h) * rippleFade;
-      waterCol = mix(waterCol, vec3(0.85, 0.92, 0.98) * mix(0.95, 0.25, uWaterNight), windFoam * 0.35);
+      float specTight = pow(max(dot(refl, viewDir), 0.0), 72.0);
+      float specSoft = pow(max(dot(refl, viewDir), 0.0), 14.0);
+      vec3 waterCol = outgoingLight * (1.0 + h * 0.045);
+      waterCol = mix(waterCol, uWaterSkyColor * mix(0.65, 0.28, uWaterNight), fresnel * 0.14);
+      waterCol += uWaterSunColor * (specTight * 0.42 + specSoft * 0.05) * mix(1.0, 0.42, uWaterNight);
+      float windFoam = smoothstep(8.5, 16.0, uWaterWindSpeed) * smoothstep(0.62, 0.96, h) * rippleFade;
+      waterCol = mix(waterCol, vec3(0.85, 0.92, 0.98) * mix(0.95, 0.25, uWaterNight), windFoam * 0.14);
       outgoingLight = mix(outgoingLight, waterCol, waterMask);
     }
   }
