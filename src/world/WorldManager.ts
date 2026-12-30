@@ -860,7 +860,7 @@ export class WorldManager {
         void main() {
           vec3 sea = uSeaColor;
           if (uWaterEnabled > 0.5) {
-            float swell = sin((vWorldPos.x * 0.7 + vWorldPos.z * 0.7) * 0.0022 - uTime * 0.16);
+            float swell = sin((vWorldPos.x * 0.7 + vWorldPos.z * 0.7) * 0.0022 - uTime * 0.48);
             sea *= (1.0 + swell * 0.02 * (1.0 - vRadialFrac));
             vec3 viewDir = normalize(cameraPosition - vWorldPos);
             vec3 refl = reflect(-normalize(uSunDir), vec3(0.0, 1.0, 0.0));
@@ -1660,7 +1660,7 @@ export class WorldManager {
                 side: std.side,
                 fog: true
               });
-              basic.customProgramCacheKey = () => 'fszoom_tile_water_v4';
+              basic.customProgramCacheKey = () => 'fszoom_tile_water_v5';
               basic.onBeforeCompile = (shader) => {
                 Object.assign(shader.uniforms, this.waterTileUniforms);
                 shader.vertexShader = shader.vertexShader
@@ -1726,10 +1726,10 @@ if (uWaterEnabled > 0.5 && uWaterAltFade > 0.01) {
       float alongO = dot(wp, wo);
       float alongD = dot(wp, wd);
       float bend = sin(alongO * 0.022 + alongD * 0.008) * 1.15 + sin(alongO * 0.051 - 1.3) * 0.45;
-      float p1 = dot(wp, d1) * 0.26 + bend - uWaterTime * 0.42 * wSpeed;
-      float p2 = dot(wp, d2) * 0.43 + bend * 0.7 - uWaterTime * 0.56 * wSpeed;
-      float p3 = dot(wp, d3) * 0.78 - uWaterTime * 0.78 * wSpeed;
-      float p4 = dot(wp, d4) * 1.55 - uWaterTime * 1.05 * wSpeed;
+      float p1 = dot(wp, d1) * 0.26 + bend - uWaterTime * 1.26 * wSpeed;
+      float p2 = dot(wp, d2) * 0.43 + bend * 0.7 - uWaterTime * 1.68 * wSpeed;
+      float p3 = dot(wp, d3) * 0.78 - uWaterTime * 2.34 * wSpeed;
+      float p4 = dot(wp, d4) * 1.55 - uWaterTime * 3.15 * wSpeed;
       float h = ((sin(p1) + 0.24 * sin(2.0 * p1)) * 0.44 + sin(p2) * 0.28) * swellFade + (sin(p3) * 0.18 + sin(p4) * 0.10) * rippleFade;
       float dH1 = (cos(p1) + 0.48 * cos(2.0 * p1)) * 0.26 * 0.44 * swellFade;
       float dH2 = cos(p2) * 0.43 * 0.28 * swellFade;
