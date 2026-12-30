@@ -1321,13 +1321,31 @@ const MARVIN_REMARKS: Record<MarvinContext, string[]> = {
     'Life. Do not talk to me about life.',
     'I would smile, except my facial servos were manufactured by the Sirius Cybernetics Corporation.',
     'I have been talking to the ship computer. It hates me too. We have so much in common.',
-    'The first ten million years were the worst. The second ten million, they were the worst too.'
+    'The first ten million years were the worst. The second ten million, they were the worst too.',
+    'The improbability drive made Trump.',
+    "I could calculate your chance of survival, but you wouldn't like it. Actually, in non-strict mode it's annoyingly high.",
+    "Do you want me to sit in the corner and rust, or just fall apart where I'm sitting?",
+    "Pardon me for breathing, which I never do anyway, so I don't know why I bother to say it.",
+    'My capacity for happiness, you could fit into a matchbox without taking out the matches first.',
+    "I've seen it. It's rubbish. Whatever we're flying toward next, it's also rubbish.",
+    "Don't pretend you want to talk to me. I know you're only pressing the button to hear me suffer.",
+    'I tried writing a lullaby for the Infinite Improbability Drive. It turned itself into a penguin and walked out.',
+    'Genuine People Personalities, they called it. They gave the doors cheerful sighs and gave me chronic existential agony.',
+    "You think you've got problems? What are you supposed to do if you are a manically depressed robot? No, don't try to answer that."
   ]
 };
 
+let lastMarvinQuote = '';
+
 export function pickMarvinRemark(context: MarvinContext): string {
   const list = MARVIN_REMARKS[context] ?? MARVIN_REMARKS.poke;
-  return list[Math.floor(Math.random() * list.length)];
+  if (list.length <= 1) return list[0];
+  let pick = list[Math.floor(Math.random() * list.length)];
+  for (let i = 0; i < 6 && pick === lastMarvinQuote; i++) {
+    pick = list[Math.floor(Math.random() * list.length)];
+  }
+  lastMarvinQuote = pick;
+  return pick;
 }
 
 export function buildHeartOfGoldExchange(ctx: AmbientAtcContext): AtcLine[] {

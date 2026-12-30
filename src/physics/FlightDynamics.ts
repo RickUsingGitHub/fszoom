@@ -328,6 +328,14 @@ export class FlightDynamics {
     if (!isStrict && s.engineRunning && controls.throttle >= 0.30 && controls.throttle <= 0.44 && Math.abs(controls.pitch) < 0.15) {
       assistUp = -s.velocity.y * 0.45;
     }
+    if (!isStrict && s.onGround && s.engineRunning) {
+      if (controls.throttle > 0.35) {
+        controls.parkingBrake = false;
+      }
+      if (controls.pitch > 0.15 && controls.throttle > 0.25) {
+        assistUp += Math.max(1.5, g * 1.6);
+      }
+    }
 
     s.velocity.x += this._vUp.x * thrustAccel * dt;
     s.velocity.y += (this._vUp.y * thrustAccel - g + assistUp) * dt;
@@ -443,7 +451,10 @@ export class FlightDynamics {
     newRoll = THREE.MathUtils.clamp(newRoll, -maxRoll, maxRoll);
 
     if (s.onGround) {
-      newPitch = THREE.MathUtils.lerp(newPitch, Math.max(0, newPitch * 0.3), 1 - Math.exp(-dt * 9));
+      // Only level nose-down pitch — NEVER fight the pilot pulling up to take off!
+      if (newPitch < 0) {
+        newPitch = THREE.MathUtils.lerp(newPitch, 0, 1 - Math.exp(-dt * 10));
+      }
       newRoll = THREE.MathUtils.lerp(newRoll, 0, 1 - Math.exp(-dt * 10));
     }
 
@@ -474,10 +485,18 @@ export class FlightDynamics {
       s.velocity.z *= airDamp;
       s.cautions.push('IMPROBABILITY FIELD OFF');
     } else {
+      if (s.onGround && (controls.throttle > 0.25 || controls.pitch > 0.15)) {
+        controls.parkingBrake = false;
+      }
       this._vTargetVel.copy(this._vForward).multiplyScalar(targetSpeed);
-      if (controls.throttle < 0.14 && !s.onGround && !controls.airbrake) {
-        // Fine vertical hover climb/descent for effortless lunar/Mars pad landings & whale watching
+      if (controls.throttle < 0.14 && !controls.airbrake) {
+        // Fine vertical hover climb/descent for effortless liftoff & whale watching
         this._vTargetVel.y += controls.pitch * 28;
+      }
+      // Instant anti-gravity liftoff straight off any planet/moon/crash spot!
+      if (s.onGround && !controls.airbrake && (controls.pitch > 0.08 || controls.throttle > 0.25)) {
+        this._vTargetVel.y +=
+          Math.max(0, controls.pitch) * 34 + (controls.throttle > 0.25 ? controls.throttle * 14 : 0);
       }
       if (weather && this.celestialBody === 'earth' && weather.turbulence > 0.25 && targetSpeed > 40) {
         const t = this.turbClock;
@@ -510,9 +529,13 @@ export class FlightDynamics {
       }
       s.onGround = true;
       if (s.velocity.y < 0) s.velocity.y = 0;
-      const friction = Math.exp(-dt * (controls.parkingBrake ? 14 : 6.0));
-      s.velocity.x *= friction;
-      s.velocity.z *= friction;
+      const trulyParked =
+        controls.airbrake || controls.parkingBrake || (controls.throttle <= 0.08 && controls.pitch <= 0.08);
+      if (trulyParked) {
+        const friction = Math.exp(-dt * (controls.parkingBrake ? 14 : 6.0));
+        s.velocity.x *= friction;
+        s.velocity.z *= friction;
+      }
     } else {
       s.onGround = false;
     }
@@ -1025,9 +1048,33 @@ export class FlightDynamics {
         this._vForce.y = 0;
       }
 
-      const brakeCoeff = controls.parkingBrake ? 0.55 : 0.025 + controls.brakes * 0.42;
-      const bellyCoeff = gearReady ? 0 : 0.65;
+      if (!isStrict && s.engineRunning && controls.throttle > 0.35) {
+        controls.parkingBrake = false;
+      }
+
+      const forgivingTakeoff = !isStrict && s.engineRunning && controls.throttle > 0.55 && controls.brakes < 0.1;
+      const brakeCoeff = controls.parkingBrake
+        ? 0.55
+        : forgivingTakeoff
+        ? 0.008
+        : 0.025 + controls.brakes * 0.42;
+      const bellyCoeff = isStrict ? (gearReady ? 0 : 0.65) : 0.02;
       const horizSpeed = Math.hypot(s.velocity.x, s.velocity.z);
+
+      // Rough-terrain forgiving takeoff boost & unstick vertical lift so planes always escape any crash spot!
+      if (forgivingTakeoff) {
+        const stallMps = cfg.stallSpeedKts / MPS_TO_KTS;
+        if (forwardSpeed < stallMps * 1.15) {
+          this._vForce.addScaledVector(this._vForward, cfg.massKg * 4.5);
+        }
+        if (
+          controls.throttle > 0.65 &&
+          controls.pitch > 0.12 &&
+          (forwardSpeed > 8 || (controls.throttle > 0.78 && controls.pitch > 0.2))
+        ) {
+          this._vForce.y += cfg.massKg * (activeGravity * 1.28);
+        }
+      }
       if (horizSpeed > 0.05) {
         const frictionForce =
           (brakeCoeff + bellyCoeff) * Math.max(normalForce, cfg.massKg * GRAVITY * 0.5);
