@@ -1,3 +1,6 @@
+import { CelestialBody } from '../types';
+import { getPlanetRadiusM, PLANETARY_LANDMARKS } from './PlanetaryData';
+
 export interface NearbyLandmark {
   pageId: number;
   title: string;
@@ -60,6 +63,7 @@ const DRY_PAGE_REGEX =
 
 const CACHE_TTL_MS = 3 * 60 * 1000;
 const FETCH_TIMEOUT_MS = 5000;
+const THREE_RAD = (d: number) => (d * Math.PI) / 180;
 
 export function formatDistance(distM: number): string {
   if (!Number.isFinite(distM) || distM < 0) return '';
@@ -320,8 +324,29 @@ export class PlaceGuideService {
     lat: number,
     lon: number,
     altitudeM: number,
-    headingDeg: number
+    headingDeg: number,
+    celestialBody: CelestialBody = 'earth'
   ): Promise<WhereAmIResult> {
+    if (celestialBody !== 'earth') {
+      const nearest = this.getPlanetaryNearby(celestialBody, lat, lon).slice(0, 5);
+      const top = nearest[0];
+      const worldLabel = celestialBody === 'moon' ? 'the Moon' : 'Mars';
+      const altM = Math.max(0, Math.round(altitudeM));
+      const facing = bearingToCardinal(headingDeg);
+      const spokenSummary = top
+        ? `You're above ${top.title} on ${worldLabel} — ${altM} meters up, facing ${facing}. ${formatSpokenDistance(top.distM)} from the site center.`
+        : `You're exploring ${worldLabel} — ${altM} meters up, facing ${facing}.`;
+      return {
+        lat,
+        lon,
+        shortPlace: top ? top.title : worldLabel,
+        cityOrRegion: celestialBody === 'moon' ? 'Luna' : 'Red Planet',
+        country: celestialBody === 'moon' ? 'Moon' : 'Mars',
+        spokenSummary,
+        landmarks: nearest
+      };
+    }
+
     const [geo, nearby] = await Promise.all([
       this.reverseGeocode(lat, lon),
       this.fetchNearbyWikipedia(lat, lon)
@@ -363,7 +388,49 @@ export class PlaceGuideService {
     return s ? { ...lm, ...s } : lm;
   }
 
-  public async getInterestingFacts(lat: number, lon: number): Promise<PlaceFactsResult> {
+  private getPlanetaryNearby(body: 'moon' | 'mars', lat: number, lon: number): NearbyLandmark[] {
+    const radiusM = getPlanetRadiusM(body);
+    return PLANETARY_LANDMARKS[body]
+      .map((lm, idx) => {
+        const dLat = THREE_RAD(lm.lat - lat);
+        const dLon = THREE_RAD(lm.lon - lon);
+        const p1 = THREE_RAD(lat);
+        const p2 = THREE_RAD(lm.lat);
+        const a =
+          Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+          Math.cos(p1) * Math.cos(p2) * Math.sin(dLon / 2) * Math.sin(dLon / 2);
+        const distM = 2 * radiusM * Math.atan2(Math.sqrt(a), Math.sqrt(Math.max(0, 1 - a)));
+        const brg = initialBearingDeg(lat, lon, lm.lat, lm.lon);
+        return {
+          pageId: 90000 + idx,
+          title: lm.name,
+          lat: lm.lat,
+          lon: lm.lon,
+          distM,
+          bearingDeg: brg,
+          cardinal: bearingToCardinal(brg),
+          summary: lm.summary,
+          description: lm.mission ? `${lm.mission}${lm.year ? ` (${lm.year})` : ''}` : lm.category
+        };
+      })
+      .sort((a, b) => a.distM - b.distM);
+  }
+
+  public async getInterestingFacts(
+    lat: number,
+    lon: number,
+    celestialBody: CelestialBody = 'earth'
+  ): Promise<PlaceFactsResult> {
+    if (celestialBody !== 'earth') {
+      const landmarks = this.getPlanetaryNearby(celestialBody, lat, lon).slice(0, 6);
+      return {
+        lat,
+        lon,
+        areaName: celestialBody === 'moon' ? 'Moon (Luna) — Historic Sites & Craters' : 'Mars — Canyons, Volcanoes & Rovers',
+        landmarks
+      };
+    }
+
     const [geo, nearby] = await Promise.all([
       this.reverseGeocode(lat, lon),
       this.fetchNearbyWikipedia(lat, lon)

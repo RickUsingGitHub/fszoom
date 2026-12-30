@@ -6,6 +6,8 @@ export type AircraftModelStyle = 'pbr' | 'glb';
 
 export type FlightMode = 'arms_out' | 'cockpit_forgiving' | 'cockpit_strict';
 
+export type CelestialBody = 'earth' | 'moon' | 'mars';
+
 export type LocationRegionId =
   | 'nsw'
   | 'vic'
@@ -17,11 +19,14 @@ export type LocationRegionId =
   | 'act'
   | 'uk'
   | 'intl'
+  | 'moon'
+  | 'mars'
   | 'custom';
 
 export interface LocationPreset {
   id: string;
   region: Exclude<LocationRegionId, 'custom'>;
+  body?: CelestialBody;
   name: string;
   subtitle: string;
   atcName: string;
@@ -173,7 +178,15 @@ export type WeatherMode = 'live' | 'clear' | 'partly_cloudy' | 'overcast' | 'rai
 
 export type LightingMode = 'live' | 'sunrise' | 'day' | 'golden' | 'night' | 'custom';
 
-export type LaunchScenario = 'free_flight' | 'airborne' | 'pathway' | 'bushfire' | 'carrier' | 'bush_strip' | 'runway';
+export type LaunchScenario =
+  | 'free_flight'
+  | 'airborne'
+  | 'pathway'
+  | 'bushfire'
+  | 'lunar_lander'
+  | 'carrier'
+  | 'bush_strip'
+  | 'runway';
 
 export interface LiveWeatherState {
   mode: WeatherMode;
@@ -213,6 +226,8 @@ export interface SimSettings {
   lightingMode: LightingMode;
   customTimeHour: number;    // 0 .. 24 hours (used when lightingMode === 'custom')
   googleMapsApiKey: string;  // Optional user-entered override key (never stores bundled env key)
+  celestialBody: CelestialBody;
+  cesiumIonToken: string;    // Optional Cesium ion token for Moon 3D Tiles (asset 2684829)
   useProceduralBay: boolean; // Force built-in procedural bay even when bundled key is present
   tilesQuality: TilesQuality;
   locationId: string;

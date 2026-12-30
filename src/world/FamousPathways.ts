@@ -1,4 +1,5 @@
-import { LightingMode, WeatherMode } from '../types';
+import { CelestialBody, LightingMode, WeatherMode } from '../types';
+import { PLANETARY_PATHWAYS } from './PlanetaryData';
 
 export interface PathwayWaypoint {
   lat: number;
@@ -12,13 +13,15 @@ export type PathwayGroup =
   | 'Australia & NZ'
   | 'Asia & Silk Road'
   | 'Europe'
-  | 'Americas & Africa';
+  | 'Americas & Africa'
+  | 'Moon & Mars';
 
 export interface FamousPathway {
   id: string;
   name: string;
   country: string;
   group: PathwayGroup;
+  body?: CelestialBody;
   description: string;
   defaultSpeedKmh: number;
   defaultAglM: number;
@@ -37,7 +40,8 @@ export const PATHWAY_GROUPS: PathwayGroup[] = [
   'Australia & NZ',
   'Asia & Silk Road',
   'Europe',
-  'Americas & Africa'
+  'Americas & Africa',
+  'Moon & Mars'
 ];
 
 /**
@@ -561,7 +565,9 @@ export const FAMOUS_PATHWAYS: FamousPathway[] = [
       { lat: -28.7755, lon: 28.8675, elevM: 3282, label: 'Mont-aux-Sources' },
       { lat: -28.9470, lon: 29.1365, elevM: 2650, label: 'Cathedral Peak' }
     ]
-  }
+  },
+
+  ...PLANETARY_PATHWAYS
 ];
 
 function haversineKmPath(lat1: number, lon1: number, lat2: number, lon2: number): number {
@@ -761,7 +767,17 @@ export function matchPathwayByQuery(rawQuery: string): FamousPathway | null {
     'mt cook': 'mount_cook',
     'aoraki': 'mount_cook',
     'amalfi': 'amalfi_coast',
-    'amalfi coast': 'amalfi_coast'
+    'amalfi coast': 'amalfi_coast',
+    'valles marineris': 'valles_marineris_run',
+    'olympus mons': 'olympus_mons_rim',
+    'jezero': 'jezero_delta_survey',
+    'jezero crater': 'jezero_delta_survey',
+    'hadley rille': 'hadley_rille_apollo15',
+    'apollo 15': 'hadley_rille_apollo15',
+    'tycho': 'tycho_crater_sweep',
+    'tycho crater': 'tycho_crater_sweep',
+    'apollo 11': 'apollo_11_approach',
+    'tranquility base': 'apollo_11_approach'
   };
 
   if (aliases[q]) return getPathwayById(aliases[q]);

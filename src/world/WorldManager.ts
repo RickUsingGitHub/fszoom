@@ -1,17 +1,22 @@
 import * as THREE from 'three';
 import { TilesRenderer } from '3d-tiles-renderer';
 import {
+  CesiumIonAuthPlugin,
   GLTFExtensionsPlugin,
   GoogleCloudAuthPlugin,
   ReorientationPlugin
 } from '3d-tiles-renderer/plugins';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 import { getCloudPuffTexture, getRunwayTexture } from '../aircraft/ProceduralTextures';
-import { LiveWeatherState, TilesQuality } from '../types';
+import { CelestialBody, LiveWeatherState, TilesQuality } from '../types';
 import { getPresetWeather, SolarState } from './LiveEnvironment';
+import { getPlanetRadiusM, PLANET_CONFIGS } from './PlanetaryData';
+import { PlanetaryTerrainManager } from './PlanetaryTerrainManager';
 
 export interface WorldLoadOptions {
   googleMapsApiKey: string;
+  celestialBody?: CelestialBody;
+  cesiumIonToken?: string;
   lat: number;
   lon: number;
   baseElevationM: number;
@@ -126,6 +131,11 @@ export class WorldManager {
   private dracoLoader: DRACOLoader | null = null;
   private currentQuality: TilesQuality = 'high';
   private currentApiKey = '';
+  private currentBody: CelestialBody = 'earth';
+  private planetaryTerrain: PlanetaryTerrainManager;
+  private earthriseGroup: THREE.Group | null = null;
+  private earthriseMesh: THREE.Mesh | null = null;
+  private planetaryLoadProgress = 1;
   private currentOriginLat = -33.8445;
   private currentOriginLon = 151.2215;
   private currentBaseElevM = 0;
@@ -249,10 +259,108 @@ export class WorldManager {
       ((/Quest\b/i.test(ua) && !/Quest\s*[234]|Quest\s*Pro/i.test(ua)) || devMem <= 4);
     this.scene.add(this.group);
 
+    this.planetaryTerrain = new PlanetaryTerrainManager((loaded, total) => {
+      this.planetaryLoadProgress = total > 0 ? loaded / total : 1;
+    });
+    this.group.add(this.planetaryTerrain.group);
+
     this.buildSkyAndLighting();
+    this.buildEarthrise();
     this.buildHorizonSkirt();
     this.buildVolumetricClouds();
     this.buildRainSystem();
+  }
+
+  public getCelestialBody(): CelestialBody {
+    return this.currentBody;
+  }
+
+  public getPlanetaryTerrain(): PlanetaryTerrainManager {
+    return this.planetaryTerrain;
+  }
+
+  private buildEarthrise(): void {
+    const grp = new THREE.Group();
+    grp.visible = false;
+    grp.renderOrder = -95;
+
+    // Procedural blue-marble Earth texture (zero external requests, crisp in VR!)
+    const c = document.createElement('canvas');
+    c.width = 256;
+    c.height = 128;
+    const ctx = c.getContext('2d');
+    if (ctx) {
+      const grad = ctx.createLinearGradient(0, 0, 0, 128);
+      grad.addColorStop(0, '#eef6ff');
+      grad.addColorStop(0.12, '#1f5ea8');
+      grad.addColorStop(0.5, '#0b3e7e');
+      grad.addColorStop(0.88, '#1a569e');
+      grad.addColorStop(1, '#eef6ff');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, 256, 128);
+      ctx.fillStyle = '#3b8c52';
+      const blobs: Array<[number, number, number, number]> = [
+        [62, 46, 26, 16],
+        [78, 76, 16, 22],
+        [134, 44, 24, 18],
+        [142, 68, 18, 22],
+        [192, 48, 30, 17],
+        [208, 86, 16, 11]
+      ];
+      for (const [bx, by, rx, ry] of blobs) {
+        ctx.beginPath();
+        ctx.ellipse(bx, by, rx, ry, 0.2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.fillStyle = '#b99c6b';
+      ctx.beginPath();
+      ctx.ellipse(140, 52, 16, 9, -0.1, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = 'rgba(255,255,255,0.52)';
+      for (let i = 0; i < 28; i++) {
+        const cx = (i * 53) % 256;
+        const cy = 14 + ((i * 37) % 100);
+        const rw = 14 + (i % 5) * 7;
+        const rh = 2.5 + (i % 3) * 1.5;
+        ctx.beginPath();
+        ctx.ellipse(cx, cy, rw, rh, (i % 4) * 0.15 - 0.2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+
+    const earthGeo = new THREE.SphereGeometry(2400, 32, 24);
+    const earthMat = new THREE.MeshStandardMaterial({
+      map: tex,
+      roughness: 0.72,
+      metalness: 0.05,
+      emissive: new THREE.Color(0x0b2a55),
+      emissiveIntensity: 0.28,
+      fog: false
+    });
+    const earthMesh = new THREE.Mesh(earthGeo, earthMat);
+    earthMesh.rotation.z = THREE.MathUtils.degToRad(23.4);
+    earthMesh.renderOrder = -95;
+    this.earthriseMesh = earthMesh;
+    grp.add(earthMesh);
+
+    const haloGeo = new THREE.SphereGeometry(2620, 28, 20);
+    const haloMat = new THREE.MeshBasicMaterial({
+      color: 0x60a5fa,
+      transparent: true,
+      opacity: 0.22,
+      side: THREE.BackSide,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      fog: false
+    });
+    const halo = new THREE.Mesh(haloGeo, haloMat);
+    halo.renderOrder = -96;
+    grp.add(halo);
+
+    this.earthriseGroup = grp;
+    this.scene.add(grp);
   }
 
   public setOnLightning(cb: () => void): void {
@@ -744,6 +852,78 @@ export class WorldManager {
     this.currentWeather = weather;
     this.currentNightFactor = solar.nightFactor;
 
+    if (this.currentBody === 'moon' || this.currentBody === 'mars') {
+      const cfg = PLANET_CONFIGS[this.currentBody];
+      const isMoon = this.currentBody === 'moon';
+      const sunDir = solar.sunDir.clone();
+      if (sunDir.y < 0.22 && !isMoon) sunDir.y = 0.28;
+      if (isMoon && sunDir.y < 0.26) sunDir.y = 0.30;
+      sunDir.normalize();
+
+      const sunset = solar.sunsetFactor;
+      const zenith = isMoon
+        ? new THREE.Color(0x010205)
+        : new THREE.Color(0x52311f).lerp(new THREE.Color(0x1b273a), sunset * 0.65);
+      const mid = isMoon
+        ? new THREE.Color(0x020308)
+        : new THREE.Color(0xa6633c).lerp(new THREE.Color(0x3a6a9c), sunset * 0.72);
+      const horizon = isMoon
+        ? new THREE.Color(0x03050c)
+        : new THREE.Color(0xdca06f).lerp(new THREE.Color(0x7cb0e0), sunset * 0.85);
+      const groundHaze = isMoon ? new THREE.Color(0x020306) : new THREE.Color(0x8e5735);
+      const sunCol = isMoon
+        ? new THREE.Color(0xffffff)
+        : new THREE.Color(0xffe8cc).lerp(new THREE.Color(0xa5d8ff), sunset * 0.75);
+
+      if (this.skyUniforms) {
+        this.skyUniforms.zenithColor.value.copy(zenith);
+        this.skyUniforms.midSkyColor.value.copy(mid);
+        this.skyUniforms.horizonColor.value.copy(horizon);
+        this.skyUniforms.groundHazeColor.value.copy(groundHaze);
+        this.skyUniforms.sunColor.value.copy(sunCol);
+        this.skyUniforms.sunDir.value.copy(sunDir);
+        this.skyUniforms.moonDir.value.copy(solar.moonDir);
+        this.skyUniforms.nightFactor.value = isMoon ? 1.0 : sunset * 0.4;
+        this.skyUniforms.overcastFactor.value = 0;
+        this.skyUniforms.uSpaceFactor.value = isMoon ? 1.0 : 0.15;
+      }
+
+      if (this.scene.background instanceof THREE.Color) {
+        this.scene.background.copy(horizon);
+      }
+      if (this.sceneFog) {
+        this.sceneFog.color.copy(horizon);
+        this.baseFogDensity = isMoon ? 0.0 : 0.000009;
+        this.sceneFog.density = this.baseFogDensity;
+      }
+      if (this.starMesh && this.starMat) {
+        this.starMesh.visible = isMoon || sunset > 0.45;
+        this.starMat.opacity = isMoon ? 0.96 : Math.max(0, (sunset - 0.45) * 1.1);
+      }
+      if (this.earthriseGroup) {
+        this.earthriseGroup.visible = isMoon;
+      }
+      if (this.sunLight) {
+        this.sunLight.position.copy(sunDir).multiplyScalar(1200);
+        this.sunLight.intensity = cfg.sunIntensity;
+        this.sunLight.color.copy(sunCol);
+      }
+      if (this.hemiLight) {
+        this.hemiLight.color.setHex(cfg.ambientHex);
+        this.hemiLight.groundColor.setHex(isMoon ? 0x22252b : 0x5c341f);
+        this.hemiLight.intensity = cfg.ambientIntensity;
+      }
+      if (this.cloudsMesh) this.cloudsMesh.visible = false;
+      if (this.rainLines) this.rainLines.visible = false;
+      if (this.horizonSkirtMesh) this.horizonSkirtMesh.visible = false;
+
+      this.updateSkyEnvironmentMap(zenith, mid, horizon, groundHaze, sunCol, sunDir, 0, isMoon ? 0.8 : 0.1);
+      return;
+    }
+
+    if (this.earthriseGroup) this.earthriseGroup.visible = false;
+    if (this.cloudsMesh) this.cloudsMesh.visible = true;
+
     const night = solar.nightFactor;
     const sunset = solar.sunsetFactor;
     const overcast = THREE.MathUtils.clamp(
@@ -941,10 +1121,60 @@ export class WorldManager {
   public loadWorld(options: WorldLoadOptions): void {
     this.debugLog = options.onDebugLog;
     const apiKey = options.googleMapsApiKey.trim();
+    const targetBody: CelestialBody = options.celestialBody ?? 'earth';
+    this.currentBody = targetBody;
     this.currentApiKey = apiKey;
     this.currentOriginLat = options.lat;
     this.currentOriginLon = options.lon;
     this.currentBaseElevM = options.baseElevationM;
+
+    if (targetBody !== 'earth') {
+      const pCfg = PLANET_CONFIGS[targetBody];
+      const ionTok = (options.cesiumIonToken ?? '').trim();
+      const pSig = `body:${targetBody}|${ionTok}|${options.lat.toFixed(4)}|${options.lon.toFixed(4)}|${options.baseElevationM}`;
+      if (pSig === this.lastLoadSignature) return;
+      this.lastLoadSignature = pSig;
+      this.resetGroundSample();
+      this.disposeGoogleTiles();
+      this.ensureProceduralWorld(false);
+      this.isUsingGoogleTiles = false;
+      if (this.horizonSkirtMesh) this.horizonSkirtMesh.visible = false;
+      if (this.cloudsMesh) this.cloudsMesh.visible = false;
+      if (this.rainLines) this.rainLines.visible = false;
+      if (this.earthriseGroup) this.earthriseGroup.visible = targetBody === 'moon';
+      this.setAnimatedWaterEnabled(false);
+
+      this.planetaryTerrain.setBodyAndOrigin(targetBody, options.lat, options.lon, options.baseElevationM);
+      options.onStatus?.(`${pCfg.emoji} ${pCfg.label} — ${pCfg.attribution}`, false);
+
+      if (targetBody === 'moon' && ionTok) {
+        try {
+          const moonTiles = new TilesRenderer();
+          moonTiles.registerPlugin(new CesiumIonAuthPlugin({ apiToken: ionTok, assetId: '2684829', autoRefreshToken: false }));
+          moonTiles.registerPlugin(new ReorientationPlugin({
+            lat: THREE.MathUtils.degToRad(options.lat),
+            lon: THREE.MathUtils.degToRad(options.lon),
+            height: options.baseElevationM,
+            azimuth: Math.PI,
+            recenter: true
+          }));
+          moonTiles.errorTarget = this.getErrorTarget(options.tilesQuality, this.isMobileVr);
+          moonTiles.setCamera(this.camera);
+          moonTiles.setResolutionFromRenderer(this.camera, this.renderer);
+          this.group.add(moonTiles.group);
+          this.tilesRenderer = moonTiles;
+          this.isUsingGoogleTiles = true;
+          options.onStatus?.('🌙 Moon 3D — Cesium ion Photorealistic + NASA LOLA', true);
+        } catch (err) {
+          console.warn('Cesium ion Moon fallback to NASA Trek:', err);
+        }
+      }
+      return;
+    }
+
+    this.planetaryTerrain.setVisible(false);
+    if (this.earthriseGroup) this.earthriseGroup.visible = false;
+    if (this.cloudsMesh) this.cloudsMesh.visible = true;
     this.waterTileUniforms.uSeaLevelY.value = this.computeSeaLevelY();
     const sig = `${apiKey}|${options.lat.toFixed(5)}|${options.lon.toFixed(5)}|${options.baseElevationM}|${options.tilesQuality}`;
 
@@ -1377,6 +1607,16 @@ if (uWaterEnabled > 0.5 && uWaterAltFade > 0.01) {
     cachedMb: number;
     downloading: number;
   } {
+    if (this.currentBody !== 'earth') {
+      const pProg = this.planetaryTerrain.getLoadingProgress();
+      return {
+        active: true,
+        progress: Math.max(this.planetaryLoadProgress, pProg.loaded / Math.max(1, pProg.total)),
+        visibleCount: pProg.loaded,
+        cachedMb: 0,
+        downloading: pProg.pending
+      };
+    }
     if (!this.isUsingGoogleTiles || !this.tilesRenderer) {
       return { active: false, progress: 1, visibleCount: 0, cachedMb: 0, downloading: 0 };
     }
@@ -1750,6 +1990,9 @@ if (uWaterEnabled > 0.5 && uWaterAltFade > 0.01) {
     if (surfaceOverrideY !== undefined && surfaceOverrideY !== null) {
       return surfaceOverrideY;
     }
+    if (this.currentBody !== 'earth') {
+      return this.planetaryTerrain.sampleHeightAt(x, z);
+    }
     if (this.showProceduralRunway) {
       const rwyY = this.getRunwaySurfaceY();
       if (Math.abs(x) < 135 && z > -1660 && z < 440 && currentAltM >= rwyY - 6) {
@@ -1792,6 +2035,9 @@ if (uWaterEnabled > 0.5 && uWaterAltFade > 0.01) {
   }
 
   public sampleSurfaceAt(x: number, z: number): number | null {
+    if (this.currentBody !== 'earth') {
+      return this.planetaryTerrain.sampleHeightAt(x, z);
+    }
     if (!this.isUsingGoogleTiles || !this.tilesRenderer) {
       return Math.max(0, this.proceduralTerrainHeight(x, z));
     }
@@ -1815,6 +2061,9 @@ if (uWaterEnabled > 0.5 && uWaterAltFade > 0.01) {
   }
 
   public raycastTerrain(raycaster: THREE.Raycaster, maxDist = 25000): THREE.Vector3 | null {
+    if (this.currentBody !== 'earth') {
+      return this.planetaryTerrain.raycastTerrain(raycaster, maxDist);
+    }
     raycaster.far = maxDist;
     if (this.isUsingGoogleTiles && this.tilesRenderer) {
       this.candidateScenes.length = 0;
@@ -1974,6 +2223,24 @@ if (uWaterEnabled > 0.5 && uWaterAltFade > 0.01) {
     this.currentOriginLat = lat;
     this.currentOriginLon = lon;
     this.currentBaseElevM = baseElevationM;
+    if (this.currentBody !== 'earth') {
+      this.planetaryTerrain.recenterOrigin(lat, lon, baseElevationM);
+      this.lastLoadSignature = `body:${this.currentBody}|${lat.toFixed(4)}|${lon.toFixed(4)}|${baseElevationM}`;
+      if (this.reorientationPlugin && this.tilesRenderer && this.tilesRenderer.root) {
+        const latRad = THREE.MathUtils.degToRad(lat);
+        const lonRad = THREE.MathUtils.degToRad(lon);
+        const pInternal = this.reorientationPlugin as unknown as {
+          lat: number;
+          lon: number;
+          height: number;
+        };
+        pInternal.lat = latRad;
+        pInternal.lon = lonRad;
+        pInternal.height = baseElevationM;
+        this.reorientationPlugin.transformLatLonHeightToOrigin(latRad, lonRad, baseElevationM, Math.PI);
+      }
+      return;
+    }
     this.waterTileUniforms.uSeaLevelY.value = this.computeSeaLevelY();
     this.lastLoadSignature = `${this.currentApiKey}|${lat.toFixed(5)}|${lon.toFixed(5)}|${baseElevationM}|${this.currentQuality}`;
     if (this.reorientationPlugin && this.tilesRenderer && this.tilesRenderer.root) {
@@ -2013,19 +2280,39 @@ if (uWaterEnabled > 0.5 && uWaterAltFade > 0.01) {
   ): void {
     this.elapsedTime += dt;
 
-    const earthR = 6371000;
+    const planetR = getPlanetRadiusM(this.currentBody);
     const altM = Math.max(0, aircraftPos.y);
-    const horizonDist = Math.sqrt(altM * altM + 2 * earthR * altM);
+    const horizonDist = Math.sqrt(altM * altM + 2 * planetR * altM);
 
-    // Keep high-altitude views looking down crystal clear (space-grade satellite clarity!)
+    // Update NASA Trek planetary terrain & lunar Earthrise
+    if (this.currentBody !== 'earth') {
+      this.planetaryTerrain.update(aircraftPos);
+      if (this.earthriseGroup && this.currentBody === 'moon') {
+        this.earthriseGroup.visible = true;
+        this.earthriseGroup.position.set(
+          aircraftPos.x + 22000,
+          aircraftPos.y + 13500,
+          aircraftPos.z - 48000
+        );
+        if (this.earthriseMesh) {
+          this.earthriseMesh.rotation.y += dt * 0.008;
+        }
+      }
+    }
+
     const altFogScale =
-      altM > 250
-        ? THREE.MathUtils.clamp(Math.pow(250 / altM, 1.35), 0.0025, 1.0)
+      this.currentBody === 'moon'
+        ? 0
+        : altM > 250
+        ? THREE.MathUtils.clamp(Math.pow(250 / altM, this.currentBody === 'mars' ? 1.55 : 1.35), 0.0025, 1.0)
         : 1.0;
-    const effFogDensity = Math.max(
-      this.baseFogDensity * altFogScale,
-      0.65 / Math.max(350000, horizonDist)
-    );
+    const effFogDensity =
+      this.currentBody === 'moon'
+        ? 0
+        : Math.max(
+            this.baseFogDensity * altFogScale,
+            this.currentBody === 'mars' ? 0.0000005 : 0.65 / Math.max(350000, horizonDist)
+          );
     if (this.sceneFog) {
       this.sceneFog.density = effFogDensity;
     }
@@ -2036,11 +2323,14 @@ if (uWaterEnabled > 0.5 && uWaterAltFade > 0.01) {
       this.oceanUniforms.uFogDensity.value = effFogDensity;
     }
     if (this.skyUniforms) {
-      this.skyUniforms.uHorizonDip.value = -horizonDist / (earthR + altM);
-      this.skyUniforms.uSpaceFactor.value = THREE.MathUtils.clamp((altM - 12000) / 48000, 0, 0.85);
+      this.skyUniforms.uHorizonDip.value = -horizonDist / (planetR + altM);
+      this.skyUniforms.uSpaceFactor.value =
+        this.currentBody === 'moon'
+          ? 1.0
+          : THREE.MathUtils.clamp((altM - 12000) / 48000, 0, 0.85);
     }
     if (this.horizonSkirtMesh && this.horizonSkirtUniforms) {
-      this.horizonSkirtMesh.visible = this.isUsingGoogleTiles;
+      this.horizonSkirtMesh.visible = this.currentBody === 'earth' && this.isUsingGoogleTiles;
       this.horizonSkirtUniforms.uCenterXZ.value.set(aircraftPos.x, aircraftPos.z);
       this.horizonSkirtUniforms.uMaxRadius.value = Math.min(
         Math.max(220000, horizonDist * 1.12),

@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import { LOCATION_PRESETS } from '../aircraft/aircraftConfigs';
+import { CelestialBody } from '../types';
+import { getMetersPerDegLat, getPlanetRadiusM, PLANETARY_LANDMARKS } from './PlanetaryData';
 
 export type PlaceTier = 'continent' | 'country' | 'region' | 'city' | 'local';
 
@@ -318,6 +320,7 @@ function createLabelTexture(name: string, tier: PlaceTier): { tex: THREE.CanvasT
 export class PlaceLabelsManager {
   public readonly root = new THREE.Group();
   private enabled = false;
+  private celestialBody: CelestialBody = 'earth';
   private entries: PlaceLabelEntry[] = [];
   private seenKeys = new Set<string>();
   private spritePool: THREE.Sprite[] = [];
@@ -339,19 +342,7 @@ export class PlaceLabelsManager {
     this.root.name = 'place_labels_overlay';
     this.root.visible = false;
 
-    for (const e of BASE_GAZETTEER) {
-      this.addEntry(e);
-    }
-    // Also add all built-in Fszoom location presets as local/city entries
-    for (const p of Object.values(LOCATION_PRESETS)) {
-      this.addEntry({
-        name: p.name,
-        lat: p.lat,
-        lon: p.lon,
-        tier: 'local',
-        priority: 8
-      });
-    }
+    this.populateEntriesForBody('earth');
 
     for (let i = 0; i < MAX_ACTIVE_SPRITES; i++) {
       const mat = new THREE.SpriteMaterial({
@@ -367,6 +358,46 @@ export class PlaceLabelsManager {
       sprite.frustumCulled = false;
       this.spritePool.push(sprite);
       this.root.add(sprite);
+    }
+  }
+
+  public setCelestialBody(body: CelestialBody): void {
+    if (this.celestialBody === body) return;
+    this.celestialBody = body;
+    this.populateEntriesForBody(body);
+    this.lastOriginSig = '';
+    this.updateAccum = 1;
+  }
+
+  private populateEntriesForBody(body: CelestialBody): void {
+    this.entries.length = 0;
+    this.seenKeys.clear();
+    if (body === 'earth') {
+      for (const e of BASE_GAZETTEER) {
+        this.addEntry(e);
+      }
+      for (const p of Object.values(LOCATION_PRESETS)) {
+        if ((p.body ?? 'earth') !== 'earth') continue;
+        this.addEntry({
+          name: p.name,
+          lat: p.lat,
+          lon: p.lon,
+          tier: 'local',
+          priority: 8
+        });
+      }
+      return;
+    }
+
+    const list = PLANETARY_LANDMARKS[body];
+    for (const lm of list) {
+      this.addEntry({
+        name: lm.shortLabel,
+        lat: lm.lat,
+        lon: lm.lon,
+        tier: lm.category === 'mare' || lm.category === 'basin' || lm.category === 'canyon' ? 'region' : 'local',
+        priority: lm.category === 'landing_site' ? 10 : 8
+      });
     }
   }
 
@@ -479,15 +510,19 @@ export class PlaceLabelsManager {
     let sampleBudget = 8;
 
     const altM = Math.max(0, aircraftPos.y);
+    const activeRadiusM = getPlanetRadiusM(this.celestialBody);
+    const mPerLat = getMetersPerDegLat(this.celestialBody);
     const originCosLat = Math.max(0.1, Math.cos(THREE.MathUtils.degToRad(origin.lat)));
-    const curLat = origin.lat - aircraftPos.z / 111320;
-    const curLon = origin.lon + aircraftPos.x / (111320 * originCosLat);
-    this.maybeFetchLocalWikiPlaces(curLat, curLon, altM);
+    const curLat = origin.lat - aircraftPos.z / mPerLat;
+    const curLon = origin.lon + aircraftPos.x / (mPerLat * originCosLat);
+    if (this.celestialBody === 'earth') {
+      this.maybeFetchLocalWikiPlaces(curLat, curLon, altM);
+    }
 
     camera.getWorldPosition(this._camWorldPos);
     camera.getWorldDirection(this._camForward);
 
-    const horizonDist = Math.sqrt(altM * altM + 2 * EARTH_RADIUS_M * altM);
+    const horizonDist = Math.sqrt(altM * altM + 2 * activeRadiusM * altM);
     const maxDist = Math.max(80000, horizonDist * 1.15);
 
     const candidates: Array<{
@@ -514,20 +549,18 @@ export class PlaceLabelsManager {
       else if (dLonDeg < -180) dLonDeg += 360;
       const dLonRad = THREE.MathUtils.degToRad(dLonDeg);
 
-      const dEast = dLonRad * EARTH_RADIUS_M * originCosLat;
-      const dNorth = dLatRad * EARTH_RADIUS_M;
+      const dEast = dLonRad * activeRadiusM * originCosLat;
+      const dNorth = dLatRad * activeRadiusM;
       const wx = dEast;
       const wz = -dNorth;
 
       const horizSq = wx * wx + wz * wz;
       if (horizSq > maxDist * maxDist) continue;
 
-      // Project onto curved WGS84 globe surface (or live sampled 3D-Tiles terrain when nearby)
-      // so labels hug terrain tops without cutting into hills/buildings and stay occluded behind the plane!
       const sphereDrop =
-        horizSq < EARTH_RADIUS_M * EARTH_RADIUS_M * 0.9
-          ? EARTH_RADIUS_M - Math.sqrt(EARTH_RADIUS_M * EARTH_RADIUS_M - horizSq)
-          : EARTH_RADIUS_M * 0.68;
+        horizSq < activeRadiusM * activeRadiusM * 0.9
+          ? activeRadiusM - Math.sqrt(activeRadiusM * activeRadiusM - horizSq)
+          : activeRadiusM * 0.68;
 
       let sampledGroundY: number | null = e.cachedGroundY ?? null;
       if (

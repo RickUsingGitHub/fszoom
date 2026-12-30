@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { ArmsOutInput } from '../physics/FlightDynamics';
-import { ControlInputs, FlightState } from '../types';
+import { CelestialBody, ControlInputs, FlightState } from '../types';
 import { FamousPathway, getPathwayById, PathwayWaypoint } from './FamousPathways';
+import { getMetersPerDegLat, getPlanetRadiusM } from './PlanetaryData';
 
 export type PathwayStatus = 'on_route' | 'exploring' | 'returning' | 'paused' | 'completed';
 
@@ -45,7 +46,13 @@ interface PathwayLandmark {
 
 const EARTH_RADIUS_M = 6371000;
 
-function haversineM(lat1: number, lon1: number, lat2: number, lon2: number): number {
+function haversineM(
+  lat1: number,
+  lon1: number,
+  lat2: number,
+  lon2: number,
+  radiusM = EARTH_RADIUS_M
+): number {
   const dLat = THREE.MathUtils.degToRad(lat2 - lat1);
   const dLon = THREE.MathUtils.degToRad(lon2 - lon1);
   const p1 = THREE.MathUtils.degToRad(lat1);
@@ -53,7 +60,7 @@ function haversineM(lat1: number, lon1: number, lat2: number, lon2: number): num
   const a =
     Math.sin(dLat / 2) * Math.sin(dLat / 2) +
     Math.cos(p1) * Math.cos(p2) * Math.sin(dLon / 2) * Math.sin(dLon / 2);
-  return 2 * EARTH_RADIUS_M * Math.atan2(Math.sqrt(a), Math.sqrt(Math.max(0, 1 - a)));
+  return 2 * radiusM * Math.atan2(Math.sqrt(a), Math.sqrt(Math.max(0, 1 - a)));
 }
 
 function bearingDeg(lat1: number, lon1: number, lat2: number, lon2: number): number {
@@ -125,6 +132,7 @@ export class PathwayAutopilot {
   private enabled = false;
   private visualsVisible = true;
   private pathway: FamousPathway = getPathwayById('great_wall');
+  private celestialBody: CelestialBody = 'earth';
   private reversed = false;
   private paused = false;
   private completed = false;
@@ -193,6 +201,10 @@ export class PathwayAutopilot {
   public setVisualsVisible(visible: boolean): void {
     this.visualsVisible = visible;
     this.group.visible = this.enabled && visible;
+  }
+
+  public setCelestialBody(body: CelestialBody): void {
+    this.celestialBody = body;
   }
 
   public getPathway(): FamousPathway {
@@ -271,6 +283,7 @@ export class PathwayAutopilot {
 
   public loadPathway(pathwayId: string, resetDirection = true): FamousPathway {
     this.pathway = getPathwayById(pathwayId);
+    this.celestialBody = this.pathway.body ?? 'earth';
     if (resetDirection) this.reversed = false;
     this.paused = false;
     this.completed = false;
@@ -343,8 +356,8 @@ export class PathwayAutopilot {
   }
 
   private latLonToLocalXZ(lat: number, lon: number): { x: number; z: number } {
-    const mPerLat = 111320;
-    const mPerLon = 111320 * Math.cos(THREE.MathUtils.degToRad(this.originLat));
+    const mPerLat = getMetersPerDegLat(this.celestialBody);
+    const mPerLon = mPerLat * Math.max(0.12, Math.cos(THREE.MathUtils.degToRad(this.originLat)));
     return {
       x: (lon - this.originLon) * mPerLon,
       z: -(lat - this.originLat) * mPerLat
@@ -399,7 +412,7 @@ export class PathwayAutopilot {
         const elevM = Math.max(0, catmullRom(p0.elevM, p1.elevM, p2.elevM, p3.elevM, t));
         if (raw.length > 0) {
           const prev = raw[raw.length - 1];
-          accDist += haversineM(prev.lat, prev.lon, lat, lon);
+          accDist += haversineM(prev.lat, prev.lon, lat, lon, getPlanetRadiusM(this.celestialBody));
         }
         const xz = this.latLonToLocalXZ(lat, lon);
         raw.push({ lat, lon, elevM, cumDistM: accDist, x: xz.x, z: xz.z });
@@ -409,7 +422,7 @@ export class PathwayAutopilot {
     // Final exact waypoint
     const lastWp = wps[n - 1];
     const prev = raw[raw.length - 1];
-    accDist += haversineM(prev.lat, prev.lon, lastWp.lat, lastWp.lon);
+    accDist += haversineM(prev.lat, prev.lon, lastWp.lat, lastWp.lon, getPlanetRadiusM(this.celestialBody));
     const lastXz = this.latLonToLocalXZ(lastWp.lat, lastWp.lon);
     raw.push({
       lat: lastWp.lat,
@@ -439,7 +452,7 @@ export class PathwayAutopilot {
       let bestD = Infinity;
       let bestS = 0;
       for (let k = 0; k < raw.length; k++) {
-        const d = haversineM(raw[k].lat, raw[k].lon, wp.lat, wp.lon);
+        const d = haversineM(raw[k].lat, raw[k].lon, wp.lat, wp.lon, getPlanetRadiusM(this.celestialBody));
         if (d < bestD) {
           bestD = d;
           bestS = raw[k].cumDistM;

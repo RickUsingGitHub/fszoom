@@ -1,4 +1,5 @@
 import { AircraftConfig, AircraftId, LocationPreset, LocationRegionId } from '../types';
+import { PLANETARY_LOCATIONS } from '../world/PlanetaryData';
 
 export const LOCATION_REGIONS: Array<{ id: LocationRegionId; label: string }> = [
   { id: 'nsw', label: 'New South Wales (NSW)' },
@@ -11,6 +12,8 @@ export const LOCATION_REGIONS: Array<{ id: LocationRegionId; label: string }> = 
   { id: 'act', label: 'Australian Capital Territory (ACT)' },
   { id: 'uk', label: 'United Kingdom (UK)' },
   { id: 'intl', label: 'International Icons' },
+  { id: 'moon', label: '🌙 Moon (Luna)' },
+  { id: 'mars', label: '🔴 Mars' },
   { id: 'custom', label: 'Custom Coordinates (Lat / Lng)' }
 ];
 
@@ -868,5 +871,7 @@ export const LOCATION_PRESETS: Record<string, LocationPreset> = {
     baseElevationM: 36,
     startAltM: 410,
     headingDeg: 330
-  }
+  },
+
+  ...PLANETARY_LOCATIONS
 };

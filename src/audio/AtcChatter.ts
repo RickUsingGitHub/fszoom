@@ -1,3 +1,5 @@
+import { CelestialBody } from '../types';
+
 export type AtcRole = 'tower' | 'approach' | 'carrier' | 'pilot' | 'pilot2';
 
 export interface AtcLine {
@@ -9,6 +11,7 @@ export interface AtcLine {
 export interface AmbientAtcContext {
   locationId: string;
   cityLabel: string;
+  celestialBody?: CelestialBody;
   isAustralia: boolean;
   isUk?: boolean;
   isGoogleTiles: boolean;
@@ -1037,6 +1040,47 @@ function pickNonRepeatingIndex(key: string, total: number): number {
 export function buildAmbientAtcExchange(ctx: AmbientAtcContext): AtcLine[] {
   const wDir = Math.round(ctx.windDirDeg / 10) * 10 || 360;
   const altRounded = Math.max(500, Math.round(ctx.altitudeFt / 500) * 500);
+
+  if (ctx.celestialBody === 'moon') {
+    const moonExchanges: AtcLine[][] = [
+      [
+        { text: `Eagle, Houston. You are Go for powered descent over ${ctx.cityLabel}. Telemetry looks sharp.`, role: 'tower' },
+        { text: `Roger Houston, descent engine nominal. Earth hangs clear above the western ridge.`, role: 'pilot' }
+      ],
+      [
+        { text: `Houston, Tranquility flight. Altitude ${Math.round(ctx.altitudeFt * 0.3048)} meters, vacuum zero wind, propellant looking good.`, role: 'pilot2' },
+        { text: `Copy Tranquility, keep your sink rate below two meters per second for touchdown.`, role: 'approach' }
+      ],
+      [
+        { text: `Apollo Flight, Parkes Dish Australia is locked on S-band downlink. Crystal clear signal from lunar surface.`, role: 'tower' }
+      ],
+      [
+        { text: `Houston, we have a stunning view across Mare Tranquillitatis. Ready for final pad approach.`, role: 'pilot' },
+        { text: `Roger, you are Go for landing. Watch for boulder fields inside the crater shadow.`, role: 'tower' }
+      ]
+    ];
+    return moonExchanges[pickNonRepeatingIndex('moon_capcom', moonExchanges.length)];
+  }
+
+  if (ctx.celestialBody === 'mars') {
+    const marsExchanges: AtcLine[][] = [
+      [
+        { text: `Mars Control Canberra, Deep Space Network lock confirmed over ${ctx.cityLabel}. One-way light delay bypassed.`, role: 'tower' },
+        { text: `Copy Canberra, surface pressure six millibars, butterscotch haze light along the canyon rim.`, role: 'pilot' }
+      ],
+      [
+        { text: `Ingenuity Control, rotor telemetry nominal over Jezero delta. Clear line of sight to Perseverance.`, role: 'approach' }
+      ],
+      [
+        { text: `Mars Flight, expect cool blue scattering near sunset as fine dust lights up the horizon.`, role: 'tower' },
+        { text: `Roger Mars Control, lining up along the scarp at three point seven two meters per second squared.`, role: 'pilot2' }
+      ],
+      [
+        { text: `DSN Madrid standing by for orbiter relay over Valles Marineris. Safe flying on the Red Planet.`, role: 'approach' }
+      ]
+    ];
+    return marsExchanges[pickNonRepeatingIndex('mars_dsn', marsExchanges.length)];
+  }
 
   if (ctx.onCarrier) {
     const carrierExchanges: AtcLine[][] = [

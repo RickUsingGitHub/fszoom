@@ -1,11 +1,14 @@
 import * as THREE from 'three';
 import { LOCATION_PRESETS } from '../aircraft/aircraftConfigs';
+import { CelestialBody } from '../types';
+import { getPlanetRadiusM, PLANETARY_LANDMARKS, PLANETARY_LOCATIONS } from './PlanetaryData';
 
 export interface ResolvedDestination {
   name: string;
   lat: number;
   lon: number;
   baseElevationM: number;
+  body?: CelestialBody;
   presetId?: string;
   headingDeg?: number;
 }
@@ -17,6 +20,7 @@ export interface SuperTravelStartParams {
   fromSpeedMps: number;
   fromHeadingDeg: number;
   fromBaseElevM: number;
+  fromBody?: CelestialBody;
   dest: ResolvedDestination;
   inVr: boolean;
 }
@@ -38,6 +42,9 @@ export interface SuperTravelFrame {
   totalKm: number;
   progress: number;
   highAltCruise: boolean;
+  activeBody: CelestialBody;
+  targetBody: CelestialBody;
+  bodySwitched: boolean;
 }
 
 const EARTH_RADIUS_KM = 6371.0;
@@ -102,6 +109,63 @@ export async function resolveDestination(rawQuery: string): Promise<ResolvedDest
 
   const qLower = cleaned.toLowerCase();
 
+  // 0. Interplanetary shortcuts ("Go to the Moon", "Go to Mars", "Back to Earth", Apollo/Olympus/Jezero!)
+  if (qLower === 'earth' || qLower === 'back to earth' || qLower === 'home planet') {
+    const p = LOCATION_PRESETS.sydney;
+    return {
+      name: `Earth — ${p.name}`,
+      lat: p.lat,
+      lon: p.lon,
+      baseElevationM: p.baseElevationM,
+      body: 'earth',
+      presetId: p.id,
+      headingDeg: p.headingDeg
+    };
+  }
+  if (qLower === 'moon' || qLower === 'luna' || qLower === 'the moon') {
+    const p = PLANETARY_LOCATIONS.apollo_11;
+    return {
+      name: p.name,
+      lat: p.lat,
+      lon: p.lon,
+      baseElevationM: p.baseElevationM,
+      body: 'moon',
+      presetId: p.id,
+      headingDeg: p.headingDeg
+    };
+  }
+  if (qLower === 'mars' || qLower === 'red planet') {
+    const p = PLANETARY_LOCATIONS.valles_marineris;
+    return {
+      name: p.name,
+      lat: p.lat,
+      lon: p.lon,
+      baseElevationM: p.baseElevationM,
+      body: 'mars',
+      presetId: p.id,
+      headingDeg: p.headingDeg
+    };
+  }
+
+  for (const body of ['moon', 'mars'] as const) {
+    const hit = PLANETARY_LANDMARKS[body].find(
+      (lm) =>
+        lm.name.toLowerCase() === qLower ||
+        lm.shortLabel.toLowerCase() === qLower ||
+        (lm.aliases ?? []).some((a) => a === qLower || (qLower.length >= 4 && a.includes(qLower)))
+    );
+    if (hit) {
+      return {
+        name: hit.name,
+        lat: hit.lat,
+        lon: hit.lon,
+        baseElevationM: hit.elevM,
+        body,
+        headingDeg: 270
+      };
+    }
+  }
+
   // 1. Helpful landmark aliases -> built-in presets
   const aliasId = PRESET_ALIASES[qLower];
   if (aliasId && LOCATION_PRESETS[aliasId]) {
@@ -130,6 +194,7 @@ export async function resolveDestination(rawQuery: string): Promise<ResolvedDest
       lat: exactMatch.lat,
       lon: exactMatch.lon,
       baseElevationM: exactMatch.baseElevationM,
+      body: exactMatch.body ?? 'earth',
       presetId: exactMatch.id,
       headingDeg: exactMatch.headingDeg
     };
@@ -148,6 +213,7 @@ export async function resolveDestination(rawQuery: string): Promise<ResolvedDest
         lat: subMatch.lat,
         lon: subMatch.lon,
         baseElevationM: subMatch.baseElevationM,
+        body: subMatch.body ?? 'earth',
         presetId: subMatch.id,
         headingDeg: subMatch.headingDeg
       };
@@ -206,7 +272,13 @@ function unitVecToLatLon(v: THREE.Vector3): { lat: number; lon: number } {
   return { lat, lon };
 }
 
-function haversineKm(lat1: number, lon1: number, lat2: number, lon2: number): number {
+function haversineKm(
+  lat1: number,
+  lon1: number,
+  lat2: number,
+  lon2: number,
+  radiusKm = EARTH_RADIUS_KM
+): number {
   const dLat = THREE.MathUtils.degToRad(lat2 - lat1);
   const dLon = THREE.MathUtils.degToRad(lon2 - lon1);
   const a =
@@ -216,7 +288,7 @@ function haversineKm(lat1: number, lon1: number, lat2: number, lon2: number): nu
       Math.sin(dLon / 2) *
       Math.sin(dLon / 2);
   const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(Math.max(0, 1 - a)));
-  return EARTH_RADIUS_KM * c;
+  return radiusKm * c;
 }
 
 function greatCircleBearingDeg(lat1: number, lon1: number, lat2: number, lon2: number): number {
@@ -258,6 +330,10 @@ export class SuperTravelController {
   private omega = 0;
 
   private fromBaseElevM = 0;
+  private fromBody: CelestialBody = 'earth';
+  private targetBody: CelestialBody = 'earth';
+  private bodyDidSwitch = false;
+  private isInterplanetary = false;
   private fromHeadingDeg = 0;
   private finalApproachBearingDeg = 0;
   private curPitchRad = 0;
@@ -288,30 +364,40 @@ export class SuperTravelController {
       fromSpeedMps,
       fromHeadingDeg,
       fromBaseElevM,
+      fromBody = 'earth',
       dest,
       inVr
     } = params;
 
     this.active = true;
     this.dest = dest;
+    this.fromBody = fromBody;
+    this.targetBody = dest.body ?? 'earth';
+    this.bodyDidSwitch = false;
+    this.isInterplanetary = this.fromBody !== this.targetBody;
     this.fromAltM = Math.max(20, fromAltM);
     this.fromSpeedMps = Math.max(0, fromSpeedMps);
     this.fromHeadingDeg = fromHeadingDeg;
     this.fromBaseElevM = fromBaseElevM;
     this.inVr = inVr;
 
-    this.targetAltM = THREE.MathUtils.clamp(this.fromAltM, 120, 2000);
+    this.targetAltM = THREE.MathUtils.clamp(this.fromAltM, 180, 2200);
     latLonToUnitVec(fromLat, fromLon, this.uStart);
     latLonToUnitVec(dest.lat, dest.lon, this.uEnd);
     const dot = THREE.MathUtils.clamp(this.uStart.dot(this.uEnd), -1, 1);
     this.omega = Math.acos(dot);
 
-    this.totalKm = Math.max(0.1, haversineKm(fromLat, fromLon, dest.lat, dest.lon));
+    const activeRadiusKm = getPlanetRadiusM(this.targetBody) / 1000;
+    this.totalKm = this.isInterplanetary
+      ? 14500
+      : Math.max(0.1, haversineKm(fromLat, fromLon, dest.lat, dest.lon, activeRadiusKm));
     const totalM = this.totalKm * 1000;
 
-    // Distance-scaled scenic peak altitude (450 m local -> 100 km max intercontinental)
+    // Distance-scaled scenic peak altitude (450 m local -> 120 km interplanetary orbital leap!)
     let arcPeak: number;
-    if (this.totalKm <= 15) {
+    if (this.isInterplanetary) {
+      arcPeak = 120000;
+    } else if (this.totalKm <= 15) {
       arcPeak = THREE.MathUtils.lerp(450, 800, this.totalKm / 15);
     } else if (this.totalKm <= 120) {
       arcPeak = THREE.MathUtils.lerp(800, 2600, (this.totalKm - 15) / 105);
@@ -532,7 +618,10 @@ export class SuperTravelController {
         remainingKm: 0,
         totalKm: this.totalKm,
         progress: 1,
-        highAltCruise: false
+        highAltCruise: false,
+        activeBody: this.targetBody,
+        targetBody: this.targetBody,
+        bodySwitched: false
       };
     }
 
@@ -544,8 +633,23 @@ export class SuperTravelController {
     const evalCur = this.evalSpeed(this.elapsed, this.peakSpeedMps);
     const frac = arrived ? 1 : this.sampleProgress(this.elapsed);
 
-    // Exact great-circle spherical slerp (no distortion across antimeridian or poles!)
-    if (this.omega < 1e-6 || frac >= 1) {
+    let bodySwitched = false;
+    if (this.isInterplanetary && !this.bodyDidSwitch && frac >= 0.48) {
+      this.bodyDidSwitch = true;
+      bodySwitched = true;
+    }
+
+    // For interplanetary leaps, climb straight out above origin, flip globe at apex, then descend straight onto destination!
+    if (this.isInterplanetary) {
+      if (!this.bodyDidSwitch) {
+        const startLL = unitVecToLatLon(this.uStart);
+        this.curLat = startLL.lat;
+        this.curLon = startLL.lon;
+      } else {
+        this.curLat = this.dest.lat;
+        this.curLon = this.dest.lon;
+      }
+    } else if (this.omega < 1e-6 || frac >= 1) {
       this.curLat = this.dest.lat;
       this.curLon = this.dest.lon;
     } else if (frac <= 0) {
@@ -621,7 +725,10 @@ export class SuperTravelController {
       remainingKm,
       totalKm: this.totalKm,
       progress: frac,
-      highAltCruise: this.curAltM > 1400
+      highAltCruise: this.curAltM > 1400,
+      activeBody: this.isInterplanetary && !this.bodyDidSwitch ? this.fromBody : this.targetBody,
+      targetBody: this.targetBody,
+      bodySwitched
     };
   }
 

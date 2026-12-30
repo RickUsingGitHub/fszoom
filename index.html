@@ -211,6 +211,15 @@
 
           <div class="cog-divider"></div>
 
+          <div class="cog-control-row" id="cog-world-row" data-tip="Switch worlds instantly — Earth (Google 3D), Moon (NASA LRO/LOLA), or Mars (NASA Viking/MOLA)">
+            <span class="seat-pill-label">World</span>
+            <div class="cog-views-btns" id="cog-world-btns">
+              <button class="world-btn active" type="button" data-body="earth" data-tip="Earth — Google Photorealistic 3D Tiles">🌍</button>
+              <button class="world-btn" type="button" data-body="moon" data-tip="Moon (Luna) — Free NASA LRO &amp; LOLA 3D Terrain">🌙</button>
+              <button class="world-btn" type="button" data-body="mars" data-tip="Mars — Free NASA Viking &amp; MOLA 3D Terrain">🔴</button>
+            </div>
+          </div>
+
           <div class="cog-control-row" id="cog-views-row">
             <span class="seat-pill-label">View</span>
             <div class="cog-views-btns">
@@ -297,7 +306,7 @@
       <div class="modal-shell">
         <header class="modal-header">
           <div class="header-title-wrap">
-            <h1>Fszoom <span id="app-version-label" class="ver-tag">v2.2.5</span></h1>
+            <h1>Fszoom <span id="app-version-label" class="ver-tag">v3.0.0</span></h1>
             <p class="subtitle">Flight Simulator Zoom · WebXR &amp; Desktop</p>
             <span id="menu-status" class="menu-status-inline hidden"></span>
           </div>
@@ -378,8 +387,9 @@
               <label class="inline-section-label" for="select-scenario">Scenario</label>
               <select id="select-scenario">
                 <option value="free_flight" selected>☁️ Free Flight — Just in the Air</option>
-                <option value="pathway">🗺️ Famous Pathways Autopilot (21+ Routes)</option>
+                <option value="pathway">🗺️ Famous Pathways Autopilot (27+ Routes)</option>
                 <option value="bushfire">🔥 Bushfire Season — Aerial Water-Bomber</option>
+                <option value="lunar_lander">🚀 Lunar / Mars Lander Challenge</option>
                 <option value="airborne">⭕ Sky-Rings — 7-Gate Timed Air Race</option>
                 <option value="carrier">⚓ USS Fszoom Carrier — Catapult &amp; Trap</option>
                 <option value="bush_strip">🏔️ STOL Gravel Bush Strip — 240m Landing</option>
@@ -439,10 +449,15 @@
           <section class="panel panel-compact">
             <div class="panel-heading-row">
               <h2>3. World &amp; Weather</h2>
+              <div id="world-body-switcher" class="world-body-switcher" role="radiogroup" aria-label="Celestial Body">
+                <button type="button" class="btn-mini world-body-btn active" data-body="earth" data-tip="Earth — Google Maps Photorealistic 3D Tiles">🌍 Earth</button>
+                <button type="button" class="btn-mini world-body-btn" data-body="moon" data-tip="Moon (Luna) — Free NASA LRO imagery + LOLA elevation DEM (zero key needed!)">🌙 Moon</button>
+                <button type="button" class="btn-mini world-body-btn" data-body="mars" data-tip="Mars — Free NASA Viking color + MOLA elevation DEM (zero key needed!)">🔴 Mars</button>
+              </div>
               <span id="bundled-key-pill" class="mini-status-pill hidden">Built-in key active</span>
             </div>
 
-            <div class="field-group" style="margin-bottom: 0;">
+            <div id="earth-key-wrap" class="field-group" style="margin-bottom: 0;">
               <div
                 id="tip-google-key"
                 class="key-row"
@@ -463,6 +478,17 @@
                   data-tip="Instructions for dummies: how to get your own free Google Map Tiles API key and cap the daily quota so you never pay a cent ever."
                 >? Free Key</button>
               </div>
+            </div>
+
+            <div id="planetary-source-banner" class="planetary-banner hidden">
+              <span id="planetary-source-text">NASA Solar System Treks — Free 3D terrain &amp; elevation (no key required!)</span>
+              <input
+                id="input-cesium-token"
+                class="planetary-token-input hidden"
+                type="password"
+                placeholder="Optional Cesium ion Moon token"
+                autocomplete="off"
+              />
             </div>
 
             <div class="detail-bay-row">

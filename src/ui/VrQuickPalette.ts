@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { LightingMode, UnitSystem, WeatherMode } from '../types';
+import { CelestialBody, LightingMode, UnitSystem, WeatherMode } from '../types';
 import { APP_VERSION } from '../version';
 
 export type VrPaletteTab = 'quick' | 'routes' | 'world';
@@ -13,6 +13,7 @@ export interface VrPalettePathwayItem {
 
 export interface VrPaletteState {
   tab: VrPaletteTab;
+  celestialBody: CelestialBody;
   aircraftShortName: string;
   locationName: string;
   hideAircraft: boolean;
@@ -68,6 +69,7 @@ export type VrPaletteAction =
   | { type: 'set_weather'; mode: WeatherMode }
   | { type: 'set_lighting'; mode: LightingMode }
   | { type: 'set_units'; units: UnitSystem }
+  | { type: 'set_body'; body: CelestialBody }
   | { type: 'pin_undo' }
   | { type: 'pin_clear' }
   | { type: 'pin_save_fly' };
@@ -792,7 +794,29 @@ export class VrQuickPalette {
       ctx.fillText(text, 34, y);
     };
 
-    labelStyle('WEATHER', 148);
+    labelStyle('PLANET / WORLD', 136);
+    const bodies: Array<{ id: CelestialBody; icon: string; label: string; accent: string }> = [
+      { id: 'earth', icon: '🌍', label: 'Earth', accent: '#38bdf8' },
+      { id: 'moon', icon: '🌙', label: 'Moon (Luna)', accent: '#cbd5e1' },
+      { id: 'mars', icon: '🔴', label: 'Mars', accent: '#f97316' }
+    ];
+    const bTopW = (CANVAS_W - 64 - 28) / 3;
+    bodies.forEach((b, i) => {
+      this.drawTile(
+        ctx,
+        `body_${b.id}`,
+        32 + i * (bTopW + 14),
+        154,
+        bTopW,
+        74,
+        b.icon,
+        b.label,
+        { type: 'set_body', body: b.id },
+        { active: s.celestialBody === b.id, accent: b.accent }
+      );
+    });
+
+    labelStyle('WEATHER', 252);
     const weathers: Array<{ mode: WeatherMode; icon: string; label: string }> = [
       { mode: 'live', icon: '🌐', label: 'Live' },
       { mode: 'clear', icon: '☀️', label: 'Clear' },
@@ -807,9 +831,9 @@ export class VrQuickPalette {
         ctx,
         `wx_${w.mode}`,
         32 + i * (wW + wGap),
-        172,
+        270,
         wW,
-        92,
+        78,
         w.icon,
         w.label,
         { type: 'set_weather', mode: w.mode },
@@ -817,7 +841,7 @@ export class VrQuickPalette {
       );
     });
 
-    labelStyle('LIGHTING', 302);
+    labelStyle('LIGHTING', 370);
     const lights: Array<{ mode: LightingMode; icon: string; label: string }> = [
       { mode: 'live', icon: '🌐', label: 'Live' },
       { mode: 'sunrise', icon: '🌅', label: 'Dawn' },
@@ -830,9 +854,9 @@ export class VrQuickPalette {
         ctx,
         `lt_${l.mode}`,
         32 + i * (wW + wGap),
-        326,
+        388,
         wW,
-        92,
+        78,
         l.icon,
         l.label,
         { type: 'set_lighting', mode: l.mode },
@@ -840,11 +864,11 @@ export class VrQuickPalette {
       );
     });
 
-    labelStyle('UNITS', 456);
+    labelStyle('UNITS', 488);
     const units: Array<{ id: UnitSystem; icon: string; label: string }> = [
-      { id: 'metric', icon: '📏', label: 'Metric (km/h · m)' },
-      { id: 'aviation', icon: '✈️', label: 'Aviation (kt · ft)' },
-      { id: 'imperial', icon: '🇺🇸', label: 'Imperial (mph · ft)' }
+      { id: 'metric', icon: '📏', label: 'Metric' },
+      { id: 'aviation', icon: '✈️', label: 'Aviation' },
+      { id: 'imperial', icon: '🇺🇸', label: 'Imperial' }
     ];
     const uW = (CANVAS_W - 64 - 28) / 3;
     units.forEach((u, i) => {
@@ -852,9 +876,9 @@ export class VrQuickPalette {
         ctx,
         `un_${u.id}`,
         32 + i * (uW + 14),
-        480,
+        506,
         uW,
-        82,
+        70,
         u.icon,
         u.label,
         { type: 'set_units', units: u.id },

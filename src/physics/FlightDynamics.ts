@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { AircraftConfig, ControlInputs, FlightMode, FlightState, LiveWeatherState } from '../types';
+import { AircraftConfig, CelestialBody, ControlInputs, FlightMode, FlightState, LiveWeatherState } from '../types';
+import { PLANET_CONFIGS } from '../world/PlanetaryData';
 
 const GRAVITY = 9.81;
 const AIR_DENSITY_SEA = 1.225;
@@ -38,9 +39,12 @@ export class FlightDynamics {
   public state: FlightState;
   public justTouchedDown = false;
   public isCranking = false;
+  public lastTouchdownVSpeedMps = 0;
+  public lastTouchdownHSpeedMps = 0;
 
   private config: AircraftConfig;
   private mode: FlightMode;
+  private celestialBody: CelestialBody = 'earth';
   private starterTimer = 0;
   private starterLatchTime = 0;
   private wasOnGround = false;
@@ -71,6 +75,14 @@ export class FlightDynamics {
   public setAircraftAndMode(config: AircraftConfig, mode: FlightMode): void {
     this.config = config;
     this.mode = mode;
+  }
+
+  public setCelestialBody(body: CelestialBody): void {
+    this.celestialBody = body;
+  }
+
+  public getCelestialBody(): CelestialBody {
+    return this.celestialBody;
   }
 
   public createInitialState(): FlightState {
@@ -237,7 +249,131 @@ export class FlightDynamics {
       return;
     }
 
+    if (this.celestialBody === 'moon') {
+      this.stepLunarThruster(clampedDt, controls, groundHeightM);
+      return;
+    }
+
     this.stepCockpit(clampedDt, controls, groundHeightM, starterDt, weather);
+  }
+
+  private stepLunarThruster(dt: number, controls: ControlInputs, groundHeightM: number): void {
+    const s = this.state;
+    const cfg = this.config;
+    const g = PLANET_CONFIGS.moon.gravityMps2; // 1.62 m/s²
+    const isStrict = this.mode === 'cockpit_strict';
+
+    s.warnings.length = 0;
+    s.cautions.length = 0;
+    s.engineRunning = controls.masterSwitch && s.fuelPct > 0.1;
+    s.engineCranking = false;
+    s.afterburnerActive = controls.throttle > 0.85 && s.engineRunning;
+    s.engineRpmNorm = THREE.MathUtils.lerp(
+      s.engineRpmNorm,
+      s.engineRunning ? 0.12 + controls.throttle * 0.96 : 0,
+      1 - Math.exp(-dt * 6)
+    );
+
+    if (s.engineRunning && !s.onGround) {
+      s.fuelPct = Math.max(0, s.fuelPct - (0.015 + controls.throttle * 0.065) * dt);
+    }
+
+    // RCS Attitude Control: crisp tilt ±42° to translate across the Moon in vacuum
+    this._euler.setFromQuaternion(s.quaternion, 'YXZ');
+    const maxTilt = THREE.MathUtils.degToRad(42);
+    const rcsPitchRate = controls.pitch * 1.45;
+    const rcsRollRate = -controls.roll * 1.55;
+    const rcsYawRate = -controls.yaw * 1.15;
+
+    let newPitch = this._euler.x + rcsPitchRate * dt;
+    let newRoll = this._euler.z + rcsRollRate * dt;
+    const newYaw = this._euler.y + rcsYawRate * dt;
+
+    if (!isStrict) {
+      // Gentle auto-level attitude assist when hands release stick
+      if (Math.abs(controls.pitch) < 0.04) {
+        newPitch = THREE.MathUtils.lerp(newPitch, 0, 1 - Math.exp(-dt * 2.8));
+      }
+      if (Math.abs(controls.roll) < 0.04) {
+        newRoll = THREE.MathUtils.lerp(newRoll, 0, 1 - Math.exp(-dt * 2.8));
+      }
+    }
+    newPitch = THREE.MathUtils.clamp(newPitch, -maxTilt, maxTilt);
+    newRoll = THREE.MathUtils.clamp(newRoll, -maxTilt, maxTilt);
+
+    if (s.onGround) {
+      newPitch = THREE.MathUtils.lerp(newPitch, 0, 1 - Math.exp(-dt * 10));
+      newRoll = THREE.MathUtils.lerp(newRoll, 0, 1 - Math.exp(-dt * 10));
+    }
+
+    this._tmpEuler.set(newPitch, newYaw, newRoll, 'YXZ');
+    s.quaternion.setFromEuler(this._tmpEuler);
+
+    // Main Descent Engine points up through ship +Y axis (4.4 m/s² max = ~2.7× lunar gravity!)
+    this._vUp.set(0, 1, 0).applyQuaternion(s.quaternion);
+    const thrustAccel = s.engineRunning ? controls.throttle * 4.4 : 0;
+
+    // Gentle hover-throttle stabilizer on forgiving mode when hovering slowly
+    let assistUp = 0;
+    if (!isStrict && s.engineRunning && controls.throttle >= 0.30 && controls.throttle <= 0.44 && Math.abs(controls.pitch) < 0.15) {
+      assistUp = -s.velocity.y * 0.45;
+    }
+
+    s.velocity.x += this._vUp.x * thrustAccel * dt;
+    s.velocity.y += (this._vUp.y * thrustAccel - g + assistUp) * dt;
+    s.velocity.z += this._vUp.z * thrustAccel * dt;
+
+    // Minimal RCS translation damping so flying remains playful & controllable without fighting endless drift
+    const damp = isStrict ? 0.025 : 0.22;
+    const dampMul = Math.exp(-dt * damp);
+    s.velocity.x *= dampMul;
+    s.velocity.z *= dampMul;
+
+    const maxV = 240;
+    if (s.velocity.lengthSq() > maxV * maxV) {
+      s.velocity.setLength(maxV);
+    }
+
+    const prevVy = s.velocity.y;
+    const prevVh = Math.hypot(s.velocity.x, s.velocity.z);
+    s.position.addScaledVector(s.velocity, dt);
+
+    const minY = groundHeightM + cfg.gearHeightM;
+    if (s.position.y <= minY + 0.05) {
+      s.position.y = minY;
+      if (!this.wasOnGround && prevVy < -0.15) {
+        this.justTouchedDown = true;
+        this.lastTouchdownVSpeedMps = Math.abs(prevVy);
+        this.lastTouchdownHSpeedMps = prevVh;
+        if (Math.abs(prevVy) > 5.5) {
+          s.warnings.push('HARD LUNAR TOUCHDOWN');
+        }
+      }
+      s.onGround = true;
+      if (s.velocity.y < 0) s.velocity.y = 0;
+      const friction = Math.exp(-dt * (controls.parkingBrake ? 12 : 4.5));
+      s.velocity.x *= friction;
+      s.velocity.z *= friction;
+    } else {
+      s.onGround = false;
+    }
+    this.wasOnGround = s.onGround;
+
+    s.stalled = false;
+    s.overspeed = false;
+    s.flapOverspeed = false;
+    s.gearWarning = false;
+    s.crashed = false;
+    s.blackoutAlpha = 0;
+    s.redoutAlpha = 0;
+    s.aoaDeg = 0;
+    s.slipDeg = 0;
+
+    if (s.aglM < 120 && s.velocity.y < -4.0) s.warnings.push('SINK RATE');
+    if (s.fuelPct < 15) s.warnings.push('LOW PROPELLANT');
+    s.cautions.push('LUNAR VACUUM · RCS');
+
+    this.updateDerivedMetrics(groundHeightM, s.onGround ? 0.17 : Math.max(0.0, thrustAccel / 9.81));
   }
 
   private stepArmsOut(
@@ -592,7 +728,13 @@ export class FlightDynamics {
 
     const forwardSpeed = Math.max(0, -this._vLocalVel.z);
     const totalSpeed = s.velocity.length();
-    const altDensity = AIR_DENSITY_SEA * Math.exp(-Math.max(0, s.position.y) / 8500);
+    const bodyCfg = PLANET_CONFIGS[this.celestialBody] ?? PLANET_CONFIGS.earth;
+    const activeGravity = bodyCfg.gravityMps2;
+    const isMars = this.celestialBody === 'mars';
+    const altDensity =
+      AIR_DENSITY_SEA *
+      (isMars ? 0.38 : bodyCfg.airDensityRatio) *
+      Math.exp(-Math.max(0, s.position.y) / (isMars ? 11100 : 8500));
     const qBar = 0.5 * altDensity * totalSpeed * totalSpeed;
 
     const aoaRad =
@@ -659,10 +801,17 @@ export class FlightDynamics {
     }
 
     // 5. Sum Forces in World Frame
-    this._vForce.set(0, -cfg.massKg * GRAVITY, 0);
+    this._vForce.set(0, -cfg.massKg * activeGravity, 0);
     this._vForce.addScaledVector(this._vForward, thrustMag);
     this._vForce.addScaledVector(this._vUp, liftMag);
     this._vForce.addScaledVector(this._vRight, sideForceMag);
+
+    // Mars thin-air Forgiving hover assist at low speeds (< 35 kt) for smooth lander approaches
+    if (isMars && !isStrict && !s.onGround && s.engineRunning && speedKts < 35 && controls.throttle > 0.25) {
+      const hoverFactor = THREE.MathUtils.clamp((35 - speedKts) / 20, 0, 1);
+      const liftUp = cfg.massKg * activeGravity * THREE.MathUtils.clamp(controls.throttle * 1.48, 0, 1.35);
+      this._vForce.y += (liftUp - s.velocity.y * cfg.massKg * 0.4) * hoverFactor * 0.65;
+    }
 
     if (totalSpeed > 0.2) {
       this._vForce.addScaledVector(s.velocity, -dragMag / totalSpeed);
@@ -700,6 +849,8 @@ export class FlightDynamics {
 
       if (!this.wasOnGround && totalSpeed > 6) {
         this.justTouchedDown = true;
+        this.lastTouchdownVSpeedMps = Math.abs(s.velocity.y);
+        this.lastTouchdownHSpeedMps = Math.hypot(s.velocity.x, s.velocity.z);
       }
 
       if (s.velocity.y < -6.5 && isStrict) {

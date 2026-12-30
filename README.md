@@ -1,13 +1,21 @@
 # Fszoom — Flight Simulator Zoom (VR & Desktop)
 
 **Live Demo:** https://rickusinggithub.github.io/fszoom/  
-**Current Release:** `v2.2.5`
+**Current Release:** `v3.0.0`
 
 A Meta Quest 1 / 2 / 3 WebXR and Desktop / Mac flight & superhero simulator powered by **Three.js** and **Google Maps Photorealistic 3D Tiles** (`3d-tiles-renderer`). Fly three fully modeled 3D cockpits or ditch the plane to soar across a curved Earth up to **100 km** high — with an automatic built-in 3D **Procedural Coastal Bay** fallback when flying offline or when an API quota runs out.
 
 ---
 
 ## Highlights
+
+### 🌙 Space Expansion: Earth · Moon · Mars (`v3.0.0`)
+- **Zero-Key NASA Solar System Treks 3D Terrain:** Switch instantly between **🌍 Earth** (Google Maps Photorealistic 3D Tiles), **🌙 Moon (Luna)** (real NASA **LRO WAC** imagery + **LOLA** 128ppd elevation DEM, plus optional Cesium ion Moon 3D Tiles token), and **🔴 Mars** (real NASA **Viking MDIM 2.1** color imagery + **MGS MOLA** elevation DEM) from the Hangar, `⚙` Cog menu, or **VR Quick Palette**.
+- **Authentic Planetary Atmospheres & Physics:** Black lunar vacuum sky with daylight starfield, hanging rotating **Earthrise** with blue atmospheric halo, real `1.62 m/s²` lunar RCS thruster hover flight, Martian butterscotch skies with **real blue sunsets**, and `3.72 m/s²` thin-air flight with forgiving hover assist.
+- **6 New Planetary Famous Pathways (27+ Total Routes):** Autopilot flights along *Valles Marineris Canyon Run*, *Olympus Mons Caldera Climb*, *Jezero Crater Delta Survey*, *Hadley Rille (Apollo 15)*, *Tycho Crater Rim & Central Peak*, and *Apollo 11 Descent Corridor*.
+- **Interplanetary Voice & Text "Go To" Travel:** Say *"Go to the Moon"*, *"Go to Mars"*, *"Go to Olympus Mons"*, *"Go to Tranquility Base"*, or *"Back to Earth"* to launch a `120 km` suborbital leap that seamlessly swaps planets mid-flight!
+- **Lunar / Mars Lander Touchdown Challenge:** Spawn into the `🚀 Lunar / Mars Lander` scenario with 3D **Apollo Eagle LM** / **Mars Habitat + Solar Arrays**, pulsing target landing pads, dynamic regolith dust plumes, live vertical/horizontal speed telemetry, and **`A+` / `B` / `C` / `CRASH`** touchdown grading.
+- **Historic Landing Site Pins & Mission Control Radio:** Full Apollo 11–17, Chang'e 4, Perseverance, Curiosity, Viking 1, Opportunity, Spirit, InSight, and Pathfinder 3D pins/facts plus authentic **Houston CAPCOM** and **Mars Control / DSN Canberra** radio chatter.
 
 ### 🦸 Superman Mode & Suborbital "Go To" Travel
 - **Superman Mode (No Plane):**

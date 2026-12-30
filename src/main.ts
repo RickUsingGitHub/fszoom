@@ -11,6 +11,7 @@ import { FlightDynamics, SupermanPose } from './physics/FlightDynamics';
 import {
   AircraftId,
   AircraftModelStyle,
+  CelestialBody,
   ControlInputs,
   FlightMode,
   InteractiveControl,
@@ -54,6 +55,8 @@ import {
 import { LandmarkPinsManager } from './world/LandmarkPinsManager';
 import { PlaceLabelsManager } from './world/PlaceLabelsManager';
 import { formatDistance, NearbyLandmark, PlaceGuideService } from './world/PlaceGuideService';
+import { getMetersPerDegLat, getPlanetRadiusM, PLANET_CONFIGS } from './world/PlanetaryData';
+import { PlanetaryOpsManager, PlanetaryOpsTelemetry } from './world/PlanetaryOpsManager';
 import { CourseTelemetry, SkyCourseManager } from './world/SkyCourseManager';
 import { OpsEventStatus, SpecialOpsManager } from './world/SpecialOpsManager';
 import { SpeedLinesEffect } from './world/SpeedLinesEffect';
@@ -559,6 +562,12 @@ class FszoomApp {
   private skyCourse: SkyCourseManager;
   private bushfire: BushfireManager;
   private pathwayAutopilot: PathwayAutopilot;
+  private planetaryOps: PlanetaryOpsManager;
+  private lastPlanetaryTel: PlanetaryOpsTelemetry | null = null;
+  private earthKeyWrap = document.getElementById('earth-key-wrap')!;
+  private planetarySourceBanner = document.getElementById('planetary-source-banner')!;
+  private planetarySourceText = document.getElementById('planetary-source-text')!;
+  private inputCesiumToken = document.getElementById('input-cesium-token') as HTMLInputElement;
   private specialOps: SpecialOpsManager;
   private airTraffic: AirTrafficManager;
   private physics: FlightDynamics;
@@ -926,6 +935,9 @@ class FszoomApp {
       }
     });
     this.pathwayAutopilot = new PathwayAutopilot(this.scene);
+    this.planetaryOps = new PlanetaryOpsManager(this.scene);
+    this.placeLabels.setCelestialBody(this.settings.celestialBody);
+    this.pathwayAutopilot.setCelestialBody(this.settings.celestialBody);
     this.bushfire = new BushfireManager(this.scene, {
       onDropStart: (payload) => {
         this.audio.playWaterDrop(payload === 'retardant');
@@ -989,6 +1001,7 @@ class FszoomApp {
       AIRCRAFT_CONFIGS[this.settings.aircraftId],
       this.settings.flightMode
     );
+    this.physics.setCelestialBody(this.settings.celestialBody);
     this.interactor = new CockpitInteractor(
       this.renderer,
       this.camera,
@@ -1013,6 +1026,7 @@ class FszoomApp {
     this.vrGuideCard = new VrGuideCard();
     this.vrQuickPalette = new VrQuickPalette({
       tab: 'quick',
+      celestialBody: this.settings.celestialBody,
       aircraftShortName: AIRCRAFT_CONFIGS[this.settings.aircraftId].shortName,
       locationName: LOCATION_PRESETS[this.settings.locationId]?.name || 'Custom',
       hideAircraft: this.settings.hideAircraft,
@@ -1227,6 +1241,8 @@ class FszoomApp {
       lightingMode: 'live',
       customTimeHour: 13.0,
       googleMapsApiKey: '',
+      celestialBody: 'earth',
+      cesiumIonToken: '',
       useProceduralBay: false,
       tilesQuality: 'high',
       locationId: 'sydney',
@@ -1294,6 +1310,11 @@ class FszoomApp {
         return {
           ...defaults,
           ...parsed,
+          celestialBody:
+            parsed.celestialBody === 'moon' || parsed.celestialBody === 'mars'
+              ? parsed.celestialBody
+              : 'earth',
+          cesiumIonToken: typeof parsed.cesiumIonToken === 'string' ? parsed.cesiumIonToken.trim() : '',
           unitSystem: loadedUnits,
           armsMicAutoEnable: loadedArmsMic,
           launchScenario: loadedScenario,
@@ -1428,7 +1449,14 @@ class FszoomApp {
       this.settings.launchScenario = val;
       if (val === 'pathway') {
         const pw = this.pathwayAutopilot.loadPathway(this.settings.pathwayId);
+        if ((pw.body ?? 'earth') !== this.settings.celestialBody) {
+          this.setCelestialBody(pw.body ?? 'earth', true);
+        }
         this.applyPathwayAtmosphereIfEnabled(pw);
+      } else if (val === 'lunar_lander' && this.settings.celestialBody === 'earth') {
+        this.setCelestialBody('moon', false);
+        this.settings.locationId = 'apollo_11';
+        this.syncUiFromSettings();
       }
       this.syncScenarioUi();
       this.syncScenarioWorldObjects();
@@ -1439,6 +1467,9 @@ class FszoomApp {
     this.selectPathway.addEventListener('change', () => {
       this.settings.pathwayId = this.selectPathway.value;
       const pw = this.pathwayAutopilot.loadPathway(this.settings.pathwayId);
+      if ((pw.body ?? 'earth') !== this.settings.celestialBody) {
+        this.setCelestialBody(pw.body ?? 'earth', true);
+      }
       this.applyPathwayAtmosphereIfEnabled(pw);
       this.syncScenarioUi();
       this.saveSettings();
@@ -1616,6 +1647,29 @@ class FszoomApp {
       this.saveSettings();
     });
 
+    // World Switcher (Earth / Moon / Mars) in Hangar & Cog
+    document.querySelectorAll<HTMLButtonElement>('#world-body-switcher .world-body-btn, #cog-world-btns .world-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const body = btn.dataset.body as CelestialBody;
+        if (!body) return;
+        this.setCelestialBody(body, false);
+        if (this.simRunning) {
+          this.loadSelectedWorld(false);
+          this.resetFlight();
+        } else {
+          this.loadSelectedWorld(false);
+        }
+      });
+    });
+
+    this.inputCesiumToken.addEventListener('change', () => {
+      this.settings.cesiumIonToken = this.inputCesiumToken.value.trim();
+      this.saveSettings();
+      if (this.settings.celestialBody === 'moon') {
+        this.loadSelectedWorld(false);
+      }
+    });
+
     const selectRegion = document.getElementById('select-region') as HTMLSelectElement;
     const selectLoc = document.getElementById('select-location') as HTMLSelectElement;
     this.populateRegionOptions();
@@ -1624,6 +1678,10 @@ class FszoomApp {
       const region = selectRegion.value as LocationRegionId;
       const nextId = this.populatePlacesForRegion(region, this.settings.locationId);
       this.settings.locationId = nextId;
+      const targetBody = LOCATION_PRESETS[nextId]?.body ?? 'earth';
+      if (targetBody !== this.settings.celestialBody) {
+        this.setCelestialBody(targetBody, true);
+      }
       this.audio.setLocationContext(
         nextId,
         Boolean(LOCATION_PRESETS[nextId]?.isAustralia),
@@ -1635,6 +1693,10 @@ class FszoomApp {
 
     selectLoc.addEventListener('change', () => {
       this.settings.locationId = selectLoc.value;
+      const targetBody = LOCATION_PRESETS[this.settings.locationId]?.body ?? 'earth';
+      if (targetBody !== this.settings.celestialBody) {
+        this.setCelestialBody(targetBody, true);
+      }
       this.audio.setLocationContext(
         this.settings.locationId,
         Boolean(LOCATION_PRESETS[this.settings.locationId]?.isAustralia),
@@ -2152,6 +2214,8 @@ class FszoomApp {
     }
     (document.getElementById('chk-procedural-bay') as HTMLInputElement).checked = this.settings.useProceduralBay;
     (document.getElementById('select-tiles-quality') as HTMLSelectElement).value = this.settings.tilesQuality;
+    this.inputCesiumToken.value = this.settings.cesiumIonToken || '';
+    this.syncWorldBodyUi();
     const activeRegion: LocationRegionId =
       this.settings.locationId === 'custom'
         ? 'custom'
@@ -2257,6 +2321,16 @@ class FszoomApp {
       slider.value = String(Math.round(this.currentSolar.localHour * 4) / 4);
     }
 
+    if (this.settings.celestialBody !== 'earth') {
+      this.currentWeather = getPresetWeather('clear');
+      this.currentWeather.windSpeedMps = 0;
+      this.currentWeather.rainIntensity = 0;
+      this.currentWeather.cloudCover = 0;
+      this.world.applyEnvironment(this.currentSolar, this.currentWeather);
+      this.updateEnvBadges();
+      return;
+    }
+
     if (this.settings.weatherMode !== 'live') {
       this.currentWeather = getPresetWeather(this.settings.weatherMode);
       this.world.applyEnvironment(this.currentSolar, this.currentWeather);
@@ -2280,6 +2354,16 @@ class FszoomApp {
   }
 
   private updateEnvBadges(): void {
+    if (this.settings.celestialBody === 'moon') {
+      this.labelEnvSummary.textContent = 'Lunar Vacuum · 1.62 m/s² · Crisp Sunlight';
+      this.hudEnvBadge.textContent = '🌙 VACUUM · 1.62 m/s² · 0 kt';
+      return;
+    }
+    if (this.settings.celestialBody === 'mars') {
+      this.labelEnvSummary.textContent = 'Martian Dust Sky · 3.72 m/s² · Blue Sunsets';
+      this.hudEnvBadge.textContent = '🔴 THIN CO₂ · 3.72 m/s² · 6 mbar';
+      return;
+    }
     const w = this.currentWeather;
     const s = this.currentSolar;
     const units = this.settings.unitSystem;
@@ -2991,6 +3075,12 @@ class FszoomApp {
   }
 
   private getCityDisplayName(): string {
+    if (this.settings.celestialBody !== 'earth') {
+      return (
+        LOCATION_PRESETS[this.settings.locationId]?.name ||
+        PLANET_CONFIGS[this.settings.celestialBody].label
+      );
+    }
     const usingRealWorld =
       this.world.isUsingGoogleTiles || (!this.simRunning && Boolean(this.getEffectiveGoogleApiKey()));
     if (!usingRealWorld) return 'Bayshore';
@@ -3031,13 +3121,24 @@ class FszoomApp {
       this.syncScenarioWorldObjects();
     };
 
+    const isEarth = this.settings.celestialBody === 'earth';
     this.world.loadWorld({
-      googleMapsApiKey: apiKeyToUse,
+      googleMapsApiKey: isEarth ? apiKeyToUse : '',
+      celestialBody: this.settings.celestialBody,
+      cesiumIonToken: this.settings.cesiumIonToken,
       lat: coords.lat,
       lon: coords.lon,
       baseElevationM: coords.baseElevationM,
       tilesQuality: this.settings.tilesQuality,
       onStatus: (msg, isGoogle) => {
+        if (!isEarth) {
+          this.menuStatus.textContent = '';
+          this.menuStatus.classList.add('hidden');
+          const pCfg = PLANET_CONFIGS[this.settings.celestialBody];
+          this.hudSceneryBadge.textContent = `${pCfg.emoji} ${pCfg.shortLabel.toUpperCase()} · NASA DEM`;
+          syncLocationManagers(false);
+          return;
+        }
         // Keep Hangar compact: hide routine "active" messages; only surface error/fallback notices!
         if (previewOnly || isGoogle) {
           this.menuStatus.textContent = '';
@@ -3508,12 +3609,16 @@ class FszoomApp {
     this.settings.pathwayId = pathwayId;
     this.settings.launchScenario = 'pathway';
     const pw = this.pathwayAutopilot.loadPathway(pathwayId);
+    const targetBody = pw.body ?? 'earth';
+    if (targetBody !== this.settings.celestialBody) {
+      this.setCelestialBody(targetBody, true);
+    }
     const pose = this.pathwayAutopilot.getStartPose();
     this.applyPathwayAtmosphereIfEnabled(pw);
     this.syncScenarioUi();
     this.saveSettings();
 
-    if (this.world.isUsingGoogleTiles) {
+    if (this.world.isUsingGoogleTiles && targetBody === 'earth') {
       this.world.recenterGoogleOrigin(pose.lat, pose.lon, pose.baseElevationM);
       this.world.resetGroundSample();
     } else {
@@ -3626,6 +3731,7 @@ class FszoomApp {
     }));
     this.vrQuickPalette.setState({
       tab: this.vrPaletteTab,
+      celestialBody: this.settings.celestialBody,
       aircraftShortName: AIRCRAFT_CONFIGS[this.settings.aircraftId].shortName,
       locationName: LOCATION_PRESETS[this.settings.locationId]?.name || 'Custom',
       hideAircraft: this.settings.hideAircraft,
@@ -3776,6 +3882,13 @@ class FszoomApp {
         this.saveSettings();
         this.refreshEnvironment(false);
         break;
+      case 'set_body':
+        this.vrQuickPalette.setVisible(false);
+        this.interactor.setVrPaletteOpen(false);
+        this.setCelestialBody(action.body, false);
+        this.loadSelectedWorld(false);
+        this.resetFlight(true);
+        return;
       case 'set_units':
         this.settings.unitSystem = action.units;
         this.saveSettings();
@@ -3878,8 +3991,9 @@ class FszoomApp {
     this.selectScenario.value = val;
     const scenarioTips: Record<LaunchScenario, string> = {
       free_flight: 'Just in the air — clear skies, no extra rings or runways.',
-      pathway: 'Famous Pathways Autopilot — 21 iconic global corridors + custom routes & 500m smooth envelope.',
+      pathway: 'Famous Pathways Autopilot — 27+ iconic Earth, Moon & Mars corridors + custom routes.',
       bushfire: 'Bushfire Season — hunt smoke plumes & drop Water or Phos-Chek Pink Retardant.',
+      lunar_lander: 'Lunar / Mars Lander — Apollo 11 Eagle / Mars Habitat precision touchdown challenge!',
       airborne: 'Airborne Scenic — 7-gate floating Sky-Ring timed air-race course.',
       carrier: 'USS Fszoom Carrier — Catapult #1 launch & 4-wire Fresnel Meatball landings.',
       bush_strip: 'STOL Gravel Bush Strip — 240m backcountry landing rollout challenge.',
@@ -3923,22 +4037,25 @@ class FszoomApp {
       return;
     }
     const scenario = this.settings.launchScenario;
+    const isEarth = this.settings.celestialBody === 'earth';
     const isColdStrict =
       this.settings.coldAndDark && this.settings.flightMode === 'cockpit_strict';
 
-    const showRings = scenario === 'airborne';
+    const showRings = isEarth && scenario === 'airborne';
     const showPathway = scenario === 'pathway';
-    const showBushfire = scenario === 'bushfire';
-    const showCarrier = scenario === 'carrier';
-    const showBush = scenario === 'bush_strip';
+    const showBushfire = isEarth && scenario === 'bushfire';
+    const showCarrier = isEarth && scenario === 'carrier';
+    const showBush = isEarth && scenario === 'bush_strip';
     const showRunway =
-      scenario === 'runway' ||
-      (isColdStrict &&
-        scenario !== 'free_flight' &&
-        scenario !== 'pathway' &&
-        scenario !== 'bushfire' &&
-        scenario !== 'carrier' &&
-        scenario !== 'bush_strip');
+      isEarth &&
+      (scenario === 'runway' ||
+        (isColdStrict &&
+          scenario !== 'free_flight' &&
+          scenario !== 'pathway' &&
+          scenario !== 'bushfire' &&
+          scenario !== 'lunar_lander' &&
+          scenario !== 'carrier' &&
+          scenario !== 'bush_strip'));
 
     this.skyCourse.setEnabled(showRings);
     this.pathwayAutopilot.setEnabled(showPathway);
@@ -3947,6 +4064,21 @@ class FszoomApp {
     this.interactor.setBushfireActive(showBushfire);
     this.specialOps.setVisibility(showCarrier, showBush);
     this.world.setProceduralRunwayVisible(showRunway);
+    this.airTraffic.setEnabled(isEarth && !this.pureMapView && this.settings.enableAirTraffic);
+    this.world.setAnimatedWaterEnabled(isEarth && this.settings.enableAnimatedWater);
+    if (!isEarth && scenario === 'lunar_lander') {
+      const pLoc = LOCATION_PRESETS[this.settings.locationId];
+      const padY = this.world.sampleSurfaceAt(0, -240) ?? 0;
+      this.planetaryOps.start(
+        this.settings.celestialBody,
+        pLoc?.name || (this.settings.celestialBody === 'moon' ? 'Tranquility Base' : 'Jezero Crater'),
+        0,
+        -240,
+        padY
+      );
+    } else {
+      this.planetaryOps.stop();
+    }
     this.syncFirePayloadBtn();
   }
 
@@ -3972,12 +4104,46 @@ class FszoomApp {
     }
   }
 
+  private setCelestialBody(body: CelestialBody, keepCurrentLocation = false): void {
+    this.settings.celestialBody = body;
+    this.physics.setCelestialBody(body);
+    this.placeLabels.setCelestialBody(body);
+    this.pathwayAutopilot.setCelestialBody(body);
+    if (!keepCurrentLocation) {
+      const pCfg = PLANET_CONFIGS[body];
+      this.settings.locationId = pCfg.defaultLocationId;
+    }
+    this.syncWorldBodyUi();
+    this.syncUiFromSettings();
+    this.syncScenarioWorldObjects();
+    this.saveSettings();
+    const pCfg = PLANET_CONFIGS[body];
+    this.fallbackBannerText = `${pCfg.emoji} Switched to ${pCfg.label} (${pCfg.attribution})`;
+    this.fallbackBannerTimer = 4.2;
+  }
+
+  private syncWorldBodyUi(): void {
+    const body = this.settings.celestialBody;
+    document.querySelectorAll<HTMLButtonElement>('#world-body-switcher .world-body-btn, #cog-world-btns .world-btn').forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.body === body);
+    });
+    const isEarth = body === 'earth';
+    this.earthKeyWrap.classList.toggle('hidden', !isEarth);
+    this.planetarySourceBanner.classList.toggle('hidden', isEarth);
+    if (!isEarth) {
+      const pCfg = PLANET_CONFIGS[body];
+      this.planetarySourceText.textContent = `${pCfg.emoji} ${pCfg.attribution} — Free, zero key needed!`;
+      this.inputCesiumToken.classList.toggle('hidden', body !== 'moon');
+    }
+  }
+
   private getCurrentWorldLatLon(): { lat: number; lon: number; baseElevationM: number } {
     const origin = this.world.getOriginCoords();
     const pos = this.physics.state.position;
-    const dLat = -pos.z / 111320;
-    const cosLat = Math.max(0.1, Math.cos(THREE.MathUtils.degToRad(origin.lat)));
-    const dLon = pos.x / (111320 * cosLat);
+    const mPerLat = getMetersPerDegLat(this.settings.celestialBody);
+    const dLat = -pos.z / mPerLat;
+    const cosLat = Math.max(0.12, Math.cos(THREE.MathUtils.degToRad(origin.lat)));
+    const dLon = pos.x / (mPerLat * cosLat);
     return {
       lat: origin.lat + dLat,
       lon: origin.lon + dLon,
@@ -4128,7 +4294,13 @@ class FszoomApp {
       this.guideCard.classList.remove('hidden');
     }
 
-    const result = await this.placeGuide.whereAmI(geo.lat, geo.lon, altM, headingDeg);
+    const result = await this.placeGuide.whereAmI(
+      geo.lat,
+      geo.lon,
+      altM,
+      headingDeg,
+      this.settings.celestialBody
+    );
     if (seq !== this.guideRequestSeq) return;
 
     this.activeGuideLandmarks = result.landmarks;
@@ -4187,7 +4359,11 @@ class FszoomApp {
       this.guideCard.classList.remove('hidden');
     }
 
-    const result = await this.placeGuide.getInterestingFacts(geo.lat, geo.lon);
+    const result = await this.placeGuide.getInterestingFacts(
+      geo.lat,
+      geo.lon,
+      this.settings.celestialBody
+    );
     if (seq !== this.guideRequestSeq) return;
 
     if (!result.landmarks.length) {
@@ -4340,6 +4516,7 @@ class FszoomApp {
       fromSpeedMps: this.physics.state.airspeedMps,
       fromHeadingDeg: this.physics.state.headingDeg,
       fromBaseElevM: curGeo.baseElevationM,
+      fromBody: this.settings.celestialBody,
       dest,
       inVr
     });
@@ -4394,9 +4571,13 @@ class FszoomApp {
     const inVr = this.renderer.xr.isPresenting;
 
     // Sync selected location settings & Hangar dropdowns
+    const destBody = dest.body ?? this.settings.celestialBody;
+    if (destBody !== this.settings.celestialBody) {
+      this.setCelestialBody(destBody, true);
+    }
     if (!aborted && dest.presetId && LOCATION_PRESETS[dest.presetId]) {
       this.settings.locationId = dest.presetId;
-    } else {
+    } else if (destBody === 'earth') {
       this.settings.locationId = 'custom';
       this.settings.customLat = Math.round(lat * 10000) / 10000;
       this.settings.customLon = Math.round(lon * 10000) / 10000;
@@ -4452,7 +4633,7 @@ class FszoomApp {
     });
     this.specialOps.configureForLocation(locConfig);
     this.airTraffic.configureForLocation(locConfig);
-    this.airTraffic.setEnabled(!this.pureMapView && this.settings.enableAirTraffic);
+    this.airTraffic.setEnabled(destBody === 'earth' && !this.pureMapView && this.settings.enableAirTraffic);
     this.syncScenarioWorldObjects();
     if (this.settings.launchScenario === 'bushfire') {
       this.bushfire.resetMission(s.position, s.headingDeg, (x, z) => this.world.sampleSurfaceAt(x, z));
@@ -4490,6 +4671,8 @@ class FszoomApp {
     const cfg = AIRCRAFT_CONFIGS[this.settings.aircraftId];
     const coords = this.getSelectedCoords();
     const scenario = this.settings.launchScenario;
+    const isPlanetary = this.settings.celestialBody !== 'earth';
+    const useOrigin = this.world.isUsingGoogleTiles || isPlanetary;
     const isColdStrict =
       this.settings.coldAndDark && this.settings.flightMode === 'cockpit_strict';
 
@@ -4498,7 +4681,11 @@ class FszoomApp {
     let startOnGround = false;
     let startCold = false;
 
-    if (scenario === 'carrier') {
+    if (scenario === 'lunar_lander' && isPlanetary) {
+      const groundHere = this.world.sampleSurfaceAt(0, 0) ?? 0;
+      startPos = new THREE.Vector3(0, groundHere + 180, 0);
+      headingDeg = 0;
+    } else if (scenario === 'carrier') {
       const cSpawn = this.specialOps.getCarrierCatapultSpawn(cfg.gearHeightM);
       if (this.settings.flightMode === 'arms_out') {
         startPos = cSpawn.position.clone().add(new THREE.Vector3(0, 14, 95));
@@ -4540,10 +4727,10 @@ class FszoomApp {
       // Airborne scenic launch facing the bay/city/bridge & first Sky-Ring!
       startPos = new THREE.Vector3(
         0,
-        this.world.isUsingGoogleTiles ? coords.startAltM : 360,
-        this.world.isUsingGoogleTiles ? 0 : 450
+        useOrigin ? coords.startAltM : 360,
+        useOrigin ? 0 : 450
       );
-      headingDeg = this.world.isUsingGoogleTiles ? coords.headingDeg : 345;
+      headingDeg = useOrigin ? coords.headingDeg : 345;
     }
 
     this.world.resetGroundSample();
@@ -4598,6 +4785,23 @@ class FszoomApp {
       startHovering,
       controls: this.controls
     });
+    if (isPlanetary && this.settings.flightMode !== 'arms_out') {
+      const isMoon = this.settings.celestialBody === 'moon';
+      if (scenario === 'lunar_lander' || isMoon) {
+        const approachQuat = new THREE.Quaternion().setFromEuler(
+          new THREE.Euler(0, THREE.MathUtils.degToRad(-headingDeg), 0, 'YXZ')
+        );
+        const initVel =
+          scenario === 'lunar_lander'
+            ? new THREE.Vector3(0, -1.5, -14)
+            : new THREE.Vector3(0, 0, -24);
+        initVel.applyQuaternion(approachQuat);
+        this.physics.state.velocity.copy(initVel);
+        this.physics.state.airspeedMps = initVel.length();
+        this.physics.state.airspeedKts = initVel.length() * 1.943844;
+        this.controls.throttle = isMoon ? 0.37 : 0.62;
+      }
+    }
     this.interactor.setInitialSupermanPose(startHovering ? 'hover' : 'superman');
     this.lastSupermanPose = startHovering ? 'hover' : 'superman';
     this.lastSupermanBoost = false;
@@ -4637,6 +4841,11 @@ class FszoomApp {
           this.interactor.updateDesktopLookOnly(dt);
           const tf = this.superTravel.update(dt);
           this.lastTravelFrame = tf;
+          if (tf.bodySwitched) {
+            this.setCelestialBody(tf.targetBody, true);
+            this.loadSelectedWorld(false);
+            this.refreshEnvironment(true);
+          }
           this.world.recenterGoogleOrigin(tf.lat, tf.lon, tf.baseElevationM);
 
           const s = this.physics.state;
@@ -4769,7 +4978,7 @@ class FszoomApp {
 
         // Seamless zero-quota floating-origin globe recentering every 20 km flown horizontally!
         if (
-          this.world.isUsingGoogleTiles &&
+          (this.world.isUsingGoogleTiles || this.settings.celestialBody !== 'earth') &&
           !this.lastTravelFrame &&
           Math.hypot(this.physics.state.position.x, this.physics.state.position.z) > 20000
         ) {
@@ -4869,6 +5078,20 @@ class FszoomApp {
         } else {
           this.lastFireTel = null;
         }
+        if (this.settings.launchScenario === 'lunar_lander' && this.settings.celestialBody !== 'earth') {
+          const padGroundY = this.world.sampleSurfaceAt(0, -240) ?? groundY;
+          this.lastPlanetaryTel = this.planetaryOps.update(
+            dt,
+            this.physics.state,
+            this.controls.throttle,
+            padGroundY,
+            this.physics.justTouchedDown,
+            this.physics.lastTouchdownVSpeedMps,
+            this.physics.lastTouchdownHSpeedMps
+          );
+        } else {
+          this.lastPlanetaryTel = null;
+        }
         this.lastTrafficSummary = this.airTraffic.update(
           dt,
           this.physics.state.position,
@@ -4890,6 +5113,7 @@ class FszoomApp {
         this.audio.tickAmbientAtc(dt, {
           locationId: this.settings.locationId,
           cityLabel: this.getCityDisplayName(),
+          celestialBody: this.settings.celestialBody,
           isAustralia: Boolean(activePreset?.isAustralia),
           isUk: Boolean(activePreset?.isUk),
           isGoogleTiles: this.world.isUsingGoogleTiles,
@@ -5094,9 +5318,9 @@ class FszoomApp {
         this.physics.state.position,
         (x, z) => this.world.sampleSurfaceAt(x, z)
       );
-      const earthR = 6371000;
+      const planetR = getPlanetRadiusM(this.settings.celestialBody);
       const altM = Math.max(0, this.physics.state.position.y);
-      const horizonDist = Math.sqrt(altM * altM + 2 * earthR * altM);
+      const horizonDist = Math.sqrt(altM * altM + 2 * planetR * altM);
       const desiredFar = Math.min(
         2500000,
         Math.max(200000, Math.ceil((horizonDist * 1.35) / 25000) * 25000)
@@ -5277,12 +5501,15 @@ class FszoomApp {
       this.hudTrafficBadge.textContent = this.lastTrafficSummary.label;
     }
 
-    // Sky-Rings Race Card + Bushfire Season + Carrier / Bush Ops Status
+    // Sky-Rings Race Card + Bushfire Season + Lunar/Mars Lander + Carrier / Bush Ops Status
     const course = this.lastCourseTel;
     const fire = this.lastFireTel;
+    const lander = this.lastPlanetaryTel;
     const showFireCard = Boolean(fire && fire.active);
+    const showLanderCard = Boolean(lander && lander.active);
     const showMission = Boolean(
-      showFireCard ||
+      showLanderCard ||
+        showFireCard ||
         (course && course.active) ||
         ops?.catapultReadyHint ||
         ops?.meatballStatus ||
@@ -5290,7 +5517,14 @@ class FszoomApp {
     );
     this.missionHudCard.classList.toggle('hidden', !showMission);
     if (showMission) {
-      if (showFireCard && fire) {
+      if (showLanderCard && lander) {
+        const gradeBadge = lander.grade ? ` · ${lander.grade}` : '';
+        this.hudRaceGate.textContent = `${lander.body === 'moon' ? '🌙' : '🔴'} LANDER · ${lander.siteName}${gradeBadge}`;
+        this.hudRaceTimer.textContent = `${lander.vSpeedMps.toFixed(1)} m/s`;
+        this.hudRaceNext.textContent = `PAD ${lander.targetDistM} m · HDG ${String(lander.targetBearingDeg).padStart(3, '0')}° · H-SPD ${lander.hSpeedMps.toFixed(1)} m/s · AGL ${Math.round(lander.aglM)} m`;
+        this.hudOpsStatus.textContent = lander.statusLine;
+        this.hudOpsStatus.classList.remove('hidden');
+      } else if (showFireCard && fire) {
         const tankPct =
           fire.tankCapacityL > 0 ? Math.round((fire.tankLitres / fire.tankCapacityL) * 100) : 0;
         const payloadTag = fire.payloadType === 'retardant' ? 'RETARDANT' : 'WATER';
