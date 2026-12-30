@@ -289,6 +289,56 @@ export class WorldManager {
     return this.planetaryTerrain;
   }
 
+  private createSkyPlanetMaterial(
+    tex: THREE.Texture,
+    limbColorHex: number,
+    minShadow = 0.24
+  ): THREE.ShaderMaterial {
+    return new THREE.ShaderMaterial({
+      transparent: false,
+      depthWrite: true,
+      depthTest: true,
+      fog: false,
+      uniforms: {
+        uMap: { value: tex },
+        uLimbColor: { value: new THREE.Color(limbColorHex) },
+        uMinShadow: { value: minShadow }
+      },
+      vertexShader: `
+        varying vec2 vUv;
+        varying vec3 vNormalV;
+        varying vec3 vViewPos;
+        void main() {
+          vUv = uv;
+          vec4 mvPos = modelViewMatrix * vec4(position, 1.0);
+          vViewPos = -mvPos.xyz;
+          vNormalV = normalize(normalMatrix * normal);
+          gl_Position = projectionMatrix * mvPos;
+        }
+      `,
+      fragmentShader: `
+        uniform sampler2D uMap;
+        uniform vec3 uLimbColor;
+        uniform float uMinShadow;
+        varying vec2 vUv;
+        varying vec3 vNormalV;
+        varying vec3 vViewPos;
+        void main() {
+          vec3 baseCol = texture2D(uMap, vUv).rgb;
+          vec3 N = normalize(vNormalV);
+          vec3 V = normalize(vViewPos);
+          // Consistent sunlit 3D crescent/gibbous lighting from upper-front-left
+          vec3 L = normalize(vec3(-0.55, 0.42, 0.72));
+          float diff = max(dot(N, L), 0.0);
+          float lit = mix(uMinShadow, 1.18, smoothstep(-0.08, 0.88, diff));
+          float fres = pow(1.0 - max(dot(N, V), 0.0), 3.0);
+          vec3 col = baseCol * lit + uLimbColor * fres * (0.28 + diff * 0.22);
+          gl_FragColor = vec4(col, 1.0);
+        }
+      `
+    });
+  }
+
   private buildEarthrise(): void {
     const grp = new THREE.Group();
     grp.visible = false;
@@ -341,14 +391,7 @@ export class WorldManager {
     tex.colorSpace = THREE.SRGBColorSpace;
 
     const earthGeo = new THREE.SphereGeometry(2400, 32, 24);
-    const earthMat = new THREE.MeshStandardMaterial({
-      map: tex,
-      roughness: 0.72,
-      metalness: 0.05,
-      emissive: new THREE.Color(0x0b2a55),
-      emissiveIntensity: 0.28,
-      fog: false
-    });
+    const earthMat = this.createSkyPlanetMaterial(tex, 0x60a5fa, 0.24);
     const earthMesh = new THREE.Mesh(earthGeo, earthMat);
     earthMesh.rotation.z = THREE.MathUtils.degToRad(23.4);
     earthMesh.renderOrder = -95;
@@ -408,14 +451,7 @@ export class WorldManager {
 
     const body = new THREE.Mesh(
       new THREE.SphereGeometry(4200, 32, 24),
-      new THREE.MeshStandardMaterial({
-        map: satTex,
-        roughness: 0.78,
-        metalness: 0.02,
-        emissive: new THREE.Color(0x3a2c14),
-        emissiveIntensity: 0.25,
-        fog: false
-      })
+      this.createSkyPlanetMaterial(satTex, 0xfde68a, 0.24)
     );
     body.renderOrder = -94;
     this.saturnMesh = body;
@@ -524,14 +560,7 @@ export class WorldManager {
 
     const jupMesh = new THREE.Mesh(
       new THREE.SphereGeometry(5200, 32, 24),
-      new THREE.MeshStandardMaterial({
-        map: jTex,
-        roughness: 0.72,
-        metalness: 0.02,
-        emissive: new THREE.Color(0x3b2214),
-        emissiveIntensity: 0.28,
-        fog: false
-      })
+      this.createSkyPlanetMaterial(jTex, 0xfdba74, 0.24)
     );
     jupMesh.renderOrder = -94;
     this.jupiterMesh = jupMesh;
@@ -567,11 +596,13 @@ export class WorldManager {
     geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
     const mat = new THREE.PointsMaterial({
       color: 0xe0f2fe,
-      size: 26,
+      map: getCloudPuffTexture(),
+      size: 46,
       sizeAttenuation: true,
       transparent: true,
-      opacity: 0.68,
+      opacity: 0.52,
       blending: THREE.AdditiveBlending,
+      depthTest: true,
       depthWrite: false,
       fog: false
     });
@@ -717,7 +748,7 @@ export class WorldManager {
       transparent: true,
       opacity: 0,
       depthWrite: false,
-      depthTest: false,
+      depthTest: true,
       fog: false
     });
     this.starMesh = new THREE.Points(starGeo, this.starMat);
