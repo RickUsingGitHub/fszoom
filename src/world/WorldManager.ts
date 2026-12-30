@@ -2560,35 +2560,49 @@ if (uWaterEnabled > 0.5 && uWaterAltFade > 0.01) {
     const altM = Math.max(0, aircraftPos.y);
     const horizonDist = Math.sqrt(altM * altM + 2 * planetR * altM);
 
-    // Update NASA Trek planetary terrain, Earthrise, Saturn, Jupiter & Enceladus cryo-geysers
+    // Update NASA Trek planetary terrain & TRUE tidally-locked sky coordinates
+    // so Earthrise (Moon), Saturn (Enceladus/Titan) & Jupiter (Europa) stay pinned when hovering
+    // and smoothly rise, cross overhead, and set behind the curved horizon as you orbit!
     const activeCfg = PLANET_CONFIGS[this.currentBody];
     const isVacuum = !activeCfg.hasAtmosphere;
     if (this.currentBody !== 'earth') {
       this.planetaryTerrain.update(aircraftPos);
+      const curLL = this.planetaryTerrain.localXZToLatLon(aircraftPos.x, aircraftPos.z);
+      const latR = THREE.MathUtils.degToRad(curLL.lat);
+      const lonR = THREE.MathUtils.degToRad(curLL.lon);
+      // Unit vector in local tangent frame (+X East, +Y Up, -Z North) toward (0° lat, 0° lon)
+      const dirX = -Math.sin(lonR);
+      const dirY = Math.cos(latR) * Math.cos(lonR);
+      const dirZ = Math.sin(latR) * Math.cos(lonR);
+      const aboveHorizon = dirY > -0.35;
+
       if (this.earthriseGroup && this.currentBody === 'moon') {
-        this.earthriseGroup.visible = true;
+        this.earthriseGroup.visible = aboveHorizon;
+        const dist = 52000;
         this.earthriseGroup.position.set(
-          aircraftPos.x + 22000,
-          aircraftPos.y + 13500,
-          aircraftPos.z - 48000
+          aircraftPos.x + dirX * dist,
+          aircraftPos.y + dirY * dist,
+          aircraftPos.z + dirZ * dist
         );
         if (this.earthriseMesh) this.earthriseMesh.rotation.y += dt * 0.008;
       }
       if (this.saturnGroup && (this.currentBody === 'enceladus' || this.currentBody === 'titan')) {
-        this.saturnGroup.visible = true;
+        this.saturnGroup.visible = aboveHorizon;
+        const dist = this.currentBody === 'titan' ? 56000 : 38000;
         this.saturnGroup.position.set(
-          aircraftPos.x - 16000,
-          aircraftPos.y + (this.currentBody === 'titan' ? 24000 : 12500),
-          aircraftPos.z - (this.currentBody === 'titan' ? 52000 : 34000)
+          aircraftPos.x + dirX * dist,
+          aircraftPos.y + dirY * dist,
+          aircraftPos.z + dirZ * dist
         );
         if (this.saturnMesh) this.saturnMesh.rotation.y += dt * 0.012;
       }
       if (this.jupiterGroup && this.currentBody === 'europa') {
-        this.jupiterGroup.visible = true;
+        this.jupiterGroup.visible = aboveHorizon;
+        const dist = 36000;
         this.jupiterGroup.position.set(
-          aircraftPos.x + 14000,
-          aircraftPos.y + 12000,
-          aircraftPos.z - 32000
+          aircraftPos.x + dirX * dist,
+          aircraftPos.y + dirY * dist,
+          aircraftPos.z + dirZ * dist
         );
         if (this.jupiterMesh) this.jupiterMesh.rotation.y += dt * 0.018;
       }

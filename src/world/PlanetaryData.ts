@@ -515,10 +515,10 @@ export const PLANETARY_LOCATIONS: Record<string, LocationPreset> = {
     subtitle: 'South Polar Ice Plumes & Giant Ringed Saturn',
     atcName: 'Saturn Cryo Ops',
     lat: -74.0,
-    lon: -120.0,
+    lon: -18.0,
     baseElevationM: 0,
     startAltM: 420,
-    headingDeg: 180
+    headingDeg: 0
   },
   samarkand_sulci: {
     id: 'samarkand_sulci',
@@ -572,7 +572,7 @@ export const PLANETARY_LOCATIONS: Record<string, LocationPreset> = {
     lon: 87.3,
     baseElevationM: 0,
     startAltM: 460,
-    headingDeg: 240
+    headingDeg: 270
   },
   pwyll_crater: {
     id: 'pwyll_crater',
