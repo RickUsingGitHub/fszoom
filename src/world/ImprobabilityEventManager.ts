@@ -515,20 +515,21 @@ export class ImprobabilityEventManager {
     const predShipZ = shipPos.z + shipVel.z * T;
     const predShipY = shipPos.y + THREE.MathUtils.clamp(shipVel.y, -15, 15) * T;
 
-    // Two-pass ground & ~21° downward viewing angle lead so impact happens dead ahead in clear view!
+    // Spawn whale visibly well out in front of the bow at t = 0 (never on or under the nose!)
+    const spawnLeadM = THREE.MathUtils.clamp(160 + shipSpeedH * 0.55, 160, 420);
+
+    // Two-pass ground & clear forward downward viewing angle lead so impact happens dead ahead in panoramic view!
     const g0 = sampleGroundY(predShipX + fwd.x * 260, predShipZ + fwd.z * 260);
     const predAgl = Math.max(75, predShipY - g0);
-    const impactLeadM = THREE.MathUtils.clamp(predAgl * 3.1, 130, 950);
+    const impactLeadM = Math.max(spawnLeadM + 80, THREE.MathUtils.clamp(predAgl * 3.3, 240, 1100));
     const impactX = predShipX + fwd.x * impactLeadM;
     const impactZ = predShipZ + fwd.z * impactLeadM;
     const impactGroundY = sampleGroundY(impactX, impactZ);
-    this.impactScale = THREE.MathUtils.clamp(impactLeadM / 280, 1.0, 2.3);
+    this.impactScale = THREE.MathUtils.clamp(impactLeadM / 280, 1.0, 2.5);
 
-    // Spawn whale visibly right in front of the windshield at t = 0
-    const spawnLeadM = THREE.MathUtils.clamp(65 + shipSpeedH * 0.15, 65, 140);
     const spawnX = shipPos.x + fwd.x * spawnLeadM;
     const spawnZ = shipPos.z + fwd.z * spawnLeadM;
-    const spawnY = Math.max(shipPos.y + 18, impactGroundY + 95);
+    const spawnY = Math.max(shipPos.y + 42, impactGroundY + 145);
 
     this.whalePos.set(spawnX, spawnY, spawnZ);
     this.whaleVel.set((impactX - spawnX) / T, -2.0, (impactZ - spawnZ) / T);

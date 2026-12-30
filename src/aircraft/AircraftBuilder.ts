@@ -1605,9 +1605,9 @@ export function buildAircraftRig(config: AircraftConfig): AircraftRig {
       getStatus: (_c, s) => `Pitch ${s.pitchDeg.toFixed(0)}° · Bank ${s.rollDeg.toFixed(0)}°`
     });
 
-    // Left-hand Improbability Factor Throttle Lever (outside left edge of screen, seated on dashBase)
+    // Left-hand Improbability Factor Throttle Lever (far-left armrest, never blocks switches!)
     const thrBase = new THREE.Group();
-    thrBase.position.set(-0.50, -0.14, -0.38);
+    thrBase.position.set(-0.58, -0.14, -0.37);
     cockpitGroup.add(thrBase);
     const thrHousing = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.09, 0.24), deckMat);
     const thrSlot = new THREE.Mesh(new THREE.BoxGeometry(0.022, 0.095, 0.18), slotMat);
@@ -1637,9 +1637,9 @@ export function buildAircraftRig(config: AircraftConfig): AircraftRig {
       getStatus: (c) => (c.throttle > 0.84 ? `OVERDRIVE ${Math.round(c.throttle * 100)}% (2^276,709:1)` : `Drive ${Math.round(c.throttle * 100)}%`)
     });
 
-    // Nutrimatic Steaming Cup of Tea on left bridge ledge (solidly seated beside screen)
+    // Nutrimatic Steaming Cup of Tea on far-left rear corner of dashBase (clear of all switches)
     const teaGroup = new THREE.Group();
-    teaGroup.position.set(-0.56, -0.16, -0.52);
+    teaGroup.position.set(-0.62, -0.16, -0.55);
     const mug = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.031, 0.072, 16), whiteKnobMat);
     mug.position.y = 0.036;
     const mugHandle = new THREE.Mesh(new THREE.TorusGeometry(0.018, 0.005, 8, 14, Math.PI), whiteKnobMat);
@@ -1663,12 +1663,12 @@ export function buildAircraftRig(config: AircraftConfig): AircraftRig {
     }
     cockpitGroup.add(teaGroup);
 
-    // Bridge switches (Drive 42 Master, Sub-Etha Avionics, Inertial Dampener) on left console deck
+    // Bridge switches (Drive 42 Master, Sub-Etha Avionics, Inertial Dampener) on wide-open front-left ceramic deck!
     masterVisual = createSwitch({
       id: 'master_switch',
       label: 'DRIVE 42',
-      pos: [-0.63, -0.10, -0.51],
-      rot: [-0.30, 0.24, 0],
+      pos: [-0.36, -0.132, -0.40],
+      rot: [-0.85, 0.14, 0],
       knobMat: yellowKnobMat,
       kind: 'toggle',
       labelColor: '#fde047',
@@ -1677,8 +1677,8 @@ export function buildAircraftRig(config: AircraftConfig): AircraftRig {
     avionicsVisual = createSwitch({
       id: 'avionics_switch',
       label: 'SUB-ETHA',
-      pos: [-0.53, -0.10, -0.51],
-      rot: [-0.30, 0.24, 0],
+      pos: [-0.25, -0.132, -0.40],
+      rot: [-0.85, 0.08, 0],
       knobMat: blueKnobMat,
       kind: 'toggle',
       labelColor: '#7dd3fc',
@@ -1687,8 +1687,8 @@ export function buildAircraftRig(config: AircraftConfig): AircraftRig {
     airbrakeVisual = createSwitch({
       id: 'airbrake',
       label: 'DAMPENER',
-      pos: [-0.44, -0.10, -0.51],
-      rot: [-0.30, 0.24, 0],
+      pos: [-0.14, -0.132, -0.40],
+      rot: [-0.85, 0.04, 0],
       knobMat: greenKnobMat,
       kind: 'toggle',
       labelColor: '#86efac',
