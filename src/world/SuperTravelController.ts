@@ -44,7 +44,13 @@ export interface SuperTravelFrame {
   highAltCruise: boolean;
   activeBody: CelestialBody;
   targetBody: CelestialBody;
+  fromBody: CelestialBody;
   bodySwitched: boolean;
+  isInterplanetary: boolean;
+  warpIntensity: number;
+  plaidMix: number;
+  warpFlash: number;
+  cutsceneBanner: string;
 }
 
 const EARTH_RADIUS_KM = 6371.0;
@@ -414,50 +420,59 @@ export class SuperTravelController {
     }
     this.peakAltM = Math.max(arcPeak, this.fromAltM + 250, this.targetAltM + 250);
 
-    // Snappy long-haul climbs with silky 5.0–5.8s landing glides so Google 3D Tiles sharpen smoothly
-    if (this.totalKm <= 15) {
-      this.climbDur = 3.5;
-      this.descentDur = 5.0;
-    } else if (this.totalKm <= 85) {
-      const t = (this.totalKm - 15) / 70;
-      this.climbDur = THREE.MathUtils.lerp(3.5, 4.0, t);
-      this.descentDur = THREE.MathUtils.lerp(5.0, 5.5, t);
-    } else if (this.totalKm <= 500) {
-      const t = (this.totalKm - 85) / 415;
-      this.climbDur = THREE.MathUtils.lerp(4.0, 4.2, t);
-      this.descentDur = THREE.MathUtils.lerp(5.5, 5.8, t);
-    } else {
-      const t = THREE.MathUtils.clamp((this.totalKm - 500) / 3500, 0, 1);
-      this.climbDur = THREE.MathUtils.lerp(4.2, 3.8, t);
-      this.descentDur = THREE.MathUtils.lerp(5.8, 5.5, t);
-    }
-
-    this.vFloorMps = Math.max(this.fromSpeedMps, 75);
-
-    // Add a gentle scenic cruise plateau on shorter/medium hops (< 600 km)
-    const minScenicCruise =
-      this.totalKm < 600 ? THREE.MathUtils.lerp(3.5, 6.0, THREE.MathUtils.clamp(this.totalKm / 600, 0, 1)) : 0;
-
-    const maxRampDist = this.integrateRampDist(MAX_SUPER_SPEED_MPS);
-    if (totalM >= maxRampDist) {
+    // Consistent punchy 10.8s interplanetary cutscene with ~2.6s of full Spaceballs Plaid Mode!
+    if (this.isInterplanetary) {
+      this.climbDur = 3.2;
+      this.cruiseDur = 3.8;
+      this.descentDur = 3.8;
+      this.vFloorMps = Math.max(this.fromSpeedMps, 120);
       this.peakSpeedMps = MAX_SUPER_SPEED_MPS;
-      this.cruiseDur = Math.max(0, (totalM - maxRampDist) / MAX_SUPER_SPEED_MPS);
     } else {
-      // Binary-search peakSpeedMps so ramp + scenic cruise integral equals totalM cleanly
-      this.cruiseDur = minScenicCruise;
-      let lo = this.vFloorMps;
-      let hi = MAX_SUPER_SPEED_MPS;
-      for (let i = 0; i < 18; i++) {
-        const mid = (lo + hi) * 0.5;
-        const distAtMid = this.integrateRampDist(mid) + mid * this.cruiseDur;
-        if (distAtMid < totalM) lo = mid;
-        else hi = mid;
+      // Snappy long-haul climbs with silky 5.0–5.8s landing glides so Google 3D Tiles sharpen smoothly
+      if (this.totalKm <= 15) {
+        this.climbDur = 3.5;
+        this.descentDur = 5.0;
+      } else if (this.totalKm <= 85) {
+        const t = (this.totalKm - 15) / 70;
+        this.climbDur = THREE.MathUtils.lerp(3.5, 4.0, t);
+        this.descentDur = THREE.MathUtils.lerp(5.0, 5.5, t);
+      } else if (this.totalKm <= 500) {
+        const t = (this.totalKm - 85) / 415;
+        this.climbDur = THREE.MathUtils.lerp(4.0, 4.2, t);
+        this.descentDur = THREE.MathUtils.lerp(5.5, 5.8, t);
+      } else {
+        const t = THREE.MathUtils.clamp((this.totalKm - 500) / 3500, 0, 1);
+        this.climbDur = THREE.MathUtils.lerp(4.2, 3.8, t);
+        this.descentDur = THREE.MathUtils.lerp(5.8, 5.5, t);
       }
-      this.peakSpeedMps = THREE.MathUtils.clamp((lo + hi) * 0.5, this.vFloorMps, MAX_SUPER_SPEED_MPS);
-      // If even at vFloor the scenic cruise overshoots a tiny hop, shrink cruiseDur gracefully
-      const actualAtMin = this.integrateRampDist(this.peakSpeedMps) + this.peakSpeedMps * this.cruiseDur;
-      if (actualAtMin > totalM) {
-        this.cruiseDur = Math.max(0, (totalM - this.integrateRampDist(this.peakSpeedMps)) / this.peakSpeedMps);
+
+      this.vFloorMps = Math.max(this.fromSpeedMps, 75);
+
+      // Add a gentle scenic cruise plateau on shorter/medium hops (< 600 km)
+      const minScenicCruise =
+        this.totalKm < 600 ? THREE.MathUtils.lerp(3.5, 6.0, THREE.MathUtils.clamp(this.totalKm / 600, 0, 1)) : 0;
+
+      const maxRampDist = this.integrateRampDist(MAX_SUPER_SPEED_MPS);
+      if (totalM >= maxRampDist) {
+        this.peakSpeedMps = MAX_SUPER_SPEED_MPS;
+        this.cruiseDur = Math.max(0, (totalM - maxRampDist) / MAX_SUPER_SPEED_MPS);
+      } else {
+        // Binary-search peakSpeedMps so ramp + scenic cruise integral equals totalM cleanly
+        this.cruiseDur = minScenicCruise;
+        let lo = this.vFloorMps;
+        let hi = MAX_SUPER_SPEED_MPS;
+        for (let i = 0; i < 18; i++) {
+          const mid = (lo + hi) * 0.5;
+          const distAtMid = this.integrateRampDist(mid) + mid * this.cruiseDur;
+          if (distAtMid < totalM) lo = mid;
+          else hi = mid;
+        }
+        this.peakSpeedMps = THREE.MathUtils.clamp((lo + hi) * 0.5, this.vFloorMps, MAX_SUPER_SPEED_MPS);
+        // If even at vFloor the scenic cruise overshoots a tiny hop, shrink cruiseDur gracefully
+        const actualAtMin = this.integrateRampDist(this.peakSpeedMps) + this.peakSpeedMps * this.cruiseDur;
+        if (actualAtMin > totalM) {
+          this.cruiseDur = Math.max(0, (totalM - this.integrateRampDist(this.peakSpeedMps)) / this.peakSpeedMps);
+        }
       }
     }
 
@@ -621,7 +636,13 @@ export class SuperTravelController {
         highAltCruise: false,
         activeBody: this.targetBody,
         targetBody: this.targetBody,
-        bodySwitched: false
+        fromBody: this.fromBody,
+        bodySwitched: false,
+        isInterplanetary: false,
+        warpIntensity: 0,
+        plaidMix: 0,
+        warpFlash: 0,
+        cutsceneBanner: ''
       };
     }
 
@@ -629,14 +650,39 @@ export class SuperTravelController {
     const prevAlt = this.curAltM;
     this.elapsed = Math.min(this.totalDur, this.elapsed + stepDt);
     const arrived = this.elapsed >= this.totalDur;
+    const uTime = this.totalDur > 0 ? THREE.MathUtils.clamp(this.elapsed / this.totalDur, 0, 1) : 1;
 
     const evalCur = this.evalSpeed(this.elapsed, this.peakSpeedMps);
     const frac = arrived ? 1 : this.sampleProgress(this.elapsed);
 
     let bodySwitched = false;
-    if (this.isInterplanetary && !this.bodyDidSwitch && frac >= 0.48) {
+    if (this.isInterplanetary && !this.bodyDidSwitch && uTime >= 0.50) {
       this.bodyDidSwitch = true;
       bodySwitched = true;
+    }
+
+    let warpIntensity = 0;
+    let plaidMix = 0;
+    let warpFlash = 0;
+    let cutsceneBanner = '';
+    if (this.isInterplanetary && !arrived) {
+      warpIntensity =
+        smootherstep((uTime - 0.16) / 0.16) * (1 - smootherstep((uTime - 0.70) / 0.14));
+      plaidMix =
+        smootherstep((uTime - 0.34) / 0.08) * (1 - smootherstep((uTime - 0.66) / 0.08));
+      warpFlash =
+        Math.exp(-Math.pow((uTime - 0.38) / 0.032, 2)) * 0.75 +
+        Math.exp(-Math.pow((uTime - 0.68) / 0.035, 2)) * 0.85;
+
+      const labelOf = (b: CelestialBody) =>
+        b === 'moon' ? 'Moon' : b === 'mars' ? 'Mars' : 'Earth';
+      if (uTime < 0.35) {
+        cutsceneBanner = `🚀 Escaping ${labelOf(this.fromBody)} — Preparing for Ludicrous Speed...`;
+      } else if (uTime < 0.70) {
+        cutsceneBanner = `🏁 LUDICROUS SPEED! THEY'VE GONE TO PLAID! → ${labelOf(this.targetBody)}`;
+      } else {
+        cutsceneBanner = `✨ Exiting Warp — Descending onto ${this.dest.name}`;
+      }
     }
 
     // For interplanetary leaps, climb straight out above origin, flip globe at apex, then descend straight onto destination!
@@ -728,7 +774,13 @@ export class SuperTravelController {
       highAltCruise: this.curAltM > 1400,
       activeBody: this.isInterplanetary && !this.bodyDidSwitch ? this.fromBody : this.targetBody,
       targetBody: this.targetBody,
-      bodySwitched
+      fromBody: this.fromBody,
+      bodySwitched,
+      isInterplanetary: this.isInterplanetary,
+      warpIntensity,
+      plaidMix,
+      warpFlash,
+      cutsceneBanner
     };
   }
 

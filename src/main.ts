@@ -60,6 +60,7 @@ import { PlanetaryOpsManager, PlanetaryOpsTelemetry } from './world/PlanetaryOps
 import { CourseTelemetry, SkyCourseManager } from './world/SkyCourseManager';
 import { OpsEventStatus, SpecialOpsManager } from './world/SpecialOpsManager';
 import { SpeedLinesEffect } from './world/SpeedLinesEffect';
+import { WarpCutsceneEffect } from './world/WarpCutsceneEffect';
 import {
   fetchTerrainElevationM,
   ResolvedDestination,
@@ -608,6 +609,8 @@ class FszoomApp {
   private readonly _toCam = new THREE.Vector3();
   private scenicCamMode: ScenicCamMode = 'cockpit';
   private speedLines: SpeedLinesEffect;
+  private warpCutscene: WarpCutsceneEffect;
+  private plaidAudioTriggered = false;
   private vrVignetteMesh: THREE.Mesh;
   private vrVignetteMat: THREE.MeshBasicMaterial;
   private settings: SimSettings;
@@ -1076,6 +1079,8 @@ class FszoomApp {
 
     this.speedLines = new SpeedLinesEffect();
     this.interactor.xrRig.add(this.speedLines.root);
+    this.warpCutscene = new WarpCutsceneEffect();
+    this.interactor.xrRig.add(this.warpCutscene.root);
     this.interactor.setVrActionHooks({
       onToggleHideAircraft: () => this.setHideAircraft(!this.settings.hideAircraft),
       onTogglePureMapView: () => this.setPureMapView(!this.pureMapView),
@@ -1647,18 +1652,26 @@ class FszoomApp {
       this.saveSettings();
     });
 
-    // World Switcher (Earth / Moon / Mars) in Hangar & Cog
-    document.querySelectorAll<HTMLButtonElement>('#world-body-switcher .world-body-btn, #cog-world-btns .world-btn').forEach((btn) => {
+    // World Switcher (Earth / Moon / Mars) in Hangar (immediate) & Cog (in-flight Plaid warp!)
+    document.querySelectorAll<HTMLButtonElement>('#world-body-switcher .world-body-btn').forEach((btn) => {
       btn.addEventListener('click', () => {
         const body = btn.dataset.body as CelestialBody;
         if (!body) return;
         this.setCelestialBody(body, false);
+        this.loadSelectedWorld(false);
         if (this.simRunning) {
-          this.loadSelectedWorld(false);
           this.resetFlight();
-        } else {
-          this.loadSelectedWorld(false);
         }
+      });
+    });
+
+    document.querySelectorAll<HTMLButtonElement>('#cog-world-btns .world-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const body = btn.dataset.body as CelestialBody;
+        if (!body) return;
+        this.cogPopover.classList.add('hidden');
+        this.btnCogMenu.setAttribute('aria-expanded', 'false');
+        this.triggerWorldSwitch(body);
       });
     });
 
@@ -3885,9 +3898,7 @@ class FszoomApp {
       case 'set_body':
         this.vrQuickPalette.setVisible(false);
         this.interactor.setVrPaletteOpen(false);
-        this.setCelestialBody(action.body, false);
-        this.loadSelectedWorld(false);
-        this.resetFlight(true);
+        this.triggerWorldSwitch(action.body);
         return;
       case 'set_units':
         this.settings.unitSystem = action.units;
@@ -4101,6 +4112,24 @@ class FszoomApp {
       this.btnVoiceNavFab.dataset.tip = `🎙️ ${statusText} — say "Go to London" or "Stop" (click or press L to mute)`;
     } else {
       this.btnVoiceNavFab.dataset.tip = `Voice Listen (${statusText}) — click or press L, then say "Go to London" or any address!`;
+    }
+  }
+
+  private triggerWorldSwitch(body: CelestialBody): void {
+    if (body === this.settings.celestialBody) return;
+    if (this.simRunning && this.menuModal.classList.contains('hidden')) {
+      const targetPreset = LOCATION_PRESETS[PLANET_CONFIGS[body].defaultLocationId];
+      if (targetPreset) {
+        void this.startSuperTravelTo(targetPreset.name);
+        return;
+      }
+      void this.startSuperTravelTo(PLANET_CONFIGS[body].shortLabel);
+      return;
+    }
+    this.setCelestialBody(body, false);
+    this.loadSelectedWorld(false);
+    if (this.simRunning) {
+      this.resetFlight(this.renderer.xr.isPresenting);
     }
   }
 
@@ -4522,19 +4551,25 @@ class FszoomApp {
     });
 
     this.lastTravelFrame = null;
+    this.plaidAudioTriggered = false;
     this.travelSolarAccum = 1;
     // Hide AI air traffic while Super-Supermanning so planes never follow you across continents!
     this.airTraffic.setEnabled(false);
 
     this.audio.init();
+    const isInterplanetary = (dest.body ?? 'earth') !== this.settings.celestialBody;
     if (startInfo.totalKm >= 40) {
       this.audio.playSonicBoom();
     }
     this.speakTravelVoice(
-      `Course locked for ${dest.name}, ${Math.round(startInfo.totalKm)} kilometres. Hold on!`
+      isInterplanetary
+        ? `Engaging Ludicrous Speed to ${dest.name}! Hang on!`
+        : `Course locked for ${dest.name}, ${Math.round(startInfo.totalKm)} kilometres. Hold on!`
     );
-    this.fallbackBannerText = `🚀 Super-Superman → ${dest.name} (${Math.round(startInfo.totalKm)} km)`;
-    this.fallbackBannerTimer = 2.5;
+    this.fallbackBannerText = isInterplanetary
+      ? `🚀 Launching toward ${dest.name} — Preparing for Ludicrous Speed!`
+      : `🚀 Super-Superman → ${dest.name} (${Math.round(startInfo.totalKm)} km)`;
+    this.fallbackBannerTimer = 2.8;
     sendVrLog('super_travel_start', { dest: dest.name, totalKm: Math.round(startInfo.totalKm) });
   }
 
@@ -4568,6 +4603,8 @@ class FszoomApp {
     aborted = false
   ): void {
     this.lastTravelFrame = null;
+    this.plaidAudioTriggered = false;
+    this.warpCutscene.hide();
     const inVr = this.renderer.xr.isPresenting;
 
     // Sync selected location settings & Hangar dropdowns
@@ -4660,6 +4697,8 @@ class FszoomApp {
 
   private resetFlight(launchVr = false): void {
     this.clearGuideAndPins();
+    this.warpCutscene.hide();
+    this.plaidAudioTriggered = false;
     if (this.superTravel.active) {
       this.superTravel.abort();
       this.lastTravelFrame = null;
@@ -4884,7 +4923,27 @@ class FszoomApp {
             0,
             1
           );
-          this.speedLines.update(dt, tf.speedMps, !this.pureMapView, travelBoost);
+          this.speedLines.update(dt, tf.speedMps, !this.pureMapView && !tf.isInterplanetary, travelBoost);
+          if (tf.isInterplanetary) {
+            this.warpCutscene.update(dt, this.camera.position, {
+              active: !this.pureMapView && tf.warpIntensity > 0.005,
+              intensity: tf.warpIntensity,
+              plaidMix: tf.plaidMix,
+              flash: tf.warpFlash,
+              fromBody: tf.fromBody,
+              targetBody: tf.targetBody
+            });
+            if (tf.plaidMix > 0.25 && !this.plaidAudioTriggered) {
+              this.plaidAudioTriggered = true;
+              this.audio.playLudicrousPlaidWarp();
+            }
+            if (tf.cutsceneBanner) {
+              this.fallbackBannerText = tf.cutsceneBanner;
+              this.fallbackBannerTimer = 0.5;
+            }
+          } else {
+            this.warpCutscene.hide();
+          }
           this.audio.update(
             s,
             false,
@@ -4906,6 +4965,7 @@ class FszoomApp {
             );
           }
         } else {
+        this.warpCutscene.hide();
         const catapultKey = this.interactor.consumeOneShotKey('KeyC');
         const supermanActive = this.isSupermanActive();
         this.interactor.setPathwayAutopilotActive(

@@ -67,6 +67,7 @@ export class FlightAudio {
   private tourGuideToken = 0;
   private lastSonicBoomAt = 0;
   private lastHoverBrakeAt = 0;
+  private lastPlaidWarpAt = -10;
 
   constructor() {
     // Pre-warm asynchronous browser speechSynthesis voice list (Chrome/Safari/Edge load it lazily)
@@ -1061,6 +1062,89 @@ export class FlightAudio {
     lp.connect(g);
     g.connect(this.masterGain);
     src.start(now);
+  }
+
+  /**
+   * Spaceballs "Ludicrous Speed — Gone to Plaid!" retro sci-fi hyperdrive sound effect.
+   * Rising sawtooth/triangle shimmer chord + resonant bandpass noise whoosh + bright plaid chime.
+   */
+  public playLudicrousPlaidWarp(): void {
+    if (this.paused || !this.ctx || !this.masterGain) return;
+    const now = this.ctx.currentTime;
+    if (now - this.lastPlaidWarpAt < 4.0) return;
+    this.lastPlaidWarpAt = now;
+
+    const dur = 1.85;
+    const out = this.ctx.createGain();
+    out.gain.setValueAtTime(0.001, now);
+    out.gain.linearRampToValueAtTime(0.26, now + 0.22);
+    out.gain.exponentialRampToValueAtTime(0.001, now + dur);
+    out.connect(this.masterGain);
+
+    // Rising hyperdrive shimmer chord (sawtooth + detuned triangle)
+    const freqs: Array<[OscillatorType, number, number, number]> = [
+      ['sawtooth', 140, 880, 0.14],
+      ['triangle', 210, 1320, 0.16],
+      ['sine', 105, 520, 0.20]
+    ];
+    const lp = this.ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.setValueAtTime(480, now);
+    lp.frequency.exponentialRampToValueAtTime(3400, now + 0.85);
+    lp.frequency.exponentialRampToValueAtTime(720, now + dur);
+    lp.connect(out);
+
+    for (const [type, f0, f1, amp] of freqs) {
+      const osc = this.ctx.createOscillator();
+      osc.type = type;
+      osc.frequency.setValueAtTime(f0, now);
+      osc.frequency.exponentialRampToValueAtTime(f1, now + 0.95);
+      osc.frequency.exponentialRampToValueAtTime(f0 * 1.4, now + dur);
+      const og = this.ctx.createGain();
+      og.gain.value = amp;
+      osc.connect(og);
+      og.connect(lp);
+      osc.start(now);
+      osc.stop(now + dur + 0.05);
+    }
+
+    // Sweeping resonant noise whoosh
+    const bufSize = Math.floor(this.ctx.sampleRate * dur);
+    const buf = this.ctx.createBuffer(1, bufSize, this.ctx.sampleRate);
+    const ch = buf.getChannelData(0);
+    for (let i = 0; i < bufSize; i++) {
+      ch[i] = Math.random() * 2 - 1;
+    }
+    const noise = this.ctx.createBufferSource();
+    noise.buffer = buf;
+    const bp = this.ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.Q.value = 1.6;
+    bp.frequency.setValueAtTime(320, now);
+    bp.frequency.exponentialRampToValueAtTime(2400, now + 0.9);
+    bp.frequency.exponentialRampToValueAtTime(380, now + dur);
+    const ng = this.ctx.createGain();
+    ng.gain.value = 0.28;
+    noise.connect(bp);
+    bp.connect(ng);
+    ng.connect(out);
+    noise.start(now);
+    noise.stop(now + dur + 0.05);
+
+    // Playful bright plaid-engage sparkle chime
+    const chime = this.ctx.createOscillator();
+    chime.type = 'sine';
+    chime.frequency.setValueAtTime(660, now + 0.12);
+    chime.frequency.setValueAtTime(990, now + 0.26);
+    chime.frequency.setValueAtTime(1320, now + 0.40);
+    const cg = this.ctx.createGain();
+    cg.gain.setValueAtTime(0.001, now + 0.10);
+    cg.gain.linearRampToValueAtTime(0.14, now + 0.14);
+    cg.gain.exponentialRampToValueAtTime(0.001, now + 0.85);
+    chime.connect(cg);
+    cg.connect(this.masterGain);
+    chime.start(now + 0.10);
+    chime.stop(now + 0.90);
   }
 
   public update(
