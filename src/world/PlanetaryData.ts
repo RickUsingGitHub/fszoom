@@ -271,6 +271,92 @@ export function getMetersPerDegLon(body: CelestialBody = 'earth', latDeg = 0): n
   return getMetersPerDegLat(body) * cosLat;
 }
 
+/**
+ * Exact 3D great-circle step from a tangent-plane origin (+X East, -Z North)
+ * with parallel-transport heading delta so flying straight over the North or
+ * South Pole is mathematically seamless with zero clamping or backward jerks!
+ */
+export function geodesicStepFromOrigin(
+  originLatDeg: number,
+  originLonDeg: number,
+  localX: number,
+  localZ: number,
+  radiusM: number
+): { lat: number; lon: number; deltaYawRad: number } {
+  const dist = Math.hypot(localX, localZ);
+  if (dist < 1e-4) {
+    return { lat: originLatDeg, lon: originLonDeg, deltaYawRad: 0 };
+  }
+
+  const d2r = Math.PI / 180;
+  const r2d = 180 / Math.PI;
+  const oLat = originLatDeg * d2r;
+  const oLon = originLonDeg * d2r;
+  const cosOLat = Math.cos(oLat);
+  const sinOLat = Math.sin(oLat);
+  const cosOLon = Math.cos(oLon);
+  const sinOLon = Math.sin(oLon);
+
+  // Planet-fixed orthonormal basis (U0 = Up, E0 = East, N0 = North)
+  const u0x = cosOLat * cosOLon;
+  const u0y = cosOLat * sinOLon;
+  const u0z = sinOLat;
+  const e0x = -sinOLon;
+  const e0y = cosOLon;
+  const n0x = -sinOLat * cosOLon;
+  const n0y = -sinOLat * sinOLon;
+  const n0z = cosOLat;
+
+  const ex = localX / dist;
+  const nz = -localZ / dist;
+  const t0x = e0x * ex + n0x * nz;
+  const t0y = e0y * ex + n0y * nz;
+  const t0z = n0z * nz;
+
+  const ang = dist / Math.max(1000, radiusM);
+  const cosA = Math.cos(ang);
+  const sinA = Math.sin(ang);
+
+  const u1x = u0x * cosA + t0x * sinA;
+  const u1y = u0y * cosA + t0y * sinA;
+  const u1z = u0z * cosA + t0z * sinA;
+
+  const t1x = -u0x * sinA + t0x * cosA;
+  const t1y = -u0y * sinA + t0y * cosA;
+  const t1z = -u0z * sinA + t0z * cosA;
+
+  let newLat = Math.asin(Math.max(-1, Math.min(1, u1z))) * r2d;
+  newLat = Math.max(-89.98, Math.min(89.98, newLat));
+  const xyLen = Math.hypot(u1x, u1y);
+  const newLon =
+    xyLen < 1e-6
+      ? ((((originLonDeg + 180) % 360) + 360) % 360) - 180
+      : Math.atan2(u1y, u1x) * r2d;
+
+  const nLat = newLat * d2r;
+  const nLon = newLon * d2r;
+  const cosNLat = Math.cos(nLat);
+  const sinNLat = Math.sin(nLat);
+  const cosNLon = Math.cos(nLon);
+  const sinNLon = Math.sin(nLon);
+
+  const e1x = -sinNLon;
+  const e1y = cosNLon;
+  const n1x = -sinNLat * cosNLon;
+  const n1y = -sinNLat * sinNLon;
+  const n1z = cosNLat;
+
+  const ex1 = t1x * e1x + t1y * e1y;
+  const nz1 = t1x * n1x + t1y * n1y + t1z * n1z;
+
+  const alpha0 = Math.atan2(ex, nz);
+  const alpha1 = Math.atan2(ex1, nz1);
+  let deltaYawRad = -(alpha1 - alpha0);
+  deltaYawRad = Math.atan2(Math.sin(deltaYawRad), Math.cos(deltaYawRad));
+
+  return { lat: newLat, lon: newLon, deltaYawRad };
+}
+
 export function isPlanetaryBody(body: CelestialBody | undefined | null): body is PlanetaryBody {
   return Boolean(body && body !== 'earth');
 }

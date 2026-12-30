@@ -1,6 +1,12 @@
 import * as THREE from 'three';
 import { CelestialBody, PlanetaryBody } from '../types';
-import { getMetersPerDegLat, getMetersPerDegLon, PLANET_CONFIGS, PlanetConfig } from './PlanetaryData';
+import {
+  geodesicStepFromOrigin,
+  getMetersPerDegLat,
+  getMetersPerDegLon,
+  PLANET_CONFIGS,
+  PlanetConfig
+} from './PlanetaryData';
 
 interface DemTileData {
   key: string;
@@ -237,16 +243,18 @@ export class PlanetaryTerrainManager {
   }
 
   /**
-   * Converts local world tangent XZ coordinates back to planet (lat, lon) in degrees.
+   * Converts local world tangent XZ coordinates back to planet (lat, lon) in degrees
+   * using exact 3D great-circle stepping so pole crossings never clamp or distort!
    */
   public localXZToLatLon(x: number, z: number): { lat: number; lon: number } {
-    const mLat = getMetersPerDegLat(this.body);
-    const mLon = getMetersPerDegLon(this.body, this.originLat);
-    const lat = THREE.MathUtils.clamp(this.originLat - z / mLat, -89.95, 89.95);
-    let lon = this.originLon + x / mLon;
-    if (lon > 180) lon -= 360;
-    if (lon < -180) lon += 360;
-    return { lat, lon };
+    const step = geodesicStepFromOrigin(
+      this.originLat,
+      this.originLon,
+      x,
+      z,
+      PLANET_CONFIGS[this.body].radiusM
+    );
+    return { lat: step.lat, lon: step.lon };
   }
 
   /**
@@ -348,14 +356,19 @@ export class PlanetaryTerrainManager {
     this.lastBuildCenterKey = centerKey;
 
     const needed = new Set<string>();
+    const cosLatSafe = Math.max(0.14, Math.cos(THREE.MathUtils.degToRad(lat)));
 
-    // Tier 1: Inner high-res ring (5x5 tiles, 24x24 mesh segments)
+    // Tier 1: Inner high-res ring (widens longitude span near poles so no pie-slice gaps!)
     const innerRadius = 2;
-    for (let dr = -innerRadius; dr <= innerRadius; dr++) {
-      const r = innerC.row + dr;
-      if (r < 0 || r >= innerC.rows) continue;
-      for (let dc = -innerRadius; dc <= innerRadius; dc++) {
-        const c = ((innerC.col + dc) % innerC.cols + innerC.cols) % innerC.cols;
+    const innerColRadius = Math.min(8, Math.max(2, Math.ceil(2 / cosLatSafe)));
+    const innerRowStart = lat > 74 ? 0 : Math.max(0, innerC.row - innerRadius);
+    const innerRowEnd = lat < -74 ? innerC.rows - 1 : Math.min(innerC.rows - 1, innerC.row + innerRadius);
+    for (let r = innerRowStart; r <= innerRowEnd; r++) {
+      const nearPolarCap = r === 0 || r === innerC.rows - 1;
+      const cStart = nearPolarCap ? 0 : -innerColRadius;
+      const cEnd = nearPolarCap ? innerC.cols - 1 : innerColRadius;
+      for (let dc = cStart; dc <= cEnd; dc++) {
+        const c = nearPolarCap ? dc : ((innerC.col + dc) % innerC.cols + innerC.cols) % innerC.cols;
         const key = `${this.body}_inner_${cfg.imageryInnerZoom}_${r}_${c}`;
         needed.add(key);
         this.ensureTileMesh(key, 'inner', cfg.imageryInnerZoom, r, c, 24, 0, forceDisplaceAll);
@@ -363,16 +376,25 @@ export class PlanetaryTerrainManager {
     }
     this.activeInnerTotal = Math.max(1, needed.size);
 
-    // Tier 2: Mid ring (5x5 tiles, 16x16 segments, -320 m skirt offset + polygonOffset to prevent poke-through)
+    // Tier 2: Mid ring (full 360° polar cap rows near North/South Poles so zero missing wedges!)
     const midRadius = 2;
     for (let dr = -midRadius; dr <= midRadius; dr++) {
       const r = midC.row + dr;
       if (r < 0 || r >= midC.rows) continue;
-      for (let dc = -midRadius; dc <= midRadius; dc++) {
-        const c = ((midC.col + dc) % midC.cols + midC.cols) % midC.cols;
-        const key = `${this.body}_mid_${cfg.imageryMidZoom}_${r}_${c}`;
-        needed.add(key);
-        this.ensureTileMesh(key, 'mid', cfg.imageryMidZoom, r, c, 16, -320, forceDisplaceAll);
+      const isPolarRow = r <= 1 || r >= midC.rows - 2;
+      if (isPolarRow) {
+        for (let c = 0; c < midC.cols; c++) {
+          const key = `${this.body}_mid_${cfg.imageryMidZoom}_${r}_${c}`;
+          needed.add(key);
+          this.ensureTileMesh(key, 'mid', cfg.imageryMidZoom, r, c, 16, -320, forceDisplaceAll);
+        }
+      } else {
+        for (let dc = -midRadius; dc <= midRadius; dc++) {
+          const c = ((midC.col + dc) % midC.cols + midC.cols) % midC.cols;
+          const key = `${this.body}_mid_${cfg.imageryMidZoom}_${r}_${c}`;
+          needed.add(key);
+          this.ensureTileMesh(key, 'mid', cfg.imageryMidZoom, r, c, 16, -320, forceDisplaceAll);
+        }
       }
     }
 

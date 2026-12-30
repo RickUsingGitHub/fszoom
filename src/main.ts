@@ -55,7 +55,11 @@ import {
 import { LandmarkPinsManager } from './world/LandmarkPinsManager';
 import { PlaceLabelsManager } from './world/PlaceLabelsManager';
 import { formatDistance, NearbyLandmark, PlaceGuideService } from './world/PlaceGuideService';
-import { getMetersPerDegLat, getPlanetRadiusM, PLANET_CONFIGS } from './world/PlanetaryData';
+import {
+  geodesicStepFromOrigin,
+  getPlanetRadiusM,
+  PLANET_CONFIGS
+} from './world/PlanetaryData';
 import { PlanetaryOpsManager, PlanetaryOpsTelemetry } from './world/PlanetaryOpsManager';
 import { CourseTelemetry, SkyCourseManager } from './world/SkyCourseManager';
 import { OpsEventStatus, SpecialOpsManager } from './world/SpecialOpsManager';
@@ -4190,17 +4194,26 @@ class FszoomApp {
     }
   }
 
-  private getCurrentWorldLatLon(): { lat: number; lon: number; baseElevationM: number } {
+  private getCurrentWorldLatLon(): {
+    lat: number;
+    lon: number;
+    baseElevationM: number;
+    deltaYawRad: number;
+  } {
     const origin = this.world.getOriginCoords();
     const pos = this.physics.state.position;
-    const mPerLat = getMetersPerDegLat(this.settings.celestialBody);
-    const dLat = -pos.z / mPerLat;
-    const cosLat = Math.max(0.12, Math.cos(THREE.MathUtils.degToRad(origin.lat)));
-    const dLon = pos.x / (mPerLat * cosLat);
+    const step = geodesicStepFromOrigin(
+      origin.lat,
+      origin.lon,
+      pos.x,
+      pos.z,
+      getPlanetRadiusM(this.settings.celestialBody)
+    );
     return {
-      lat: origin.lat + dLat,
-      lon: origin.lon + dLon,
-      baseElevationM: origin.baseElevationM
+      lat: step.lat,
+      lon: step.lon,
+      baseElevationM: origin.baseElevationM,
+      deltaYawRad: step.deltaYawRad
     };
   }
 
@@ -5071,14 +5084,22 @@ class FszoomApp {
           Math.hypot(this.physics.state.position.x, this.physics.state.position.z) > recenterDistM
         ) {
           const curGeo = this.getCurrentWorldLatLon();
-          const lat = THREE.MathUtils.clamp(curGeo.lat, -85, 85);
-          const lon = ((((curGeo.lon + 180) % 360) + 360) % 360) - 180;
+          const lat = curGeo.lat;
+          const lon = curGeo.lon;
           const d2 =
             this.physics.state.position.x * this.physics.state.position.x +
             this.physics.state.position.z * this.physics.state.position.z;
           const rBody = getPlanetRadiusM(this.settings.celestialBody);
           if (this.settings.celestialBody !== 'earth') {
             this.physics.state.position.y += d2 / (2 * rBody);
+          }
+          // Parallel-transport heading & velocity across meridian convergence / pole crossings
+          // so the nose stays locked on the exact same physical terrain straight ahead!
+          if (Math.abs(curGeo.deltaYawRad) > 1e-5) {
+            const yAxis = new THREE.Vector3(0, 1, 0);
+            const qRot = new THREE.Quaternion().setFromAxisAngle(yAxis, curGeo.deltaYawRad);
+            this.physics.state.quaternion.premultiply(qRot).normalize();
+            this.physics.state.velocity.applyAxisAngle(yAxis, curGeo.deltaYawRad);
           }
           this.world.recenterGoogleOrigin(lat, lon, curGeo.baseElevationM);
           this.world.shiftCloudScroll(this.physics.state.position.x, this.physics.state.position.z);
