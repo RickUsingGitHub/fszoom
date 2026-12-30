@@ -518,7 +518,7 @@ export class ImprobabilityEventManager {
     // Two-pass ground & ~21° downward viewing angle lead so impact happens dead ahead in clear view!
     const g0 = sampleGroundY(predShipX + fwd.x * 260, predShipZ + fwd.z * 260);
     const predAgl = Math.max(75, predShipY - g0);
-    const impactLeadM = THREE.MathUtils.clamp(predAgl * 2.6, 110, 850);
+    const impactLeadM = THREE.MathUtils.clamp(predAgl * 3.1, 130, 950);
     const impactX = predShipX + fwd.x * impactLeadM;
     const impactZ = predShipZ + fwd.z * impactLeadM;
     const impactGroundY = sampleGroundY(impactX, impactZ);

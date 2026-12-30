@@ -593,10 +593,10 @@ export function buildAircraftRig(config: AircraftConfig): AircraftRig {
 
   // Solid front firewall bulkhead sealing the footwell completely (no sky/ocean peeking under dash!)
   const firewall = new THREE.Mesh(
-    new THREE.BoxGeometry((innerHalfW + wallThick) * 2, 0.62, 0.06),
+    new THREE.BoxGeometry((innerHalfW + wallThick) * 2, isHeartOfGold ? 0.34 : 0.62, 0.06),
     panelMat
   );
-  firewall.position.set(0, -0.14, -0.68);
+  firewall.position.set(0, isHeartOfGold ? -0.27 : -0.14, -0.68);
   cockpitGroup.add(firewall);
 
   // Upholstered stitched-leather seat headrest & side bolsters for VR immersion when turning head
@@ -1550,34 +1550,35 @@ export function buildAircraftRig(config: AircraftConfig): AircraftRig {
       clearcoatRoughness: 0.12,
       envMapIntensity: 1.35
     }));
-    const dashBase = new THREE.Mesh(new THREE.BoxGeometry(1.42, 0.26, 0.28), deckMat);
-    dashBase.position.set(0, -0.22, -0.60);
+    const dashBase = new THREE.Mesh(new THREE.BoxGeometry(1.44, 0.24, 0.34), deckMat);
+    dashBase.position.set(0, -0.28, -0.50);
     cockpitGroup.add(dashBase);
 
-    const goldTrim = new THREE.Mesh(new THREE.BoxGeometry(1.46, 0.028, 0.055), goldMat);
-    goldTrim.position.set(0, -0.085, -0.475);
+    // Clean golden accent strip along the front edge of the ceramic shelf (completely clear of screen!)
+    const goldTrim = new THREE.Mesh(new THREE.BoxGeometry(1.44, 0.020, 0.024), goldMat);
+    goldTrim.position.set(0, -0.158, -0.332);
     glareShieldGroup.add(goldTrim);
 
-    // Wide slanted holographic bridge display (DON'T PANIC / Tea Oscilloscope / Marvin Status)
+    // Wide slanted holographic bridge display seated cleanly ON TOP of dashBase (100% unobstructed!)
     const displayMat = new THREE.MeshBasicMaterial({ map: instruments.panelTexture });
     const displayScreen = new THREE.Mesh(new THREE.PlaneGeometry(0.78, 0.34), displayMat);
-    displayScreen.position.set(0, -0.02, -0.52);
-    displayScreen.rotation.x = -0.42;
+    displayScreen.position.set(0, 0.022, -0.55);
+    displayScreen.rotation.x = -0.34;
     cockpitGroup.add(displayScreen);
 
     const displayGlass = new THREE.Mesh(new THREE.PlaneGeometry(0.78, 0.34), gaugeGlassMat);
-    displayGlass.position.set(0, -0.02, -0.516);
-    displayGlass.rotation.x = -0.42;
+    displayGlass.position.set(0, 0.022, -0.546);
+    displayGlass.rotation.x = -0.34;
     cockpitGroup.add(displayGlass);
 
     const displayFrame = new THREE.Mesh(new THREE.BoxGeometry(0.82, 0.37, 0.03), goldMat);
-    displayFrame.position.set(0, -0.02, -0.54);
-    displayFrame.rotation.x = -0.42;
+    displayFrame.position.set(0, 0.022, -0.568);
+    displayFrame.rotation.x = -0.34;
     cockpitGroup.add(displayFrame);
 
-    // Center Golden Improbability Sphere Joystick
+    // Center Golden Improbability Sphere Joystick (cleanly below console)
     const stickMount = new THREE.Group();
-    stickMount.position.set(0, -0.26, -0.24);
+    stickMount.position.set(0, -0.34, -0.24);
     cockpitGroup.add(stickMount);
     const stickBase = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.09, 0.05, 18), deckMat);
     stickMount.add(stickBase);
@@ -1604,9 +1605,9 @@ export function buildAircraftRig(config: AircraftConfig): AircraftRig {
       getStatus: (_c, s) => `Pitch ${s.pitchDeg.toFixed(0)}° · Bank ${s.rollDeg.toFixed(0)}°`
     });
 
-    // Left-hand Improbability Factor Throttle Lever
+    // Left-hand Improbability Factor Throttle Lever (outside left edge of screen, seated on dashBase)
     const thrBase = new THREE.Group();
-    thrBase.position.set(-0.36, -0.10, -0.36);
+    thrBase.position.set(-0.50, -0.14, -0.38);
     cockpitGroup.add(thrBase);
     const thrHousing = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.09, 0.24), deckMat);
     const thrSlot = new THREE.Mesh(new THREE.BoxGeometry(0.022, 0.095, 0.18), slotMat);
@@ -1636,9 +1637,9 @@ export function buildAircraftRig(config: AircraftConfig): AircraftRig {
       getStatus: (c) => (c.throttle > 0.84 ? `OVERDRIVE ${Math.round(c.throttle * 100)}% (2^276,709:1)` : `Drive ${Math.round(c.throttle * 100)}%`)
     });
 
-    // Nutrimatic Steaming Cup of Tea on left bridge ledge!
+    // Nutrimatic Steaming Cup of Tea on left bridge ledge (solidly seated beside screen)
     const teaGroup = new THREE.Group();
-    teaGroup.position.set(-0.48, -0.08, -0.46);
+    teaGroup.position.set(-0.56, -0.16, -0.52);
     const mug = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.031, 0.072, 16), whiteKnobMat);
     mug.position.y = 0.036;
     const mugHandle = new THREE.Mesh(new THREE.TorusGeometry(0.018, 0.005, 8, 14, Math.PI), whiteKnobMat);
@@ -1662,11 +1663,12 @@ export function buildAircraftRig(config: AircraftConfig): AircraftRig {
     }
     cockpitGroup.add(teaGroup);
 
-    // Bridge switches (Drive 42 Master, Sub-Etha Avionics, Inertial Dampener)
+    // Bridge switches (Drive 42 Master, Sub-Etha Avionics, Inertial Dampener) on left console deck
     masterVisual = createSwitch({
       id: 'master_switch',
       label: 'DRIVE 42',
-      pos: [-0.56, -0.14, -0.455],
+      pos: [-0.63, -0.10, -0.51],
+      rot: [-0.30, 0.24, 0],
       knobMat: yellowKnobMat,
       kind: 'toggle',
       labelColor: '#fde047',
@@ -1675,7 +1677,8 @@ export function buildAircraftRig(config: AircraftConfig): AircraftRig {
     avionicsVisual = createSwitch({
       id: 'avionics_switch',
       label: 'SUB-ETHA',
-      pos: [-0.46, -0.14, -0.455],
+      pos: [-0.53, -0.10, -0.51],
+      rot: [-0.30, 0.24, 0],
       knobMat: blueKnobMat,
       kind: 'toggle',
       labelColor: '#7dd3fc',
@@ -1684,17 +1687,18 @@ export function buildAircraftRig(config: AircraftConfig): AircraftRig {
     airbrakeVisual = createSwitch({
       id: 'airbrake',
       label: 'DAMPENER',
-      pos: [-0.36, -0.14, -0.455],
+      pos: [-0.44, -0.10, -0.51],
+      rot: [-0.30, 0.24, 0],
       knobMat: greenKnobMat,
       kind: 'toggle',
       labelColor: '#86efac',
       getStatus: (c) => `Inertial Dampener Hover: ${c.airbrake ? 'HOLDING' : 'AUTO'}`
     });
 
-    // Big Glowing Red/Gold Dome Button: IMPROBABILIZE! (Drop Whale & Petunias!)
+    // Big Glowing Red/Gold Dome Button: IMPROBABILIZE! (seated cleanly in front of & below screen!)
     const impBtnMount = new THREE.Group();
-    impBtnMount.position.set(0.24, -0.06, -0.38);
-    impBtnMount.rotation.x = -0.35;
+    impBtnMount.position.set(0.26, -0.152, -0.38);
+    impBtnMount.rotation.x = 0.22;
     cockpitGroup.add(impBtnMount);
     const impBezel = new THREE.Mesh(new THREE.CylinderGeometry(0.068, 0.078, 0.028, 22), goldMat);
     const impDome = new THREE.Mesh(
@@ -1741,8 +1745,8 @@ export function buildAircraftRig(config: AircraftConfig): AircraftRig {
 
     // ==================== ANIMATED 3D MARVIN THE PARANOID ANDROID ====================
     const marvin = new THREE.Group();
-    marvin.position.set(0.46, -0.06, -0.22);
-    marvin.rotation.y = -0.52;
+    marvin.position.set(0.54, -0.12, -0.16);
+    marvin.rotation.y = -0.55;
     cockpitGroup.add(marvin);
 
     // Co-pilot chair back
@@ -1764,16 +1768,24 @@ export function buildAircraftRig(config: AircraftConfig): AircraftRig {
     mBadge.rotation.y = Math.PI;
     marvin.add(mChestPlate, mBadge);
 
-    // Limp silver arms resting downward in quiet despair
+    // Articulated silver arms with shoulder, elbow & hand spheres (zero detached cylinder stubs!)
     for (const side of [-1, 1]) {
-      const upper = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.022, 0.24, 10), marvinSilverMat);
-      upper.position.set(side * 0.125, -0.06, 0.0);
-      upper.rotation.z = side * 0.14;
-      upper.rotation.x = 0.22;
-      const fore = new THREE.Mesh(new THREE.CylinderGeometry(0.020, 0.018, 0.22, 10), marvinSilverMat);
-      fore.position.set(side * 0.145, -0.19, -0.07);
-      fore.rotation.x = 1.05;
-      marvin.add(upper, fore);
+      const sh: [number, number, number] = [side * 0.115, 0.045, 0.0];
+      const el: [number, number, number] = [side * 0.145, -0.115, -0.02];
+      const ha: [number, number, number] = [side * 0.135, -0.195, -0.155];
+      const shoulder = new THREE.Mesh(new THREE.SphereGeometry(0.030, 12, 10), marvinSilverMat);
+      shoulder.position.set(...sh);
+      const elbow = new THREE.Mesh(new THREE.SphereGeometry(0.025, 10, 10), marvinSilverMat);
+      elbow.position.set(...el);
+      const hand = new THREE.Mesh(new THREE.SphereGeometry(0.024, 10, 10), marvinSilverMat);
+      hand.position.set(...ha);
+      marvin.add(
+        shoulder,
+        makeStrutBetween(sh, el, 0.023, marvinSilverMat),
+        elbow,
+        makeStrutBetween(el, ha, 0.019, marvinSilverMat),
+        hand
+      );
     }
 
     // Neck strut
