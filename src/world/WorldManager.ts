@@ -27,6 +27,14 @@ export interface WorldLoadOptions {
 }
 
 const QUOTA_STORAGE_KEY = 'fszoom_google_quota_exhausted_v1';
+const rootQuotaCooldownUntil = new Map<string, number>();
+
+// Clear any stale 24h localStorage lockout written by pre-v3.3.0 transient child-tile 429 bursts!
+try {
+  localStorage.removeItem(QUOTA_STORAGE_KEY);
+} catch {
+  // ignore storage errors
+}
 
 function getPacificDateKey(): string {
   try {
@@ -96,26 +104,14 @@ function estimateGeoidUndulationM(latDeg: number, lonDeg: number): number {
   return THREE.MathUtils.clamp(vSum / Math.max(1e-6, wSum), -105, 85);
 }
 
-function isKeyQuotaExhaustedToday(apiKey: string): boolean {
-  try {
-    const raw = localStorage.getItem(QUOTA_STORAGE_KEY);
-    if (!raw) return false;
-    const parsed = JSON.parse(raw) as { fp?: string; ptDate?: string };
-    return parsed.fp === keyFingerprint(apiKey) && parsed.ptDate === getPacificDateKey();
-  } catch {
-    return false;
-  }
+function isRootQuotaCoolingDown(apiKey: string): boolean {
+  const until = rootQuotaCooldownUntil.get(keyFingerprint(apiKey)) ?? 0;
+  return Date.now() < until;
 }
 
-function markKeyQuotaExhaustedToday(apiKey: string): void {
-  try {
-    localStorage.setItem(
-      QUOTA_STORAGE_KEY,
-      JSON.stringify({ fp: keyFingerprint(apiKey), ptDate: getPacificDateKey() })
-    );
-  } catch {
-    // ignore storage errors
-  }
+function markRootQuotaCooldown(apiKey: string): void {
+  // Short in-memory 60s cooldown ONLY when root.json itself returns HTTP 429 (never persisted across reloads!)
+  rootQuotaCooldownUntil.set(keyFingerprint(apiKey), Date.now() + 60_000);
 }
 
 export class WorldManager {
@@ -149,6 +145,13 @@ export class WorldManager {
   private lastLoadSignature = '';
   private debugLog?: (event: string, data: Record<string, unknown>) => void;
   private proceduralGroup: THREE.Group | null = null;
+  private proceduralOceanMesh: THREE.Mesh | null = null;
+  private magratheaGroup: THREE.Group | null = null;
+  private magratheaOcean: THREE.Mesh | null = null;
+  private magratheaActive = false;
+  private magratheaSeed = 42;
+  private magratheaBiomeName = '';
+  private magratheaLabels: Array<{ name: string; x: number; y: number; z: number }> = [];
   private skyMesh: THREE.Mesh | null = null;
   private skyUniforms: {
     zenithColor: { value: THREE.Color };
@@ -1392,6 +1395,7 @@ export class WorldManager {
   }
 
   public loadWorld(options: WorldLoadOptions): void {
+    this.exitMagratheaWorld();
     this.debugLog = options.onDebugLog;
     const apiKey = options.googleMapsApiKey.trim();
     const targetBody: CelestialBody = options.celestialBody ?? 'earth';
@@ -1472,11 +1476,11 @@ export class WorldManager {
       return;
     }
 
-    // Never hammer Google if this key already hit its daily 429 quota today (resets midnight Pacific Time)
-    if (isKeyQuotaExhaustedToday(apiKey)) {
+    // Short in-memory cooldown ONLY if root.json itself recently returned HTTP 429
+    if (isRootQuotaCoolingDown(apiKey)) {
       this.isUsingGoogleTiles = false;
       this.ensureProceduralWorld(true);
-      const msg = 'Google 3D Maps daily quota reached (resets midnight PT) — flying in Built-in Coastal Bay';
+      const msg = 'Google 3D Maps temporarily rate-limited (retrying in ~60s) — flying in Built-in Coastal Bay';
       options.onStatus?.(msg, false);
       options.onFallbackToProcedural?.(msg, true);
       return;
@@ -1492,7 +1496,7 @@ export class WorldManager {
       if (fallbackTriggered) return;
       fallbackTriggered = true;
       if (isQuota429) {
-        markKeyQuotaExhaustedToday(apiKey);
+        markRootQuotaCooldown(apiKey);
       }
       this.isUsingGoogleTiles = false;
       this.lastLoadSignature = '';
@@ -1506,13 +1510,13 @@ export class WorldManager {
     try {
       const tiles = new TilesRenderer();
       tiles.maxDepth = Infinity;
-      // Device-tiered cache, queue & worker limits (Quest 1 safe at 4 GB RAM; Quest 2/3 & Desktop use generous RAM!)
+      // Device-tiered cache, queue & worker limits (throttled download jobs to prevent transient child-tile 429 bursts!)
       if (this.isQuest1) {
         tiles.lruCache.minSize = 2600;
         tiles.lruCache.maxSize = 4200;
         tiles.lruCache.minBytesSize = 420 * 1024 * 1024;
         tiles.lruCache.maxBytesSize = 580 * 1024 * 1024;
-        tiles.downloadQueue.maxJobs = 24;
+        tiles.downloadQueue.maxJobs = 10;
         tiles.parseQueue.maxJobs = 8;
       } else if (this.isMobileVr) {
         // Quest 2 / Quest 3 / Pro (6–8+ GB RAM): keep 360° dense city panoramas hot in cache!
@@ -1520,7 +1524,7 @@ export class WorldManager {
         tiles.lruCache.maxSize = 6500;
         tiles.lruCache.minBytesSize = 620 * 1024 * 1024;
         tiles.lruCache.maxBytesSize = 880 * 1024 * 1024;
-        tiles.downloadQueue.maxJobs = 32;
+        tiles.downloadQueue.maxJobs = 14;
         tiles.parseQueue.maxJobs = 12;
       } else {
         // Desktop / Mac: deep metro-area cache for instant zero-pop 360° sightseeing & Super-Sight zoom!
@@ -1528,7 +1532,7 @@ export class WorldManager {
         tiles.lruCache.maxSize = 10000;
         tiles.lruCache.minBytesSize = 1024 * 1024 * 1024;
         tiles.lruCache.maxBytesSize = 1450 * 1024 * 1024;
-        tiles.downloadQueue.maxJobs = 40;
+        tiles.downloadQueue.maxJobs = 16;
         tiles.parseQueue.maxJobs = 16;
       }
       tiles.loadSiblings = true;
@@ -1597,11 +1601,9 @@ export class WorldManager {
 
         const res = await origAuthFetch(url, fetchOpts);
         if (res instanceof Response && res.status === 429) {
-          triggerGracefulFallback(
-            'Google 3D Maps daily quota reached (resets midnight PT) — using Built-in 3D Coastal Bay',
-            true
-          );
-          throw new Error('HTTP 429 Too Many Requests (Daily Quota Reached)');
+          // Transient child-tile burst 429: fail ONLY this single tile, never kill the whole live session!
+          console.warn('Google 3D tile transient HTTP 429 — skipping single tile');
+          throw new Error('HTTP 429 transient child tile rate limit');
         }
         return res;
       };
@@ -1811,15 +1813,12 @@ if (uWaterEnabled > 0.5 && uWaterAltFade > 0.01) {
         }
         const is429 = errMsg.includes('429') || errMsg.toLowerCase().includes('quota');
         const isRootErr = errUrl.includes('root.json') || tileCount === 0;
-        if (is429) {
+        if (isRootErr) {
           triggerGracefulFallback(
-            'Google 3D Maps daily quota reached (resets midnight PT) — using Built-in 3D Coastal Bay',
-            true
-          );
-        } else if (isRootErr) {
-          triggerGracefulFallback(
-            `Google 3D Maps unavailable (${errMsg.slice(0, 38)}) — using Built-in 3D Coastal Bay`,
-            false
+            is429
+              ? 'Google 3D Maps temporarily rate-limited (retrying in ~60s) — using Built-in 3D Coastal Bay'
+              : `Google 3D Maps unavailable (${errMsg.slice(0, 38)}) — using Built-in 3D Coastal Bay`,
+            is429
           );
         }
       });
@@ -2008,6 +2007,7 @@ if (uWaterEnabled > 0.5 && uWaterAltFade > 0.01) {
     });
     const ocean = new THREE.Mesh(oceanGeo, oceanMat);
     ocean.position.y = 0;
+    this.proceduralOceanMesh = ocean;
     g.add(ocean);
 
     // 2. Sculpted Coastal Terrain & Mountains
@@ -2263,6 +2263,217 @@ if (uWaterEnabled > 0.5 && uWaterAltFade > 0.01) {
     return Math.max(-14, raw * blend);
   }
 
+  public isMagratheaActive(): boolean {
+    return this.magratheaActive;
+  }
+
+  public getCustomSceneLabels(): Array<{ name: string; x: number; y: number; z: number }> | null {
+    if (this.magratheaActive) {
+      return this.magratheaLabels;
+    }
+    if (this.currentBody === 'earth' && !this.isUsingGoogleTiles) {
+      return [
+        { name: 'Bay Suspension Bridge', x: -1450, y: 260, z: -2400 },
+        { name: 'Coastal Skyline', x: 1350, y: 300, z: -1800 },
+        { name: 'Runway 36', x: 0, y: 55, z: -500 },
+        { name: 'Coastal Highlands', x: -3200, y: 340, z: -5200 }
+      ];
+    }
+    return null;
+  }
+
+  private magratheaHeightAt(x: number, z: number): number {
+    const s = this.magratheaSeed;
+    const p1 = (s * 0.173) % 6.283;
+    const p2 = (s * 0.317) % 6.283;
+    const dist = Math.hypot(x, z);
+    const bayMask = THREE.MathUtils.smoothstep(dist, 420, 1850);
+    const n1 = Math.sin(x * 0.00048 + p1) * Math.cos(z * 0.00042 - p2);
+    const n2 = Math.sin((x * 0.7 - z * 0.7) * 0.00125 + p2) * 0.55;
+    const ridge = Math.abs(Math.sin((x * 0.4 + z * 0.9) * 0.00085 - p1));
+    const mesa = Math.pow(Math.max(0, n1 + n2 * 0.7 + 0.35), 1.45) * 420;
+    const spire = Math.pow(Math.max(0, 1 - ridge), 3.0) * 310;
+    return Math.max(0, (mesa + spire) * bayMask);
+  }
+
+  public enterRandomMagratheaWorld(): { biomeName: string; startPos: THREE.Vector3 } {
+    this.magratheaSeed = Math.floor(Math.random() * 100000) + 1;
+    this.magratheaActive = true;
+    this.lastLoadSignature = `magrathea:${this.magratheaSeed}`;
+    this.disposeGoogleTiles();
+    this.isUsingGoogleTiles = false;
+    this.ensureProceduralWorld(false);
+    this.planetaryTerrain.setVisible(false);
+    if (this.horizonSkirtMesh) this.horizonSkirtMesh.visible = false;
+    if (this.earthriseGroup) this.earthriseGroup.visible = false;
+    if (this.saturnGroup) this.saturnGroup.visible = false;
+    if (this.jupiterGroup) this.jupiterGroup.visible = false;
+    if (this.cryoGeysers) this.cryoGeysers.visible = false;
+    if (this.cloudsMesh) this.cloudsMesh.visible = true;
+
+    this.disposeMagratheaGroup();
+    const built = this.buildMagratheaWorld(this.magratheaSeed);
+    this.magratheaGroup = built.group;
+    this.magratheaBiomeName = built.biomeName;
+    this.group.add(built.group);
+
+    const startY = Math.max(260, this.magratheaHeightAt(0, 0) + 240);
+    return { biomeName: this.magratheaBiomeName, startPos: new THREE.Vector3(0, startY, 0) };
+  }
+
+  public exitMagratheaWorld(): void {
+    if (!this.magratheaActive && !this.magratheaGroup) return;
+    this.magratheaActive = false;
+    this.magratheaLabels = [];
+    this.disposeMagratheaGroup();
+  }
+
+  private disposeMagratheaGroup(): void {
+    if (!this.magratheaGroup) return;
+    this.group.remove(this.magratheaGroup);
+    this.magratheaGroup.traverse((obj) => {
+      if ((obj as THREE.Mesh).isMesh) {
+        const m = obj as THREE.Mesh;
+        m.geometry?.dispose();
+        const mats = Array.isArray(m.material) ? m.material : [m.material];
+        mats.forEach((mat) => mat?.dispose());
+      }
+    });
+    this.magratheaGroup = null;
+    this.magratheaOcean = null;
+  }
+
+  private buildMagratheaWorld(seed: number): { group: THREE.Group; biomeName: string } {
+    const palettes = [
+      { name: 'Magrathea Violet & Gold', low: 0x3b0764, mid: 0x6d28d9, high: 0xf59e0b, peak: 0xfef08a, sea: 0x1e1b4b, spire: 0xf0abfc },
+      { name: 'Betelgeuse Five Crimson Canyons', low: 0x450a0a, mid: 0xb91c1c, high: 0xf97316, peak: 0xfde68a, sea: 0x1f2937, spire: 0xfca5a5 },
+      { name: 'Frogstar Teal Crystal Fjords', low: 0x042f2e, mid: 0x0f766e, high: 0x22d3ee, peak: 0xe0f2fe, sea: 0x083344, spire: 0x67e8f9 },
+      { name: 'Milliways Obsidian Sunset', low: 0x090d16, mid: 0x312e81, high: 0xd946ef, peak: 0xfef08a, sea: 0x1e1b4b, spire: 0xe879f9 },
+      { name: 'Damogran Twin-Sun Emerald', low: 0x064e3b, mid: 0x059669, high: 0xa3e635, peak: 0xfef9c3, sea: 0x065f46, spire: 0x6ee7b7 }
+    ];
+    const pal = palettes[seed % palettes.length];
+
+    const g = new THREE.Group();
+    g.name = 'magrathea_world';
+
+    // Glowing alien sea plane (tracks aircraft horizontally in update())
+    const seaGeo = new THREE.PlaneGeometry(48000, 48000);
+    seaGeo.rotateX(-Math.PI / 2);
+    const seaMat = new THREE.MeshStandardMaterial({
+      color: pal.sea,
+      roughness: 0.18,
+      metalness: 0.65,
+      emissive: pal.sea,
+      emissiveIntensity: 0.25
+    });
+    const sea = new THREE.Mesh(seaGeo, seaMat);
+    sea.position.y = 1.0;
+    this.magratheaOcean = sea;
+    g.add(sea);
+
+    // 24 km vertex-colored alien fjord/mesa terrain
+    const size = 24000;
+    const segs = 140;
+    const terrainGeo = new THREE.PlaneGeometry(size, size, segs, segs);
+    terrainGeo.rotateX(-Math.PI / 2);
+    const pos = terrainGeo.attributes.position;
+    const colors = new Float32Array(pos.count * 3);
+    const cLow = new THREE.Color(pal.low);
+    const cMid = new THREE.Color(pal.mid);
+    const cHigh = new THREE.Color(pal.high);
+    const cPeak = new THREE.Color(pal.peak);
+    const tmpC = new THREE.Color();
+
+    for (let i = 0; i < pos.count; i++) {
+      const x = pos.getX(i);
+      const z = pos.getZ(i);
+      const y = this.magratheaHeightAt(x, z);
+      pos.setY(i, y);
+      if (y < 60) tmpC.lerpColors(cLow, cMid, y / 60);
+      else if (y < 240) tmpC.lerpColors(cMid, cHigh, (y - 60) / 180);
+      else tmpC.lerpColors(cHigh, cPeak, THREE.MathUtils.clamp((y - 240) / 280, 0, 1));
+      colors[i * 3] = tmpC.r;
+      colors[i * 3 + 1] = tmpC.g;
+      colors[i * 3 + 2] = tmpC.b;
+    }
+    terrainGeo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+    terrainGeo.computeVertexNormals();
+    g.add(new THREE.Mesh(terrainGeo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.78, metalness: 0.08 })));
+
+    // Deterministic RNG for crystal spires & colossal golden Magrathean Orbital Arches
+    let rs = seed;
+    const rnd = () => {
+      rs = (rs * 16807) % 2147483647;
+      return (rs - 1) / 2147483646;
+    };
+
+    const spireGeo = new THREE.ConeGeometry(38, 340, 6);
+    const spireMat = new THREE.MeshStandardMaterial({
+      color: pal.spire,
+      emissive: pal.spire,
+      emissiveIntensity: 0.28,
+      roughness: 0.16,
+      metalness: 0.52
+    });
+    const spireInst = new THREE.InstancedMesh(spireGeo, spireMat, 30);
+    const dummy = new THREE.Object3D();
+    for (let i = 0; i < 30; i++) {
+      const ang = rnd() * Math.PI * 2;
+      const dist = 750 + rnd() * 6800;
+      const sx = Math.cos(ang) * dist;
+      const sz = Math.sin(ang) * dist;
+      const sy = this.magratheaHeightAt(sx, sz);
+      const scH = 0.65 + rnd() * 1.45;
+      dummy.position.set(sx, sy + 140 * scH, sz);
+      dummy.rotation.set((rnd() - 0.5) * 0.18, rnd() * Math.PI, (rnd() - 0.5) * 0.18);
+      dummy.scale.set(0.6 + rnd() * 0.9, scH, 0.6 + rnd() * 0.9);
+      dummy.updateMatrix();
+      spireInst.setMatrixAt(i, dummy.matrix);
+    }
+    spireInst.instanceMatrix.needsUpdate = true;
+    g.add(spireInst);
+
+    // 4 colossal golden Magrathean Orbital Arches to swoop through!
+    const archMat = new THREE.MeshStandardMaterial({
+      color: 0xfacc15,
+      emissive: 0x92400e,
+      emissiveIntensity: 0.35,
+      roughness: 0.22,
+      metalness: 0.85
+    });
+    const archSpots: Array<[number, number, number]> = [
+      [0, -1400, 0],
+      [1800, -2800, 0.7],
+      [-2100, -2600, -0.6],
+      [400, -4800, 0.3]
+    ];
+    for (const [ax, az, rotY] of archSpots) {
+      const ay = this.magratheaHeightAt(ax, az);
+      const arch = new THREE.Mesh(new THREE.TorusGeometry(320, 26, 12, 42, Math.PI), archMat);
+      arch.position.set(ax, ay + 20, az);
+      arch.rotation.y = rotY;
+      g.add(arch);
+    }
+
+    // Matching Douglas Adams local landmark labels
+    const rawPts: Array<{ name: string; x: number; z: number; lift: number }> = [
+      { name: "Slartibartfast's Fjords", x: -1200, z: -2000, lift: 140 },
+      { name: 'Deep Thought Monolith', x: 1650, z: -1800, lift: 220 },
+      { name: 'Milliways Cove', x: 350, z: -3600, lift: 140 },
+      { name: 'Bambleweeny Spire', x: -2400, z: -3200, lift: 260 },
+      { name: 'Magrathea Orbital Arch', x: 0, z: -1400, lift: 390 },
+      { name: 'Pan Galactic Sea', x: 0, z: -450, lift: 90 }
+    ];
+    this.magratheaLabels = rawPts.map((pt) => ({
+      name: pt.name,
+      x: pt.x,
+      y: this.magratheaHeightAt(pt.x, pt.z) + pt.lift,
+      z: pt.z
+    }));
+
+    return { group: g, biomeName: pal.name };
+  }
+
   public getGroundHeight(
     x: number,
     z: number,
@@ -2272,6 +2483,9 @@ if (uWaterEnabled > 0.5 && uWaterAltFade > 0.01) {
   ): number {
     if (surfaceOverrideY !== undefined && surfaceOverrideY !== null) {
       return surfaceOverrideY;
+    }
+    if (this.magratheaActive) {
+      return this.magratheaHeightAt(x, z);
     }
     if (this.currentBody !== 'earth') {
       return this.planetaryTerrain.sampleHeightAt(x, z);
@@ -2286,10 +2500,10 @@ if (uWaterEnabled > 0.5 && uWaterAltFade > 0.01) {
       return Math.max(0, this.proceduralTerrainHeight(x, z));
     }
 
-    // Fast AABB-filtered ground elevation raycast against ONLY the 1–3 visible tiles directly beneath (x, z)!
-    // Eliminates 20ms Quest 2 stutters from raycasting every tile in the world.
+    // Fast AABB-filtered ground elevation raycast against visible tiles beneath (x, z)
+    // Checks BOTH normal below-ship hits (flying under bridges safe!) AND above-ship hits (never trapped underground!).
     this.groundSampleAccum += dt;
-    if (this.groundSampleAccum >= 0.22) {
+    if (this.groundSampleAccum >= 0.07) {
       this.groundSampleAccum = 0;
       this.candidateScenes.length = 0;
 
@@ -2303,14 +2517,20 @@ if (uWaterEnabled > 0.5 && uWaterAltFade > 0.01) {
       }
 
       if (this.candidateScenes.length > 0) {
-        // Cast downward from just above aircraft (+10m, NOT +500m) so overhanging bridges, nearby towers,
-        // or coarse Google 3D Tile LOD meshes ABOVE the wings never snap groundHeightM upward & stall the plane mid-air!
-        this.rayOrigin.set(x, currentAltM + 10, z);
+        this.rayOrigin.set(x, Math.max(currentAltM + 60, 4500), z);
         this.raycaster.set(this.rayOrigin, this.downVec);
-        this.raycaster.far = 2500;
+        this.raycaster.far = 9500;
         const hits = this.raycaster.intersectObjects(this.candidateScenes, true);
         if (hits.length > 0) {
-          this.lastGroundSample = hits[0].point.y;
+          let belowHit: number | null = null;
+          for (let i = 0; i < hits.length; i++) {
+            if (hits[i].point.y <= currentAltM + 14) {
+              belowHit = hits[i].point.y;
+              break;
+            }
+          }
+          // If NO hit is below aircraft, aircraft slipped underneath terrain -> immediately pop up to highest surface!
+          this.lastGroundSample = belowHit !== null ? belowHit : hits[0].point.y;
         }
       }
     }
@@ -2318,6 +2538,9 @@ if (uWaterEnabled > 0.5 && uWaterAltFade > 0.01) {
   }
 
   public sampleSurfaceAt(x: number, z: number): number | null {
+    if (this.magratheaActive) {
+      return this.magratheaHeightAt(x, z);
+    }
     if (this.currentBody !== 'earth') {
       return this.planetaryTerrain.sampleHeightAt(x, z);
     }
@@ -2344,6 +2567,31 @@ if (uWaterEnabled > 0.5 && uWaterAltFade > 0.01) {
   }
 
   public raycastTerrain(raycaster: THREE.Raycaster, maxDist = 25000): THREE.Vector3 | null {
+    if (this.magratheaActive) {
+      const orig = raycaster.ray.origin;
+      const dir = raycaster.ray.direction;
+      const limit = Math.min(maxDist, 12000);
+      let prevT = 10;
+      for (let t = 40; t <= limit; t += 40) {
+        const px = orig.x + dir.x * t;
+        const py = orig.y + dir.y * t;
+        const pz = orig.z + dir.z * t;
+        if (py <= this.magratheaHeightAt(px, pz)) {
+          let lo = prevT;
+          let hi = t;
+          for (let k = 0; k < 6; k++) {
+            const mid = (lo + hi) * 0.5;
+            if (orig.y + dir.y * mid <= this.magratheaHeightAt(orig.x + dir.x * mid, orig.z + dir.z * mid)) hi = mid;
+            else lo = mid;
+          }
+          const hx = orig.x + dir.x * hi;
+          const hz = orig.z + dir.z * hi;
+          return new THREE.Vector3(hx, this.magratheaHeightAt(hx, hz), hz);
+        }
+        prevT = t;
+      }
+      return null;
+    }
     if (this.currentBody !== 'earth') {
       return this.planetaryTerrain.raycastTerrain(raycaster, maxDist);
     }
@@ -2768,6 +3016,12 @@ if (uWaterEnabled > 0.5 && uWaterAltFade > 0.01) {
 
     if (this.oceanUniforms && this.proceduralGroup?.visible) {
       this.oceanUniforms.uTime.value = this.elapsedTime;
+    }
+    if (this.proceduralOceanMesh && this.proceduralGroup?.visible) {
+      this.proceduralOceanMesh.position.set(aircraftPos.x, 0, aircraftPos.z);
+    }
+    if (this.magratheaOcean && this.magratheaActive) {
+      this.magratheaOcean.position.set(aircraftPos.x, 1.0, aircraftPos.z);
     }
 
     // Live PAPI glide-slope lights when approaching Runway 36 (touchdown zone z = 70, 3° nominal glidepath)

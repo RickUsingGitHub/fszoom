@@ -322,6 +322,7 @@ export class PlaceLabelsManager {
   private enabled = false;
   private celestialBody: CelestialBody = 'earth';
   private entries: PlaceLabelEntry[] = [];
+  private customSceneLabels: Array<{ name: string; x: number; y: number; z: number }> | null = null;
   private seenKeys = new Set<string>();
   private spritePool: THREE.Sprite[] = [];
   private texCache = new Map<string, { tex: THREE.CanvasTexture; aspect: number }>();
@@ -358,6 +359,14 @@ export class PlaceLabelsManager {
       sprite.frustumCulled = false;
       this.spritePool.push(sprite);
       this.root.add(sprite);
+    }
+  }
+
+  public setCustomSceneLabels(labels: Array<{ name: string; x: number; y: number; z: number }> | null): void {
+    this.customSceneLabels = labels;
+    this.updateAccum = 1;
+    if (labels && labels.length === 0) {
+      for (const s of this.spritePool) s.visible = false;
     }
   }
 
@@ -497,6 +506,47 @@ export class PlaceLabelsManager {
     if (this.updateAccum < 0.08) return;
     this.updateAccum = 0;
 
+    camera.getWorldPosition(this._camWorldPos);
+    camera.getWorldDirection(this._camForward);
+
+    // When flying in a procedural world (Built-in Coastal Bay or Random Magrathea),
+    // show ONLY its matching scene labels — never leak Sydney/London/etc. onto fictional terrain!
+    if (this.customSceneLabels !== null) {
+      let usedCustom = 0;
+      for (let i = 0; i < this.customSceneLabels.length && usedCustom < MAX_ACTIVE_SPRITES; i++) {
+        const lbl = this.customSceneLabels[i];
+        this._toLabel.set(lbl.x - this._camWorldPos.x, lbl.y - this._camWorldPos.y, lbl.z - this._camWorldPos.z);
+        const dist = this._toLabel.length();
+        if (dist < 40 || dist > 28000) continue;
+        const invD = 1 / dist;
+        const dirX = this._toLabel.x * invD;
+        const dirY = this._toLabel.y * invD;
+        const dirZ = this._toLabel.z * invD;
+        if (dirX * this._camForward.x + dirY * this._camForward.y + dirZ * this._camForward.z < 0.14) continue;
+        const sprite = this.spritePool[usedCustom++];
+        const { tex, aspect } = this.getTexture(lbl.name, 'city');
+        const mat = sprite.material as THREE.SpriteMaterial;
+        if (mat.map !== tex) {
+          mat.map = tex;
+          mat.needsUpdate = true;
+        }
+        mat.opacity = 0.94;
+        const renderDist = Math.max(80, dist - Math.min(dist * 0.04, Math.max(0, dist - 80)));
+        sprite.position.set(
+          this._camWorldPos.x + dirX * renderDist,
+          this._camWorldPos.y + dirY * renderDist,
+          this._camWorldPos.z + dirZ * renderDist
+        );
+        const hWorld = renderDist * 0.032;
+        sprite.scale.set(hWorld * aspect, hWorld, 1);
+        sprite.visible = true;
+      }
+      for (let i = usedCustom; i < MAX_ACTIVE_SPRITES; i++) {
+        this.spritePool[i].visible = false;
+      }
+      return;
+    }
+
     const originSig = `${origin.lat.toFixed(4)}|${origin.lon.toFixed(4)}|${origin.baseElevationM.toFixed(0)}`;
     if (originSig !== this.lastOriginSig) {
       this.lastOriginSig = originSig;
@@ -518,9 +568,6 @@ export class PlaceLabelsManager {
     if (this.celestialBody === 'earth') {
       this.maybeFetchLocalWikiPlaces(curLat, curLon, altM);
     }
-
-    camera.getWorldPosition(this._camWorldPos);
-    camera.getWorldDirection(this._camForward);
 
     const horizonDist = Math.sqrt(altM * altM + 2 * activeRadiusM * altM);
     const maxDist = Math.max(80000, horizonDist * 1.15);

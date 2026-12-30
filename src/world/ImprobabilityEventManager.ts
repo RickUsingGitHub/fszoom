@@ -586,7 +586,7 @@ export class ImprobabilityEventManager {
       polygonOffsetUnits: -2
     });
     const decal = new THREE.Mesh(geo, mat);
-    decal.position.set(x, y + (isPetunia ? 0.55 : 0.45), z);
+    decal.position.set(x, y + 0.6, z);
     decal.rotation.y = Math.random() * Math.PI * 2;
     this.root.add(decal);
     this.craters.push(decal);
@@ -655,8 +655,8 @@ export class ImprobabilityEventManager {
     const nearOcean = this.currentBody === 'earth' && this.whaleGroundY <= 2.5;
     this.spawnCraterDecal(this.whalePos.x, this.whaleGroundY, this.whalePos.z, 19 * s, false);
 
-    // Expanding ground shockwave ring
-    this.shockwaveRing.position.set(this.whalePos.x, this.whaleGroundY + 1.1, this.whalePos.z);
+    // Expanding ground shockwave ring (strictly above terrain!)
+    this.shockwaveRing.position.set(this.whalePos.x, this.whaleGroundY + 1.2, this.whalePos.z);
     this.shockwaveRing.scale.setScalar(s);
     this.shockwaveMat.color.setHex(nearOcean ? 0xbae6fd : 0xfca5a5);
     this.shockwaveMat.opacity = 0.88;
@@ -735,7 +735,8 @@ export class ImprobabilityEventManager {
           }
         }
 
-        if (this.whalePos.y <= this.whaleGroundY + 1.8) {
+        if (this.whalePos.y < this.whaleGroundY + 1.8) {
+          this.whalePos.y = this.whaleGroundY + 1.8;
           this.impactWhale();
           out.whaleImpactJustHappened = true;
         }
@@ -759,6 +760,7 @@ export class ImprobabilityEventManager {
         }
 
         if (this.potPos.y <= this.potGroundY + 0.9) {
+          this.potPos.y = this.potGroundY + 0.9;
           this.impactPetunias();
           out.petuniaImpactJustHappened = true;
         }
@@ -810,14 +812,18 @@ export class ImprobabilityEventManager {
       p.mesh.rotation.y += p.rotVel.y * clampedDt;
       p.mesh.rotation.z += p.rotVel.z * clampedDt;
 
-      // Ground bounce for solid blubber, bone & terracotta shards
-      const gY = this.whaleGroundY + 0.35;
-      if ((p.kind === 'blubber' || p.kind === 'bone' || p.kind === 'pot') && p.mesh.position.y < gY) {
-        p.mesh.position.y = gY;
-        p.vel.y = Math.abs(p.vel.y) * 0.28;
-        p.vel.x *= 0.55;
-        p.vel.z *= 0.55;
-        p.rotVel.multiplyScalar(0.5);
+      // Strict anti-underground floor for EVERY debris particle (solid bounce, mist/dust/petals stay above!)
+      const pGround = sampleGroundY(p.mesh.position.x, p.mesh.position.z);
+      if (p.mesh.position.y < pGround + 0.45) {
+        p.mesh.position.y = pGround + 0.45;
+        if (p.kind === 'blubber' || p.kind === 'bone' || p.kind === 'pot') {
+          p.vel.y = Math.abs(p.vel.y) * 0.28;
+          p.vel.x *= 0.55;
+          p.vel.z *= 0.55;
+          p.rotVel.multiplyScalar(0.5);
+        } else {
+          p.vel.y = Math.max(0, p.vel.y);
+        }
       }
     }
 

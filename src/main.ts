@@ -750,6 +750,7 @@ class FszoomApp {
   private cogImprobRow = document.getElementById('cog-improb-row');
   private btnDropWhale = document.getElementById('btn-drop-whale') as HTMLButtonElement | null;
   private btnAskMarvin = document.getElementById('btn-ask-marvin') as HTMLButtonElement | null;
+  private btnRandomMagrathea = document.getElementById('btn-random-magrathea') as HTMLButtonElement | null;
   private guideCard = document.getElementById('guide-card')!;
   private guideBadge = document.getElementById('guide-badge')!;
   private guideTitle = document.getElementById('guide-title')!;
@@ -2066,6 +2067,21 @@ class FszoomApp {
       this.closeCogMenu();
       this.triggerMarvinChat('poke');
     });
+    this.btnRandomMagrathea?.addEventListener('click', () => {
+      if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+      this.closeCogMenu();
+      const res = this.world.enterRandomMagratheaWorld();
+      this.improbabilityEvents.clear();
+      this.placeLabels.setCustomSceneLabels(this.world.getCustomSceneLabels());
+      const s = this.physics.state;
+      s.position.copy(res.startPos);
+      s.velocity.set(0, 0, -45);
+      this.audio.playImprobabilityJump();
+      this.hudSceneryBadge.textContent = `🎲 ${res.biomeName.toUpperCase()}`;
+      this.fallbackBannerText = `🎲 Improbability World: ${res.biomeName} — Designed by Slartibartfast!`;
+      this.fallbackBannerTimer = 5.5;
+      this.triggerMarvinChat('poke', false);
+    });
     this.btnGuideClose.addEventListener('click', () => {
       this.guideCard.classList.add('hidden');
       this.audio.stopTourGuide();
@@ -3228,6 +3244,7 @@ class FszoomApp {
       this.specialOps.configureForLocation(locConfig);
       this.airTraffic.configureForLocation(locConfig);
       this.airTraffic.setEnabled(this.settings.enableAirTraffic);
+      this.placeLabels.setCustomSceneLabels(this.world.getCustomSceneLabels());
       this.syncScenarioWorldObjects();
     };
 
@@ -3264,11 +3281,12 @@ class FszoomApp {
         this.menuStatus.textContent = reason;
         this.menuStatus.classList.remove('hidden');
         this.fallbackBannerText = isQuotaLimit
-          ? 'Google 3D Maps daily quota reached (resets midnight PT) · Switched to Built-in 3D Coastal Bay'
+          ? 'Google 3D Maps temporarily rate-limited (~60s) · Built-in 3D Coastal Bay active'
           : 'Google 3D Maps unavailable · Switched to Built-in 3D Coastal Bay';
         this.fallbackBannerTimer = 8.0;
-        // Re-align Sky-Rings, USS Fszoom Carrier, Bush Strip, Air Traffic & spawn altitude cleanly for Procedural Bay!
+        // Re-align Sky-Rings, USS Fszoom Carrier, Bush Strip, Air Traffic, Labels & spawn altitude cleanly for Procedural Bay!
         syncLocationManagers(false);
+        this.placeLabels.setCustomSceneLabels(this.world.getCustomSceneLabels());
         if (this.simRunning) {
           this.resetFlight();
         }
@@ -4234,6 +4252,7 @@ class FszoomApp {
     this.settings.celestialBody = body;
     this.physics.setCelestialBody(body);
     this.placeLabels.setCelestialBody(body);
+    this.placeLabels.setCustomSceneLabels(this.world.getCustomSceneLabels());
     this.pathwayAutopilot.setCelestialBody(body);
     if (!keepCurrentLocation) {
       const pCfg = PLANET_CONFIGS[body];
@@ -4791,6 +4810,7 @@ class FszoomApp {
     this.specialOps.configureForLocation(locConfig);
     this.airTraffic.configureForLocation(locConfig);
     this.airTraffic.setEnabled(destBody === 'earth' && !this.pureMapView && this.settings.enableAirTraffic);
+    this.placeLabels.setCustomSceneLabels(this.world.getCustomSceneLabels());
     this.syncScenarioWorldObjects();
     if (this.settings.launchScenario === 'bushfire') {
       this.bushfire.resetMission(s.position, s.headingDeg, (x, z) => this.world.sampleSurfaceAt(x, z));
@@ -5051,7 +5071,8 @@ class FszoomApp {
 
           const s = this.physics.state;
           const prevAlt = s.position.y;
-          s.position.set(0, tf.altitudeM, 0);
+          const clampedTravelAlt = Math.max(8, tf.altitudeM);
+          s.position.set(0, clampedTravelAlt, 0);
           this._travelEuler.set(tf.pitchRad, THREE.MathUtils.degToRad(-tf.bearingDeg), 0, 'YXZ');
           s.quaternion.setFromEuler(this._travelEuler);
           this._travelFwd.set(0, 0, -1).applyQuaternion(s.quaternion);
@@ -5180,6 +5201,15 @@ class FszoomApp {
         );
 
         this.physics.step(dt, this.controls, groundY, armsInput, rawDt, this.currentWeather);
+
+        // Hard anti-underground floor guard across ALL worlds & modes (Earth, Moon, Mars, Titan, Enceladus, Europa, Magrathea)
+        const hardFloorY = groundY + (supermanActive ? 4.0 : cfg.gearHeightM);
+        if (this.physics.state.position.y < hardFloorY) {
+          this.physics.state.position.y = hardFloorY;
+          if (this.physics.state.velocity.y < 0) {
+            this.physics.state.velocity.y = 0;
+          }
+        }
 
         if (this.settings.launchScenario === 'pathway') {
           this.lastPathwayTel = this.pathwayAutopilot.update(
