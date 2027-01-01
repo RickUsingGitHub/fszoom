@@ -1995,6 +1995,10 @@ class FszoomApp {
     document.getElementById('btn-api-key-guide-help')!.addEventListener('click', () => {
       this.openApiKeyGuide();
     });
+    document.getElementById('btn-hotas-from-help')!.addEventListener('click', () => {
+      this.closeHelp();
+      this.openHotasModal();
+    });
     document.getElementById('btn-api-key-close-top')!.addEventListener('click', () => {
       this.closeApiKeyGuide();
     });

@@ -65,7 +65,7 @@ export class FlightAudio {
   private paused = false;
   private atcEnabled = true;
   private guideVoiceEnabled = true;
-  private atcCooldown = 7;
+  private atcCooldown = 21;
   private engineVolume = 0.45;
   private isAtcSpeaking = false;
   private isTourGuideSpeaking = false;
@@ -984,7 +984,7 @@ export class FlightAudio {
     if (this.paused || !this.atcEnabled || !this.initialized || this.atcBusy || this.isTourGuideSpeaking) return;
     this.atcCooldown -= dt;
     if (this.atcCooldown > 0) return;
-    this.atcCooldown = ctx.isHeartOfGold ? 18 + Math.random() * 14 : 22 + Math.random() * 16;
+    this.atcCooldown = ctx.isHeartOfGold ? 54 + Math.random() * 42 : 66 + Math.random() * 48;
 
     const exchange = ctx.isHeartOfGold ? buildHeartOfGoldExchange(ctx) : buildAmbientAtcExchange(ctx);
     this.speakAtcExchange(exchange);

@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
-    <title>Fszoom v3.4.0 — Flight Simulator Zoom (VR &amp; Desktop)</title>
+    <title>Fszoom v3.4.1 — Flight Simulator Zoom (VR &amp; Desktop)</title>
     <link
       rel="icon"
       type="image/svg+xml"
@@ -46,7 +46,7 @@
       <div id="hud-drawer-body" class="hud-drawer-body hidden">
         <div class="hud-card hud-telemetry">
         <div class="hud-title-row">
-          <span id="hud-version-badge" class="badge badge-muted">v3.4.0</span>
+          <span id="hud-version-badge" class="badge badge-muted">v3.4.1</span>
           <span id="hud-aircraft-name" class="badge">CESSNA 172</span>
           <span id="hud-mode-badge" class="badge badge-accent">COCKPIT · FORGIVING</span>
           <span id="hud-scenery-badge" class="badge badge-muted">PROCEDURAL BAY</span>
@@ -316,7 +316,7 @@
       <div class="modal-shell">
         <header class="modal-header">
           <div class="header-title-wrap">
-            <h1>Fszoom <span id="app-version-label" class="ver-tag">v3.4.0</span></h1>
+            <h1>Fszoom <span id="app-version-label" class="ver-tag">v3.4.1</span></h1>
             <p class="subtitle">Flight Simulator Zoom · WebXR &amp; Desktop</p>
             <span id="menu-status" class="menu-status-inline hidden"></span>
           </div>
@@ -601,9 +601,10 @@
         <header class="modal-header">
           <div>
             <h1 id="help-modal-title">Controls &amp; Flight Guide</h1>
-            <p class="subtitle">Interactive SVG Diagrams · Quest 1/2/3 VR · Desktop / Mac · Special Ops</p>
+            <p class="subtitle">Interactive SVG Diagrams · Quest 1/2/3 VR · Desktop / Mac · USB HOTAS · Special Ops</p>
           </div>
           <div style="display:flex;gap:8px;align-items:center;">
+            <button id="btn-hotas-from-help" class="btn-ghost" type="button">🎮 HOTAS Setup</button>
             <button id="btn-api-key-guide-help" class="btn-ghost" type="button">🔑 Free API Key</button>
             <button id="btn-help-close-top" class="btn-ghost" type="button">✕ Close</button>
           </div>
@@ -612,6 +613,7 @@
         <div class="help-tabs" role="tablist">
           <button class="help-tab-btn active" type="button" data-help-tab="vr" role="tab" aria-selected="true">🥽 Quest VR</button>
           <button class="help-tab-btn" type="button" data-help-tab="desktop" role="tab" aria-selected="false">⌨️ Desktop / Mac</button>
+          <button class="help-tab-btn" type="button" data-help-tab="hotas" role="tab" aria-selected="false">🕹️ HOTAS / Gamepad</button>
           <button class="help-tab-btn" type="button" data-help-tab="modes" role="tab" aria-selected="false">🗺️ Modes &amp; Voice</button>
         </div>
 
@@ -733,6 +735,89 @@
             <div class="panel"><strong>Aircraft Controls:</strong> <kbd>[</kbd>/<kbd>]</kbd> Flaps · <kbd>G</kbd> Gear · <kbd>K</kbd> Speedbrake · <kbd>T</kbd>/<kbd>Y</kbd> Trim · <kbd>B</kbd> Wheel Brakes.</div>
             <div class="panel"><strong>Top-Left Gauge Icon:</strong> Hover to peek at Stats, Hover &amp; Route cards — click 📌 to pin open anytime!</div>
             <div class="panel"><strong>USB / Bluetooth HOTAS:</strong> Plug in any joystick, throttle, rudder pedals, or gamepad — auto-detected! Fine-tune via <strong>🎮 HOTAS Setup</strong> (Hangar or Cog menu).</div>
+          </div>
+        </div>
+
+        <div class="help-tab-panel hidden" data-help-panel="hotas">
+          <div class="svg-diagram-card">
+            <svg viewBox="0 0 860 280" class="controller-svg" aria-label="USB HOTAS Left Throttle Quadrant and Right Flight Stick diagram">
+              <defs>
+                <linearGradient id="hotasBody" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stop-color="#1e293b"/>
+                  <stop offset="100%" stop-color="#0f172a"/>
+                </linearGradient>
+              </defs>
+
+              <!-- Left Throttle Quadrant -->
+              <rect x="235" y="156" width="116" height="72" rx="14" fill="url(#hotasBody)" stroke="#475569" stroke-width="2.5"/>
+              <rect x="252" y="168" width="10" height="48" rx="4" fill="#0b1220" stroke="#334155" stroke-width="1.5"/>
+              <rect x="280" y="168" width="10" height="48" rx="4" fill="#0b1220" stroke="#334155" stroke-width="1.5"/>
+              <!-- Throttle lever arm & grip -->
+              <path d="M254 190 L264 108 L296 108 L302 190 Z" fill="#1e293b" stroke="#38bdf8" stroke-width="2"/>
+              <rect x="248" y="88" width="66" height="30" rx="10" fill="#0f172a" stroke="#38bdf8" stroke-width="2.5"/>
+              <line x1="262" y1="103" x2="300" y2="103" stroke="#7dd3fc" stroke-width="2" stroke-linecap="round" opacity="0.8"/>
+              <!-- Side buttons on base -->
+              <circle cx="316" cy="176" r="7" fill="#1e293b" stroke="#fbbf24" stroke-width="1.8"/>
+              <circle cx="335" cy="176" r="7" fill="#1e293b" stroke="#fbbf24" stroke-width="1.8"/>
+              <rect x="310" y="194" width="30" height="16" rx="5" fill="#0b1220" stroke="#38bdf8" stroke-width="1.8"/>
+              <text x="293" y="256" text-anchor="middle" fill="#7dd3fc" font-size="13.5" font-weight="700">LEFT THROTTLE / QUADRANT</text>
+
+              <!-- Left Callouts -->
+              <g font-size="12" fill="#e2e8f0" font-family="system-ui, sans-serif">
+                <line x1="248" y1="98" x2="188" y2="62" stroke="#38bdf8" stroke-width="1.5"/>
+                <text x="180" y="56" text-anchor="end" font-weight="700" fill="#7dd3fc">Throttle Lever</text>
+                <text x="180" y="72" text-anchor="end" fill="#94a3b8">Engine 0–100% (Non-Fighting Latch)</text>
+                <text x="180" y="86" text-anchor="end" fill="#94a3b8">Superman Cruise (12%) / Boost (85%)</text>
+
+                <line x1="240" y1="186" x2="188" y2="146" stroke="#38bdf8" stroke-width="1.5"/>
+                <text x="180" y="140" text-anchor="end" font-weight="700" fill="#7dd3fc">Rocker / Rudder Pedals</text>
+                <text x="180" y="156" text-anchor="end" fill="#94a3b8">Yaw (Auto-detects USB Pedals)</text>
+
+                <line x1="312" y1="202" x2="188" y2="210" stroke="#fbbf24" stroke-width="1.5"/>
+                <text x="180" y="206" text-anchor="end" font-weight="700" fill="#fde68a">Throttle Buttons</text>
+                <text x="180" y="222" text-anchor="end" fill="#94a3b8">Flaps +/− · Airbrake · AP Pause</text>
+              </g>
+
+              <!-- Right Flight Stick -->
+              <ellipse cx="566" cy="212" rx="64" ry="20" fill="url(#hotasBody)" stroke="#475569" stroke-width="2.5"/>
+              <path d="M548 198 Q544 148 548 92 L584 82 Q594 128 584 198 Z" fill="url(#hotasBody)" stroke="#10b981" stroke-width="2.5"/>
+              <!-- Rubber boot -->
+              <ellipse cx="566" cy="198" rx="22" ry="9" fill="#0b1220" stroke="#334155" stroke-width="1.5"/>
+              <!-- Trigger -->
+              <path d="M547 118 L533 128 L536 146 L548 140 Z" fill="#10b981" opacity="0.9"/>
+              <!-- POV Hat -->
+              <circle cx="566" cy="96" r="11" fill="#0b1220" stroke="#38bdf8" stroke-width="2"/>
+              <circle cx="566" cy="96" r="4" fill="#38bdf8"/>
+              <!-- Stick Face Buttons -->
+              <circle cx="558" cy="122" r="5" fill="#1e293b" stroke="#fbbf24" stroke-width="1.6"/>
+              <circle cx="574" cy="120" r="5" fill="#1e293b" stroke="#f87171" stroke-width="1.6"/>
+              <circle cx="566" cy="136" r="5" fill="#1e293b" stroke="#a7f3d0" stroke-width="1.6"/>
+              <text x="566" y="256" text-anchor="middle" fill="#6ee7b7" font-size="13.5" font-weight="700">RIGHT STICK / YOKE</text>
+
+              <!-- Right Callouts -->
+              <g font-size="12" fill="#e2e8f0" font-family="system-ui, sans-serif">
+                <line x1="577" y1="92" x2="668" y2="54" stroke="#38bdf8" stroke-width="1.5"/>
+                <text x="676" y="50" font-weight="700" fill="#7dd3fc">POV Hat / R-Stick</text>
+                <text x="676" y="66" fill="#94a3b8">Smooth Camera Free-Look (D-pad too)</text>
+
+                <line x1="534" y1="130" x2="668" y2="112" stroke="#10b981" stroke-width="1.5"/>
+                <text x="676" y="108" font-weight="700" fill="#6ee7b7">Main Trigger (Hold)</text>
+                <text x="676" y="124" fill="#94a3b8">Bushfire Water Drop · Superman Boost</text>
+
+                <line x1="588" y1="162" x2="668" y2="168" stroke="#10b981" stroke-width="1.5"/>
+                <text x="676" y="164" font-weight="700" fill="#6ee7b7">Stick X / Y / Twist</text>
+                <text x="676" y="180" fill="#94a3b8">Roll · Pitch · Yaw (Animates 3D Cockpit)</text>
+
+                <line x1="574" y1="124" x2="668" y2="220" stroke="#fbbf24" stroke-width="1.5"/>
+                <text x="676" y="216" font-weight="700" fill="#fde68a">Stick Buttons</text>
+                <text x="676" y="232" fill="#94a3b8">Gear · Whale / Jump · Marvin · Center View</text>
+              </g>
+            </svg>
+          </div>
+          <div class="help-compact-grid">
+            <div class="panel"><strong>Plug-and-Play &amp; Multi-USB:</strong> Supports single-USB combos, split stick + throttle + rudder pedals (Thrustmaster, Logitech, VKB, Virpil, Honeycomb) &amp; Xbox/PS gamepads. <strong>Tip:</strong> Move any stick or press a button after plugging in so your browser wakes the controller. Customize axes, invert, deadzone &amp; buttons anytime via <strong>🎮 HOTAS Setup</strong>.</div>
+            <div class="panel"><strong>Cockpit, Autopilot &amp; Bushfire:</strong> Drives the 3D stick/yoke &amp; throttle directly. Throttle won't fight keyboard <kbd>R</kbd>/<kbd>F</kbd> until you move the lever. Moving your HOTAS stick during <strong>Famous Pathways Autopilot</strong> smoothly explores off-route and returns when centered. Hold Trigger to drop water/retardant in Bushfire Season.</div>
+            <div class="panel"><strong>Superman Mode &amp; PCVR:</strong> Push throttle past <code>12%</code> to cruise (<code>180–1,000 km/h</code>) and past <code>85%</code> (or hold Trigger) to boost (<code>2,000 → 100,000 km/h</code>). Use POV Hat to look around. On <strong>PCVR</strong> (Quest Link / Air Link / Virtual Desktop + PC Chrome/Edge), a PC-plugged HOTAS works right inside VR!</div>
           </div>
         </div>
 

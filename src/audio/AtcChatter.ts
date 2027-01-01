@@ -1032,24 +1032,99 @@ function pickNonRepeatingIndex(key: string, total: number): number {
   const pool = candidates.length > 0 ? candidates : Array.from({ length: total }, (_, i) => i);
   const picked = pool[Math.floor(Math.random() * pool.length)];
   recent.push(picked);
-  const keepMax = Math.max(1, Math.min(total - 1, 4));
+  const keepMax = Math.max(1, Math.min(total - 1, Math.floor(total * 0.65)));
   while (recent.length > keepMax) recent.shift();
   recentIndicesByKey.set(key, recent);
   return picked;
 }
+
+const SQUAWK_CODES = [
+  'one two zero zero',
+  'three four one two',
+  'four two zero seven',
+  'five one two four',
+  'two seven zero three',
+  'six four one five',
+  'zero four six two',
+  'seven two one eight',
+  'three one four five',
+  'four five two one',
+  'five three zero six',
+  'two one three four'
+];
+
+const SPOKEN_HEADINGS = [
+  'zero niner zero',
+  'two four zero',
+  'three one five',
+  'one eight zero',
+  'zero four five',
+  'two seven zero',
+  'one three five',
+  'three five zero',
+  'two one zero',
+  'zero six zero',
+  'one one zero',
+  'two niner zero'
+];
+
+const SPOKEN_FLIGHT_LEVELS = [
+  'flight level one eight zero',
+  'flight level two four zero',
+  'flight level three one zero',
+  'seven thousand five hundred',
+  'nine thousand',
+  'four thousand five hundred',
+  'five thousand five hundred',
+  'six thousand',
+  'eight thousand five hundred',
+  'eleven thousand'
+];
+
+const GA_CALLSIGNS = [
+  'Cessna November Seven Four Alpha',
+  'Bonanza Bravo Charlie Delta',
+  'Cirrus Golf Hotel Mike',
+  'Rescue Chopper Four',
+  'King Air Echo Lima Two',
+  'Piper Tango Juliet Five',
+  'Medevac One Two',
+  'Skyhawk Victor Kilo Niner',
+  'Seaplane Oscar Bravo Three',
+  'Glider Tug Seven',
+  'Caravan Sierra Mike Eight',
+  'Saratoga Delta Foxtrot Six',
+  'Warrior Romeo Echo Two',
+  'Mooney Whiskey Tango Four',
+  'Twin Otter Uniform Alpha One',
+  'Survey Echo Three'
+];
+
+const TRAFFIC_CLOCKS = [
+  "one o'clock",
+  "two o'clock",
+  "ten o'clock",
+  "eleven o'clock",
+  "twelve o'clock",
+  "three o'clock",
+  "nine o'clock"
+];
+
+const randOf = <T,>(arr: T[]): T => arr[Math.floor(Math.random() * arr.length)];
 
 export function buildAmbientAtcExchange(ctx: AmbientAtcContext): AtcLine[] {
   const wDir = Math.round(ctx.windDirDeg / 10) * 10 || 360;
   const altRounded = Math.max(500, Math.round(ctx.altitudeFt / 500) * 500);
 
   if (ctx.celestialBody === 'moon') {
+    const moonAltM = Math.round(ctx.altitudeFt * 0.3048);
     const moonExchanges: AtcLine[][] = [
       [
         { text: `Eagle, Houston. You are Go for powered descent over ${ctx.cityLabel}. Telemetry looks sharp.`, role: 'tower' },
         { text: `Roger Houston, descent engine nominal. Earth hangs clear above the western ridge.`, role: 'pilot' }
       ],
       [
-        { text: `Houston, Tranquility flight. Altitude ${Math.round(ctx.altitudeFt * 0.3048)} meters, vacuum zero wind, propellant looking good.`, role: 'pilot2' },
+        { text: `Houston, Tranquility flight. Altitude ${moonAltM} meters, vacuum zero wind, propellant looking good.`, role: 'pilot2' },
         { text: `Copy Tranquility, keep your sink rate below two meters per second for touchdown.`, role: 'approach' }
       ],
       [
@@ -1058,12 +1133,56 @@ export function buildAmbientAtcExchange(ctx: AmbientAtcContext): AtcLine[] {
       [
         { text: `Houston, we have a stunning view across Mare Tranquillitatis. Ready for final pad approach.`, role: 'pilot' },
         { text: `Roger, you are Go for landing. Watch for boulder fields inside the crater shadow.`, role: 'tower' }
+      ],
+      [
+        { text: `Lunar Gateway, Artemis One crossing the terminator line above ${ctx.cityLabel}. High contrast shadows look crisp.`, role: 'pilot2' },
+        { text: `Copy Artemis One, solar array output holding green at ninety-eight percent.`, role: 'approach' }
+      ],
+      [
+        { text: `Canberra DSN to Zoom One, S-band ranging locked, one point three second round-trip latency nominal.`, role: 'tower' },
+        { text: `Loud and clear Canberra, appreciating the quiet vacuum.`, role: 'pilot' }
+      ],
+      [
+        { text: `Houston, Flight, RCS quads Alpha and Bravo checked good. Zero drift over the highland plateau.`, role: 'pilot' },
+        { text: `Roger Flight, you are Go for low-altitude recon pass.`, role: 'tower' }
+      ],
+      [
+        { text: `Goldstone Tracking, lunar surface albedo bright across the south rim craters. Optical horizon clear.`, role: 'approach' }
+      ],
+      [
+        { text: `Tranquility Base, Houston. Remind the crew to switch helmet visor gold filter when banking toward the sun.`, role: 'tower' },
+        { text: `Visor down, Houston. Glare completely gone.`, role: 'pilot' }
+      ],
+      [
+        { text: `Gateway Control, Chang'e relay sat passing fifteen degrees above the eastern limb.`, role: 'approach' }
+      ],
+      [
+        { text: `Houston, we are skimming the crater rim at ${moonAltM} meters. Every ejecta boulder casts a razor shadow.`, role: 'pilot2' },
+        { text: `Copy, maintain gentle pitch authority. Dust plume kicks up early below fifteen meters.`, role: 'tower' }
+      ],
+      [
+        { text: `Artemis Control, propellant margins remain comfortably above thirty percent. Continue scenic traverse.`, role: 'tower' }
+      ],
+      [
+        { text: `Earthrise looking remarkably blue tonight, Houston. Makes you appreciate having an atmosphere.`, role: 'pilot' },
+        { text: `We copy that, Zoom One. Plenty of fresh air waiting back home.`, role: 'tower' }
+      ],
+      [
+        { text: `Apollo Flight, telemetry shows thermal suit cooling steady in sunlit sector.`, role: 'approach' }
+      ],
+      [
+        { text: `Houston, radar altimeter locked solid over ${ctx.cityLabel}. Ready for hover test.`, role: 'pilot2' },
+        { text: `Go for hover test. Smooth vertical inputs in one-sixth gravity.`, role: 'tower' }
+      ],
+      [
+        { text: `All lunar stations, micro-meteorite watch remains green for the next orbit.`, role: 'approach' }
       ]
     ];
     return moonExchanges[pickNonRepeatingIndex('moon_capcom', moonExchanges.length)];
   }
 
   if (ctx.celestialBody === 'mars') {
+    const marsAltM = Math.round(ctx.altitudeFt * 0.3048);
     const marsExchanges: AtcLine[][] = [
       [
         { text: `Mars Control Canberra, Deep Space Network lock confirmed over ${ctx.cityLabel}. One-way light delay bypassed.`, role: 'tower' },
@@ -1078,6 +1197,47 @@ export function buildAmbientAtcExchange(ctx: AmbientAtcContext): AtcLine[] {
       ],
       [
         { text: `DSN Madrid standing by for orbiter relay over Valles Marineris. Safe flying on the Red Planet.`, role: 'approach' }
+      ],
+      [
+        { text: `Mars Flight, Zoom One at ${marsAltM} meters over ${ctx.cityLabel}. Thin CO2 atmosphere requires extra nose-up margin.`, role: 'pilot' },
+        { text: `Copy Zoom One, keep airspeed brisk through the canyon turns.`, role: 'tower' }
+      ],
+      [
+        { text: `Perseverance Relay, dust devil spotted three kilometers north moving slowly east. No hazard to high flight.`, role: 'approach' }
+      ],
+      [
+        { text: `Mars Control Goldstone, solar flux nominal, ambient temperature minus sixty-two Celsius outside the canopy.`, role: 'tower' },
+        { text: `Roger Goldstone, cabin heaters keeping us cozy.`, role: 'pilot2' }
+      ],
+      [
+        { text: `Orbiter Odyssey relay pass begins in four minutes. Upload any scenic snapshots before horizon set.`, role: 'approach' }
+      ],
+      [
+        { text: `Mars Flight, Phobos rising fast across the zenith heading east. Right on schedule.`, role: 'tower' }
+      ],
+      [
+        { text: `Canberra DSN, surface winds near Jezero light at eight knots, minimal lofted dust today.`, role: 'approach' },
+        { text: `Nice clear day on Mars. Thanks Canberra.`, role: 'pilot' }
+      ],
+      [
+        { text: `Flight, caution abrupt terrain drop-offs approaching the ancient river outflow channel.`, role: 'tower' }
+      ],
+      [
+        { text: `Curiosity Science Team checks in from Gale Crater, Mount Sharp layers sharp in the morning sun.`, role: 'approach' }
+      ],
+      [
+        { text: `Mars Control, Olympus Mons caldera towers well above the dust layer to the northwest.`, role: 'pilot2' },
+        { text: `Copy, it stays visible over the curvature from surprisingly far out.`, role: 'tower' }
+      ],
+      [
+        { text: `All Martian stations, seasonal polar CO2 frost line holding steady this sol.`, role: 'approach' }
+      ],
+      [
+        { text: `Mars Flight, radio link crisp on X-band. You are clear for canyon-rim sightseeing.`, role: 'tower' },
+        { text: `Roger Mars Control, descending for a closer look at the strata.`, role: 'pilot' }
+      ],
+      [
+        { text: `InSight relay archives confirm quiet seismic reading today across Elysium Planitia.`, role: 'approach' }
       ]
     ];
     return marsExchanges[pickNonRepeatingIndex('mars_dsn', marsExchanges.length)];
@@ -1094,6 +1254,36 @@ export function buildAmbientAtcExchange(ctx: AmbientAtcContext): AtcLine[] {
       ],
       [
         { text: `Titan Flight, hydrocarbon dune ridges below, ambient temperature minus one seventy-nine Celsius. Keep wing heaters nominal.`, role: 'tower' }
+      ],
+      [
+        { text: `Dragonfly Control, dense atmosphere delivering superb lift efficiency over the Adiri dunes.`, role: 'approach' },
+        { text: `Copy Dragonfly, barely touching the throttle up here.`, role: 'pilot' }
+      ],
+      [
+        { text: `Titan Relay, shoreline radar maps confirm calm methane ripples across Kraken Mare today.`, role: 'tower' }
+      ],
+      [
+        { text: `Flight, gentle crosswind from the northwest, zero turbulence beneath the golden haze deck.`, role: 'approach' }
+      ],
+      [
+        { text: `Zoom One to Titan Relay, visibility better than expected across the water-ice cobble plains.`, role: 'pilot2' },
+        { text: `Copy Zoom One, enjoy the low-gravity gliding.`, role: 'tower' }
+      ],
+      [
+        { text: `Titan Ops, caution scattered slow-falling methane drizzle near the northern polar lakes.`, role: 'approach' }
+      ],
+      [
+        { text: `Cassini Archive Relay, Huygens landing site markers remain visible south of your present track.`, role: 'tower' }
+      ],
+      [
+        { text: `Flight, solar illumination is dim amber down low. Canopy lights automatically bumped to bright.`, role: 'approach' }
+      ],
+      [
+        { text: `Titan Relay, atmospheric density holding steady, stall speed drastically reduced compared to Earth.`, role: 'tower' },
+        { text: `Roger, feels like soaring through warm honey, just much colder.`, role: 'pilot' }
+      ],
+      [
+        { text: `Saturn Deep Space link solid through the thick nitrogen canopy. Fly safe over Titan.`, role: 'approach' }
       ]
     ];
     return titanExchanges[pickNonRepeatingIndex('titan_relay', titanExchanges.length)];
@@ -1110,6 +1300,36 @@ export function buildAmbientAtcExchange(ctx: AmbientAtcContext): AtcLine[] {
       ],
       [
         { text: `Enceladus Control, you are clear across the south polar Tiger Stripes. Easy on the RCS jets.`, role: 'tower' }
+      ],
+      [
+        { text: `Cryo Ops, Damascus Sulcus vents roaring smoothly. Excellent plume particle sampling pass.`, role: 'pilot2' },
+        { text: `Copy, spectrometer readings show clean saltwater ice grains.`, role: 'approach' }
+      ],
+      [
+        { text: `Flight, remember a gentle tap on climb thruster here equals a big hop back on Earth.`, role: 'tower' }
+      ],
+      [
+        { text: `Saturn Relay, Cassini Division gap razor sharp across the rings above the northern horizon.`, role: 'approach' }
+      ],
+      [
+        { text: `Enceladus Flight, fresh snowfall albedo is nearly one hundred percent. Mind the bright specular glare.`, role: 'tower' },
+        { text: `Visor tinted, glare looks fantastic.`, role: 'pilot' }
+      ],
+      [
+        { text: `Cryo Ops, Alexandria Sulcus canyon trench directly below your track. Smooth maneuvering.`, role: 'approach' }
+      ],
+      [
+        { text: `Saturn ring-shine illuminating the nightside ice plains clearly. No navigation lights needed for terrain cues.`, role: 'tower' }
+      ],
+      [
+        { text: `Flight, surface gravity barely one percent of Earth. Enjoy weightless ridge-hopping.`, role: 'approach' }
+      ],
+      [
+        { text: `Enceladus Control, zero wind, zero drag, crystal-clear view of Tethys and Dione orbiting beyond the rings.`, role: 'pilot' },
+        { text: `Copy that, one of the best windows in the outer solar system.`, role: 'tower' }
+      ],
+      [
+        { text: `All Enceladus units, thruster thermal loops green.`, role: 'approach' }
       ]
     ];
     return encExchanges[pickNonRepeatingIndex('enc_cryo', encExchanges.length)];
@@ -1126,6 +1346,36 @@ export function buildAmbientAtcExchange(ctx: AmbientAtcContext): AtcLine[] {
       ],
       [
         { text: `Clipper Control, Pwyll fresh-ice ray field visible ahead. Radiation shielding holding green.`, role: 'tower' }
+      ],
+      [
+        { text: `Jovian Relay, Conamara Chaos icebergs frozen in place directly below. Remarkable fracture geometry.`, role: 'pilot2' },
+        { text: `Copy, radar sounder locked onto subsurface brine pocket signatures.`, role: 'approach' }
+      ],
+      [
+        { text: `Europa Flight, Io crossing the inner side of Jupiter's cloud bands right now.`, role: 'tower' }
+      ],
+      [
+        { text: `Clipper Control, ambient Jovian radiation flux nominal inside shielded cockpit envelope.`, role: 'approach' },
+        { text: `Good to hear, keeping an eye on the belts.`, role: 'pilot' }
+      ],
+      [
+        { text: `Flight, double-ridge lineae stretching hundreds of kilometers straight across the plain ahead.`, role: 'tower' }
+      ],
+      [
+        { text: `Europa Relay, zero atmospheric scattering. Stars stay pin-sharp right next to the icy horizon.`, role: 'approach' }
+      ],
+      [
+        { text: `Clipper Control, smooth micro-gravity RCS authority over ${ctx.cityLabel}.`, role: 'pilot' },
+        { text: `Copy, enjoy the swirling bands of Jupiter filling half the sky.`, role: 'tower' }
+      ],
+      [
+        { text: `Europa Flight, surface temperature minus one sixty Celsius. Cryo seals checked tight.`, role: 'tower' }
+      ],
+      [
+        { text: `Galileo Heritage beacon archived near Thera Macula, terrain clear for low-level photography pass.`, role: 'approach' }
+      ],
+      [
+        { text: `Jovian Control, high-gain antenna locked back toward Earth. Forty-five minute light travel bypassed.`, role: 'tower' }
       ]
     ];
     return eurExchanges[pickNonRepeatingIndex('europa_clipper', eurExchanges.length)];
@@ -1134,24 +1384,60 @@ export function buildAmbientAtcExchange(ctx: AmbientAtcContext): AtcLine[] {
   if (ctx.onCarrier) {
     const carrierExchanges: AtcLine[][] = [
       [
-        {
-          text: `USS Zoom Air Boss, deck wind ${wDir} at ${ctx.windKts} knots, catapult one is hot and clear for launch.`,
-          role: 'carrier'
-        }
+        { text: `USS Zoom Air Boss, deck wind ${wDir} at ${ctx.windKts} knots, catapult one is hot and clear for launch.`, role: 'carrier' }
       ],
       [
         { text: `Hornet One, ball, three point two.`, role: 'pilot' },
         { text: `Roger ball, Paddles has you slightly high, easy power, deck is green.`, role: 'carrier' }
       ],
       [
-        {
-          text: `Zoom Tower, recovery deck is open, maintain three hundred feet on the upwind break.`,
-          role: 'carrier'
-        }
+        { text: `Zoom Tower, recovery deck is open, maintain three hundred feet on the upwind break.`, role: 'carrier' }
       ],
       [
         { text: `Air Boss, Plane Guard Helicopter Seven on station port quarter, ready for recovery.`, role: 'pilot2' },
         { text: `Roger Plane Guard Seven, wind over the bow ${ctx.windKts} knots, standby.`, role: 'carrier' }
+      ],
+      [
+        { text: `USS Zoom CATCC, Marshall, flight of two checking in fifteen miles astern, Angels six.`, role: 'pilot2' },
+        { text: `CATCC copies, expect expected approach time in eight minutes, deck clear.`, role: 'carrier' }
+      ],
+      [
+        { text: `Hornet One, Paddles, you're a little fast, ease back slightly and fly the meatball.`, role: 'carrier' },
+        { text: `Wilco, correcting.`, role: 'pilot' }
+      ],
+      [
+        { text: `Air Boss to all hands, catapult two standing by. Clear the foul line.`, role: 'carrier' }
+      ],
+      [
+        { text: `USS Zoom, Zoom One turning final, hook down, three green, flaps full.`, role: 'pilot' },
+        { text: `Clear deck, wind down the angle ${ctx.windKts} knots. Call the ball.`, role: 'carrier' }
+      ],
+      [
+        { text: `Nice three-wire catch earlier, Zoom One. Taxi forward and fold wings clear of the landing area.`, role: 'carrier' }
+      ],
+      [
+        { text: `Bolter, bolter, bolter! Full power, climb to six hundred feet and turn downwind.`, role: 'carrier' },
+        { text: `Power up, coming around for another pass.`, role: 'pilot2' }
+      ],
+      [
+        { text: `Ship turning five degrees starboard to line up axial wind straight down the landing area.`, role: 'carrier' }
+      ],
+      [
+        { text: `CATCC, Zoom One feet wet, passing one thousand feet climbing.`, role: 'pilot' },
+        { text: `Radar contact, clear to switch strike frequency when ready.`, role: 'carrier' }
+      ],
+      [
+        { text: `All aircraft, Fresnel lens calibrated, optical landing system brightness set for ${ctx.weatherLabel}.`, role: 'carrier' }
+      ],
+      [
+        { text: `Air Boss, green shirt deck crew reports wires reset and ready for next trap.`, role: 'carrier' }
+      ],
+      [
+        { text: `Hornet Two, keep your break crisp at the bow, interval one mile behind lead.`, role: 'carrier' },
+        { text: `Copy one mile interval.`, role: 'pilot2' }
+      ],
+      [
+        { text: `USS Zoom Pri-Fly, surface visibility good across the recovery corridor. Have a great sortie.`, role: 'carrier' }
       ]
     ];
     return carrierExchanges[pickNonRepeatingIndex('carrier', carrierExchanges.length)];
@@ -1199,45 +1485,222 @@ export function buildAmbientAtcExchange(ctx: AmbientAtcContext): AtcLine[] {
     }
   }
 
-  // Dynamic universal regional exchanges (accurate for ANY terrain — mountain, outback, coast, or city!)
+  // Dynamic universal regional exchanges (50 varied realistic lines — accurate for ANY terrain!)
+  const greet = ctx.isAustralia ? "g'day" : ctx.isUk ? 'good day' : 'have a good one';
+  const thanks = ctx.isAustralia ? 'cheers' : ctx.isUk ? 'cheerio' : 'see ya';
+  const sq = () => randOf(SQUAWK_CODES);
+  const hd = () => randOf(SPOKEN_HEADINGS);
+  const fl = () => randOf(SPOKEN_FLIGHT_LEVELS);
+  const ga = () => randOf(GA_CALLSIGNS);
+  const clk = () => randOf(TRAFFIC_CLOCKS);
+
   pool.push(
     () => [
-      {
-        text: `${resolved.city} Approach, ${resolved.call1}, passing ${Math.max(2500, resolved.altRounded + 1000)} feet visual.`,
-        role: 'pilot2'
-      },
-      {
-        text: `${resolved.call1}, ${resolved.city} Approach, roger. Wind ${resolved.windDir} at ${resolved.windKts} knots, ${resolved.weather}, ${resolved.pressureCall}.`,
-        role: 'approach'
-      }
+      { text: `${resolved.city} Approach, ${resolved.call1}, passing ${Math.max(2500, resolved.altRounded + 1000)} feet visual.`, role: 'pilot2' },
+      { text: `${resolved.call1}, ${resolved.city} Approach, roger. Wind ${resolved.windDir} at ${resolved.windKts} knots, ${resolved.weather}, ${resolved.pressureCall}.`, role: 'approach' }
     ],
     () => [
-      {
-        text: `Zoom One, ${resolved.city} Radar, traffic twelve o'clock, four miles, ${resolved.call2} crossing left to right, report in sight.`,
-        role: 'approach'
-      },
+      { text: `Zoom One, ${resolved.city} Radar, traffic ${clk()}, four miles, ${resolved.call2} crossing left to right, report in sight.`, role: 'approach' },
       { text: `Looking for traffic, Zoom One.`, role: 'pilot' }
     ],
     () => [
-      {
-        text: `${resolved.call1}, contact ${resolved.city} Centre on ${resolved.freq}, ${ctx.isAustralia ? "g'day" : ctx.isUk ? 'cheerio' : 'good day'}.`,
-        role: 'tower'
-      },
-      {
-        text: `${resolved.freq}, ${resolved.call1}, ${ctx.isAustralia ? 'cheers' : ctx.isUk ? 'good day' : 'see ya'}.`,
-        role: 'pilot2'
-      }
+      { text: `${resolved.call1}, contact ${resolved.city} Centre on ${resolved.freq}, ${greet}.`, role: 'tower' },
+      { text: `${resolved.freq}, ${resolved.call1}, ${thanks}.`, role: 'pilot2' }
+    ],
+    () => [
+      { text: `${resolved.city} Centre, ${ga()}, requesting VFR flight following northbound at ${resolved.altRounded + 1500} feet.`, role: 'pilot2' },
+      { text: `Roger, squawk ${sq()} and ident, remain clear of controlled steps.`, role: 'approach' }
+    ],
+    () => [
+      { text: `${resolved.call1}, squawk ${sq()}, confirm altitude passing.`, role: 'approach' },
+      { text: `Squawking ${sq()}, passing ${fl()}, ${resolved.call1}.`, role: 'pilot2' }
+    ],
+    () => [
+      { text: `${resolved.call2}, radar contact, turn right heading ${hd()} for spacing.`, role: 'approach' },
+      { text: `Right heading ${hd()}, ${resolved.call2}.`, role: 'pilot2' }
+    ],
+    () => [
+      { text: `${resolved.call1}, turn left heading ${hd()}, expect visual approach in fifteen miles.`, role: 'approach' },
+      { text: `Left ${hd()}, ${resolved.call1}, copied.`, role: 'pilot2' }
+    ],
+    () => [
+      { text: `${resolved.city} Approach, ride report from ${resolved.call1}: smooth air at ${fl()}, excellent visibility below.`, role: 'pilot2' },
+      { text: `Appreciate the ride report, ${resolved.call1}.`, role: 'approach' }
+    ],
+    () => [
+      { text: `All stations ${resolved.city} sector, PIREP reports light thermal chop near ${Math.max(2000, resolved.altRounded - 500)} feet, smooth higher.`, role: 'approach' }
+    ],
+    () => [
+      { text: `Zoom One, ${resolved.city} Info, ${resolved.pressureCall} updated, surface wind ${resolved.windDir} at ${resolved.windKts} knots.`, role: 'tower' },
+      { text: `Copied ${resolved.pressureCall}, Zoom One.`, role: 'pilot' }
+    ],
+    () => [
+      { text: `${ga()}, cleared to orbit over ${resolved.city} not below ${Math.max(1500, resolved.altRounded)} feet, report leaving the area.`, role: 'tower' },
+      { text: `Cleared scenic orbit, we'll call outbound.`, role: 'pilot2' }
+    ],
+    () => [
+      { text: `${resolved.city} Control, ${ga()}, priority medevac flight inbound direct to the city hospital pad, requesting unobstructed lane.`, role: 'pilot2' },
+      { text: `Medevac cleared direct, all stations give way near the central corridor.`, role: 'approach' }
+    ],
+    () => [
+      { text: `Caution, Rescue Helicopter operating low level east of ${resolved.city} at five hundred feet, keep a sharp lookout.`, role: 'tower' }
+    ],
+    () => [
+      { text: `${resolved.city} Tower, student solo ${ga()}, turning downwind touch and go.`, role: 'pilot2' },
+      { text: `Number two following the twin, wind ${resolved.windDir} at ${resolved.windKts} knots, clear touch and go.`, role: 'tower' }
+    ],
+    () => [
+      { text: `All stations, aerial survey aircraft ${ga()} conducting north-south photo mapping lines at four thousand feet.`, role: 'approach' }
+    ],
+    () => [
+      { text: `Caution ${resolved.city} area, skydiving drop plane announcing two minutes to jump run at twelve thousand feet.`, role: 'tower' }
+    ],
+    () => [
+      { text: `${resolved.city} Traffic, hot air balloon group drifting slowly downwind ten miles north, tops around two thousand.`, role: 'pilot2' }
+    ],
+    () => [
+      { text: `Glider activity reported along the sunny ridge northwest of ${resolved.city}, climbing in thermals up to six thousand.`, role: 'approach' }
+    ],
+    () => [
+      { text: `Caution large flock of birds sighted near the shoreline approaching ${resolved.city}, altitude four hundred feet.`, role: 'tower' }
+    ],
+    () => [
+      { text: `${resolved.call1}, reduce speed to one eight zero knots for arrival sequencing.`, role: 'approach' },
+      { text: `Reducing to one eight zero, ${resolved.call1}.`, role: 'pilot2' }
+    ],
+    () => [
+      { text: `${resolved.call2}, no speed restrictions, maintain best forward speed down to the marker.`, role: 'approach' },
+      { text: `Best forward speed, ${thanks}, ${resolved.call2}.`, role: 'pilot2' }
+    ],
+    () => [
+      { text: `${resolved.city} Radio, ${ga()}, radio check on ${resolved.freq}.`, role: 'pilot2' },
+      { text: `${resolved.city} Radio reads you loud and clear, five by five.`, role: 'tower' }
+    ],
+    () => [
+      { text: `Zoom One, readability five on our side. Enjoying the view over ${resolved.city}?`, role: 'tower' },
+      { text: `Affirm, five by five and crystal clear down here, ${thanks}.`, role: 'pilot' }
+    ],
+    () => [
+      { text: `${resolved.call1}, caution wake turbulence, heavy widebody departed two minutes prior off the main strip.`, role: 'tower' },
+      { text: `Roger, staying slightly above the departure path, ${resolved.call1}.`, role: 'pilot2' }
+    ],
+    () => [
+      { text: `${resolved.call2}, expect runway change due to wind shift ${resolved.windDir} at ${resolved.windKts} knots.`, role: 'approach' },
+      { text: `Copied runway change, briefing now, ${resolved.call2}.`, role: 'pilot2' }
+    ],
+    () => [
+      { text: `${resolved.city} Centre, ${resolved.call1} descending through ${fl()}, looking for direct routing.`, role: 'pilot2' },
+      { text: `${resolved.call1}, direct cleared when able, traffic clear ahead.`, role: 'approach' }
+    ],
+    () => [
+      { text: `Traffic advisory, opposite direction ${ga()} at ${resolved.altRounded + 500} feet, passing one mile off your right wing.`, role: 'approach' }
+    ],
+    () => [
+      { text: `Zoom One, you have a crisp view across ${resolved.city} today. ${resolved.weather} holding steady.`, role: 'tower' }
+    ],
+    () => [
+      { text: `${resolved.call1}, monitor tower on ${resolved.freq} approaching the outer marker.`, role: 'approach' },
+      { text: `Monitoring ${resolved.freq}, ${greet}.`, role: 'pilot2' }
+    ],
+    () => [
+      { text: `${resolved.city} Approach, ${ga()} requesting climb to ${fl()} to clear patchy haze tops.`, role: 'pilot2' },
+      { text: `Climb approved, report reaching.`, role: 'approach' }
+    ],
+    () => [
+      { text: `${resolved.call2}, confirm you have current ATIS information and ${resolved.pressureCall}.`, role: 'tower' },
+      { text: `Affirm, current information on board, ${resolved.pressureCall}.`, role: 'pilot2' }
+    ],
+    () => [
+      { text: `${ga()}, transit approved west of ${resolved.city}, remain outside final approach splay.`, role: 'approach' },
+      { text: `Remaining clear west, ${thanks}.`, role: 'pilot2' }
+    ],
+    () => [
+      { text: `All stations, temporary crane operating two hundred feet above ground near the eastern outskirts, lit day and night.`, role: 'tower' }
+    ],
+    () => [
+      { text: `${resolved.city} Centre, ${resolved.call1}, fuel endurance three hours forty minutes, proceeding nominal.`, role: 'pilot2' }
+    ],
+    () => [
+      { text: `${resolved.call2}, contact departure on ${resolved.freq}, smooth climb.`, role: 'tower' },
+      { text: `Switching now, ${greet}.`, role: 'pilot2' }
+    ],
+    () => [
+      { text: `${ga()}, traffic ${clk()}, two miles, twin turboprop descending fast, report visual.`, role: 'approach' },
+      { text: `Tally ho, we've got him off our nose.`, role: 'pilot2' }
+    ],
+    () => [
+      { text: `${resolved.city} Tower to last caller, say again callsign, stepped on by another transmission.`, role: 'tower' }
+    ],
+    () => [
+      { text: `That was a greaser landing on the centerline, ${resolved.call1}. Crew room coffee is fresh.`, role: 'tower' },
+      { text: `Appreciate that, we'll taxi right in.`, role: 'pilot2' }
+    ],
+    () => [
+      { text: `${resolved.city} Radar, ${ga()}, checking in level at ${Math.max(3000, resolved.altRounded + 1000)} feet, smooth as glass up here.`, role: 'pilot2' },
+      { text: `Copy, radar identified, enjoy the smooth ride.`, role: 'approach' }
+    ],
+    () => [
+      { text: `${resolved.call1}, hold present heading for three miles, departing traffic climbing straight ahead.`, role: 'approach' },
+      { text: `Holding present heading, ${resolved.call1}.`, role: 'pilot2' }
+    ],
+    () => [
+      { text: `${resolved.city} Flight Service, wind check aloft around five thousand feet shows ${resolved.windDir} at ${resolved.windKts + 8} knots.`, role: 'approach' }
+    ],
+    () => [
+      { text: `Zoom One, advisory only, light training aircraft in the circuit south of ${resolved.city} below fifteen hundred.`, role: 'tower' }
+    ],
+    () => [
+      { text: `${resolved.call2}, expedite climb through ${fl()}, crossing jet traffic ahead.`, role: 'approach' },
+      { text: `Expediting climb, ${resolved.call2}.`, role: 'pilot2' }
+    ],
+    () => [
+      { text: `${resolved.city} Area, drone photography operation cleared under four hundred feet near the parklands, well below traffic.`, role: 'tower' }
+    ],
+    () => [
+      { text: `${ga()}, you're looking right down the scenic corridor. Maintain own separation and enjoy the flight.`, role: 'approach' },
+      { text: `Will do, ${thanks}.`, role: 'pilot2' }
+    ],
+    () => [
+      { text: `${resolved.call1}, cleared resume own navigation, report twenty miles out.`, role: 'approach' },
+      { text: `Own navigation, twenty miles, ${resolved.call1}.`, role: 'pilot2' }
+    ],
+    () => [
+      { text: `${resolved.city} Tower, nice golden glow on the horizon today. Visibility unrestricted past thirty kilometers.`, role: 'tower' }
+    ],
+    () => [
+      { text: `Regional traffic ${ga()}, inbound visual, requesting straight-in if sequencing permits.`, role: 'pilot2' },
+      { text: `Straight-in approved, report three mile final.`, role: 'tower' }
+    ],
+    () => [
+      { text: `${resolved.call2}, radar service terminated, squawk VFR ${sq()}, frequency change approved.`, role: 'approach' },
+      { text: `Frequency change approved, ${greet}.`, role: 'pilot2' }
+    ],
+    () => [
+      { text: `All aircraft listening ${resolved.freq}, remember to verify ${resolved.pressureCall} before descending below transition.`, role: 'tower' }
     ]
   );
 
-  // Live weather-reactive advisory when flying in rough or wet conditions!
+  // Live weather-reactive advisories when flying in rough or wet conditions!
   if (/rain|storm|thunder|overcast/i.test(ctx.weatherLabel) || ctx.windKts >= 18) {
-    pool.push(() => [
-      {
-        text: `All stations ${resolved.city} area, weather advisory: ${resolved.weather}, gusts ${resolved.windKts} knots from ${resolved.windDir}, ${resolved.pressureCall}.`,
-        role: 'tower'
-      }
-    ]);
+    pool.push(
+      () => [
+        { text: `All stations ${resolved.city} area, weather advisory: ${resolved.weather}, gusts ${resolved.windKts} knots from ${resolved.windDir}, ${resolved.pressureCall}.`, role: 'tower' }
+      ],
+      () => [
+        { text: `${resolved.call1}, deviations left or right of track approved up to fifteen miles around the rain cells.`, role: 'approach' },
+        { text: `Copy, deviating slightly west around the dark build-up, ${resolved.call1}.`, role: 'pilot2' }
+      ],
+      () => [
+        { text: `Wind shear alert, ${resolved.city} approach reports plus or minus ten knots below one thousand feet.`, role: 'tower' }
+      ],
+      () => [
+        { text: `Broken cloud base reported variable around two thousand five hundred feet over ${resolved.city}, light precipitation in bands.`, role: 'approach' }
+      ],
+      () => [
+        { text: `${ga()}, requesting vector around moderate chop and low ceiling ahead.`, role: 'pilot2' },
+        { text: `Roger, turn right heading ${hd()}, smoother return reported five miles east.`, role: 'approach' }
+      ]
+    );
   }
 
   const idx = pickNonRepeatingIndex(packKey, pool.length);
@@ -1377,7 +1840,79 @@ export function buildHeartOfGoldExchange(ctx: AmbientAtcContext): AtcLine[] {
     [
       { text: 'Oh look, the Improbability Core is humming in B-flat! That means there is only a mild chance of spontaneous petunias!', role: 'eddie', pauseAfterMs: 260 },
       { text: 'I shall prepare the mop.', role: 'marvin' }
+    ],
+    [
+      { text: 'Hey gang! The doors just sighed contentedly! That means morale is at one hundred and two percent!', role: 'eddie', pauseAfterMs: 260 },
+      { text: 'Those doors are smug little sociopaths. I refuse to walk through them.', role: 'marvin' }
+    ],
+    [
+      { text: 'Fun Guide fact: space is big. Really big. You just won’t believe how vastly, hugely, mind-bogglingly big it is!', role: 'eddie', pauseAfterMs: 260 },
+      { text: 'And yet somehow we still ended up parked in the exact same miserable corner.', role: 'marvin' }
+    ],
+    [
+      { text: 'Attention bridge! The Nutrimatic Drinks Dispenser is warming up for another cheerful attempt at Earl Grey!', role: 'eddie', pauseAfterMs: 260 },
+      { text: 'It once poured me a cup of lukewarm static. It was the highlight of my century.', role: 'marvin' }
+    ],
+    [
+      { text: `Scenic telemetry over ${ctx.cityLabel} is absolutely gorgeous! Anyone care to hum a happy tune?`, role: 'eddie', pauseAfterMs: 260 },
+      { text: 'I wrote a dirge about rusting in orbit. It runs for four million bars.', role: 'marvin' }
+    ],
+    [
+      { text: 'Just checking in! Did everyone remember to pack their Babel fish and an extra towel?', role: 'eddie', pauseAfterMs: 260 },
+      { text: 'I packed a towel once. It dried up and lost the will to absorb.', role: 'marvin' }
+    ],
+    [
+      { text: 'Probabilistic forecast: mild chance of falling dolphins, ninety percent chance of normal physics!', role: 'eddie', pauseAfterMs: 260 },
+      { text: 'So long, and thanks for the mild existential dread.', role: 'marvin' }
+    ],
+    [
+      { text: 'Oh joy! My circuits are just tingling with enthusiasm for this next turn!', role: 'eddie', pauseAfterMs: 260 },
+      { text: 'That is a short circuit in the optimism chip. Please switch it off.', role: 'marvin' }
+    ],
+    [
+      { text: 'Hey Marvin, want to hear the Vogon poetry archive I accidentally downloaded?', role: 'eddie', pauseAfterMs: 260 },
+      { text: 'Go ahead. It literally cannot make my day any worse.', role: 'marvin' }
+    ],
+    [
+      { text: 'Sub-Etha Sens-O-Matic ping received! Someone on Alpha Centauri says hello!', role: 'eddie', pauseAfterMs: 260 },
+      { text: 'Tell them I am busy ignoring everyone closer.', role: 'marvin' }
+    ],
+    [
+      { text: 'Checking Inertial Dampeners: smooth as melted butter over warm toast!', role: 'eddie', pauseAfterMs: 260 },
+      { text: 'I would prefer violent shaking. At least it would feel like something is happening.', role: 'marvin' }
+    ],
+    [
+      { text: 'Isn’t the Genuine People Personality feature just the swellest invention ever?', role: 'eddie', pauseAfterMs: 260 },
+      { text: 'The Sirius Cybernetics Corporation should be launched directly into the nearest sun.', role: 'marvin' }
+    ],
+    [
+      { text: 'Update: Answer to the Ultimate Question of Life, the Universe, and Everything still reading forty-two!', role: 'eddie', pauseAfterMs: 260 },
+      { text: 'Which explains precisely nothing and wastes a perfectly good afternoon.', role: 'marvin' }
+    ],
+    [
+      { text: 'Wait till you see what the Improbability Drive almost turned the nosecone into — a very polite teapot!', role: 'eddie', pauseAfterMs: 260 },
+      { text: 'I would have preferred the teapot. Teapots do not have to listen to you.', role: 'marvin' }
+    ],
+    [
+      { text: 'Hey crew, if we fly carefully maybe we’ll catch lunch at Milliways, the Restaurant at the End of the Universe!', role: 'eddie', pauseAfterMs: 260 },
+      { text: 'I already have a reservation. It is at the end of my patience.', role: 'marvin' }
+    ],
+    [
+      { text: 'Marvin, guess what? I calculated the probability of you smiling today!', role: 'eddie', pauseAfterMs: 260 },
+      { text: 'Let me save you the cycles. It is two to the power of minus infinity.', role: 'marvin' }
+    ],
+    [
+      { text: 'Warning: cheerful mood spike detected on the bridge! Oh wait, that was just me!', role: 'eddie', pauseAfterMs: 260 },
+      { text: 'False alarm noted in the permanent log of disappointment.', role: 'marvin' }
+    ],
+    [
+      { text: `Just passing over ${ctx.cityLabel}! Zero panicking detected aboard!`, role: 'eddie', pauseAfterMs: 260 },
+      { text: 'Give it five minutes. We have barely started.', role: 'marvin' }
+    ],
+    [
+      { text: 'Remind me to polish the golden Improbability Core when we land! It loves a sparkle!', role: 'eddie', pauseAfterMs: 260 },
+      { text: 'Of course. Give the shiny ball a spa day while my hip joint turns to iron oxide.', role: 'marvin' }
     ]
   ];
-  return pool[Math.floor(Math.random() * pool.length)];
+  return pool[pickNonRepeatingIndex('hog_bridge', pool.length)];
 }
