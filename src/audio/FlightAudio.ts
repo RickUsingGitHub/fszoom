@@ -1031,6 +1031,64 @@ export class FlightAudio {
     }
   }
 
+  private pickWhaleVoice(isPetunia: boolean): SpeechSynthesisVoice | null {
+    if (typeof window === 'undefined' || !('speechSynthesis' in window)) return null;
+    const voices = window.speechSynthesis.getVoices();
+    if (!voices.length) return null;
+
+    const roboticRe = /\b(david|zira|mark|james|george|hazel|richard|espeak|fred|albert|ralph|kathy|zarvox|trinoids|whisper|boing|bubbles|cellos|jester)\b/i;
+    const warmNameRe = /\b(ryan|oliver|libby|sonia|natasha|jenny|aria|ava|emma|guy|andrew|brian|daniel|samantha|karen|moira|serena|william|lee|tessa|arthur|martha)\b/i;
+    const dryBritRe = /\b(ryan|oliver|george|daniel|arthur|sonia|libby|serena|martha|karen|william)\b/i;
+
+    const scoreVoice = (v: SpeechSynthesisVoice, forPetunia: boolean): number => {
+      if (!v.lang.toLowerCase().startsWith('en')) return -999;
+      const name = v.name.toLowerCase();
+      const lang = v.lang.toLowerCase();
+      let s = 10;
+
+      const isNeural = name.includes('natural') || name.includes('online') || name.includes('neural');
+      if (isNeural) s += 150;
+      else if (name.includes('premium') || name.includes('enhanced') || name.includes('siri')) s += 120;
+      else if (name.includes('google uk english') || name.includes('google us english')) s += 110;
+      else if (name.includes('google')) s += 95;
+
+      if (!isNeural && roboticRe.test(name)) {
+        s -= 150;
+      }
+
+      if (forPetunia) {
+        if (lang.startsWith('en-gb')) s += 38;
+        else if (lang.startsWith('en-au')) s += 26;
+        else if (lang.startsWith('en-us')) s += 12;
+        if (dryBritRe.test(name)) s += 28;
+      } else {
+        if (lang.startsWith('en-gb') || lang.startsWith('en-au') || lang.startsWith('en-us')) s += 24;
+        if (warmNameRe.test(name)) s += 35;
+      }
+      return s;
+    };
+
+    const whaleRanked = voices
+      .filter((v) => v.lang.toLowerCase().startsWith('en'))
+      .map((v) => ({ v, sc: scoreVoice(v, false) }))
+      .sort((a, b) => b.sc - a.sc);
+    if (!whaleRanked.length) return null;
+
+    if (!isPetunia) {
+      return whaleRanked[0].v;
+    }
+
+    const whaleVoiceName = whaleRanked[0].v.name;
+    const petuniaRanked = voices
+      .filter((v) => v.lang.toLowerCase().startsWith('en'))
+      .map((v) => ({ v, sc: scoreVoice(v, true) }))
+      .sort((a, b) => b.sc - a.sc);
+
+    // Pick a distinct quality voice for the Bowl of Petunias if available
+    const distinct = petuniaRanked.find((item) => item.v.name !== whaleVoiceName && item.sc > 40);
+    return distinct ? distinct.v : petuniaRanked[0].v;
+  }
+
   public speakWhaleThought(text: string, isPetunia = false): void {
     if (this.paused || !this.guideVoiceEnabled) return;
     this.init();
@@ -1039,11 +1097,11 @@ export class FlightAudio {
       // Cancel any stale queued whale/petunia thought so lines NEVER pile up past impact!
       window.speechSynthesis.cancel();
       const utter = new SpeechSynthesisUtterance(text);
-      const bestVoice = this.pickBestBrowserVoice('en-GB', isPetunia ? 'marvin' : 'pilot');
+      const bestVoice = this.pickWhaleVoice(isPetunia);
       if (bestVoice) utter.voice = bestVoice;
-      utter.rate = isPetunia ? 0.95 : 1.18;
-      utter.pitch = isPetunia ? 0.86 : 1.04;
-      utter.volume = 0.94;
+      utter.rate = isPetunia ? 1.12 : 1.34;
+      utter.pitch = isPetunia ? 0.90 : 1.12;
+      utter.volume = isPetunia ? 0.94 : 0.96;
       window.speechSynthesis.speak(utter);
     } catch {
       // ignore speech errors

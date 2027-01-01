@@ -9,6 +9,13 @@ import {
 } from './aircraft/GlbAircraftLoader';
 import { FlightAudio } from './audio/FlightAudio';
 import { CockpitInteractor, DesktopCameraPreset } from './input/CockpitInteractor';
+import {
+  HOTAS_AXIS_ROLES,
+  HOTAS_BUTTON_ACTIONS,
+  HotasAxisRole,
+  HotasButtonAction,
+  HotasDeviceInfo
+} from './input/HotasManager';
 import { VoiceEngineMic } from './input/VoiceEngineMic';
 import { VoiceNavCommand } from './input/VoiceNavCommand';
 import { FlightDynamics, SupermanPose } from './physics/FlightDynamics';
@@ -672,6 +679,28 @@ class FszoomApp {
   private menuModal = document.getElementById('menu-modal')!;
   private helpModal = document.getElementById('help-modal')!;
   private apiKeyModal = document.getElementById('api-key-modal')!;
+  private hotasModal = document.getElementById('hotas-modal')!;
+  private hotasDevicesBox = document.getElementById('hotas-devices-box')!;
+  private hotasAxesList = document.getElementById('hotas-axes-list')!;
+  private hotasButtonsList = document.getElementById('hotas-buttons-list')!;
+  private hotasDeadzoneSlider = document.getElementById('hotas-deadzone-slider') as HTMLInputElement;
+  private hotasDeadzoneVal = document.getElementById('hotas-deadzone-val')!;
+  private hotasPovHat = document.getElementById('hotas-pov-hat') as HTMLInputElement;
+  private hotasFooterStatus = document.getElementById('hotas-footer-status')!;
+  private btnHotasMenu = document.getElementById('btn-hotas-menu') as HTMLButtonElement;
+  private btnHotasCog = document.getElementById('btn-hotas-cog') as HTMLButtonElement;
+  private hudHotasBadge = document.getElementById('hud-hotas-badge')!;
+  private hotasUiBuilt = false;
+  private hotasUiLastUpdate = 0;
+  private hotasPrevConnectedKeys = new Set<string>();
+  private hotasAxisEls = new Map<
+    HotasAxisRole,
+    { row: HTMLElement; fill: HTMLElement; tag: HTMLElement; inv: HTMLInputElement; bindBtn: HTMLButtonElement }
+  >();
+  private hotasBtnEls = new Map<
+    HotasButtonAction,
+    { row: HTMLElement; led: HTMLElement; tag: HTMLElement; bindBtn: HTMLButtonElement }
+  >();
   private pathwayBuilderModal = document.getElementById('pathway-builder-modal')!;
   private btnOpenPathwayBuilderMenu = document.getElementById('btn-open-pathway-builder-menu') as HTMLButtonElement;
   private btnOpenPathwayBuilderHud = document.getElementById('btn-open-pathway-builder-hud') as HTMLButtonElement;
@@ -1102,6 +1131,36 @@ class FszoomApp {
     this.scene.add(this.improbabilityEvents.root);
     this.interactor.onImprobabilityTrigger = () => this.triggerImprobabilityWhaleDrop(true);
     this.interactor.onMarvinInteract = () => this.triggerMarvinChat('poke');
+    this.interactor.onHotasAction = (action) => {
+      if (action === 'autopilot') {
+        if (this.settings.launchScenario === 'pathway') {
+          const paused = this.pathwayAutopilot.togglePaused();
+          this.fallbackBannerText = paused ? '⏸ Autopilot Paused (HOTAS)' : '▶ Autopilot Resumed (HOTAS)';
+          this.fallbackBannerTimer = 2.0;
+        }
+      } else if (action === 'whale') {
+        this.triggerImprobabilityWhaleDrop(true);
+      } else if (action === 'marvin') {
+        this.triggerMarvinChat('poke');
+      }
+    };
+    this.interactor.hotas.onConnectionChange = (devices, added) => {
+      this.syncHotasBadges(devices);
+      if (added && !this.hotasPrevConnectedKeys.has(added.deviceKey)) {
+        this.hotasPrevConnectedKeys.add(added.deviceKey);
+        const short = added.id.replace(/\s*\([^)]*(?:vendor|product)[^)]*\)/gi, '').trim() || added.id;
+        this.fallbackBannerText = `🎮 HOTAS Connected: ${short}`;
+        this.fallbackBannerTimer = 4.0;
+      }
+      if (!this.hotasModal.classList.contains('hidden')) {
+        this.updateHotasModalUi(true);
+      }
+    };
+    this.interactor.hotas.onConfigChange = () => {
+      if (!this.hotasModal.classList.contains('hidden')) {
+        this.updateHotasModalUi(true);
+      }
+    };
     this.interactor.setVrActionHooks({
       onToggleHideAircraft: () => this.setHideAircraft(!this.settings.hideAircraft),
       onTogglePureMapView: () => this.setPureMapView(!this.pureMapView),
@@ -1946,6 +2005,30 @@ class FszoomApp {
       if (e.target === this.apiKeyModal) this.closeApiKeyGuide();
     });
 
+    // HOTAS & Gamepad Setup Modal
+    this.btnHotasMenu.addEventListener('click', () => this.openHotasModal());
+    this.btnHotasCog.addEventListener('click', () => {
+      this.closeCogMenu();
+      this.openHotasModal();
+    });
+    document.getElementById('btn-hotas-close-top')!.addEventListener('click', () => this.closeHotasModal());
+    document.getElementById('btn-hotas-close')!.addEventListener('click', () => this.closeHotasModal());
+    document.getElementById('btn-hotas-auto')!.addEventListener('click', () => {
+      this.interactor.hotas.resetToAutoDetect();
+      this.updateHotasModalUi(true);
+    });
+    this.hotasModal.addEventListener('click', (e) => {
+      if (e.target === this.hotasModal) this.closeHotasModal();
+    });
+    this.hotasDeadzoneSlider.addEventListener('input', () => {
+      const pct = Number(this.hotasDeadzoneSlider.value);
+      this.hotasDeadzoneVal.textContent = `${pct}%`;
+      this.interactor.hotas.setDeadzone(pct / 100);
+    });
+    this.hotasPovHat.addEventListener('change', () => {
+      this.interactor.hotas.setEnablePovHat(this.hotasPovHat.checked);
+    });
+
     this.btnOpenPathwayBuilderMenu.addEventListener('click', () => {
       this.openPathwayBuilder();
     });
@@ -2132,6 +2215,13 @@ class FszoomApp {
       if (e.code === 'Escape') {
         if (this.superTravel.active) {
           this.abortSuperTravel();
+        } else if (!this.hotasModal.classList.contains('hidden')) {
+          if (this.interactor.hotas.isCapturing()) {
+            this.interactor.hotas.cancelCapture();
+            this.updateHotasModalUi(true);
+          } else {
+            this.closeHotasModal();
+          }
         } else if (!this.pathwayBuilderModal.classList.contains('hidden')) {
           this.closePathwayBuilder();
         } else if (!this.apiKeyModal.classList.contains('hidden')) {
@@ -2969,6 +3059,267 @@ class FszoomApp {
     this.apiKeyModal.classList.add('hidden');
     if (document.activeElement instanceof HTMLElement) {
       document.activeElement.blur();
+    }
+  }
+
+  private buildHotasModalUi(): void {
+    if (this.hotasUiBuilt) return;
+    this.hotasUiBuilt = true;
+
+    const axisLabels: Record<HotasAxisRole, string> = {
+      pitch: 'Pitch',
+      roll: 'Roll',
+      yaw: 'Yaw / Rudder',
+      throttle: 'Throttle',
+      lookX: 'Camera Look X',
+      lookY: 'Camera Look Y'
+    };
+    const btnLabels: Record<HotasButtonAction, string> = {
+      waterDrop: '💧 Water Drop (Hold)',
+      gear: '🛞 Landing Gear',
+      flapsDown: '📐 Flaps +',
+      flapsUp: '📐 Flaps −',
+      airbrake: '🛑 Airbrake',
+      autopilot: '🗺️ Autopilot Pause',
+      whale: '🐋 Whale / Jump',
+      marvin: '🤖 Marvin Chat',
+      centerView: '🔄 Center View'
+    };
+
+    this.hotasAxesList.innerHTML = '';
+    for (const role of HOTAS_AXIS_ROLES) {
+      const row = document.createElement('div');
+      row.className = 'hotas-axis-row';
+
+      const lbl = document.createElement('span');
+      lbl.className = 'hotas-row-label';
+      lbl.textContent = axisLabels[role];
+
+      const track = document.createElement('div');
+      track.className = 'hotas-bar-track';
+      if (role !== 'throttle') {
+        const ctr = document.createElement('div');
+        ctr.className = 'hotas-bar-center';
+        track.appendChild(ctr);
+      }
+      const fill = document.createElement('div');
+      fill.className = 'hotas-bar-fill';
+      track.appendChild(fill);
+
+      const tag = document.createElement('span');
+      tag.className = 'hotas-bind-tag';
+      tag.textContent = 'Unbound';
+
+      const invLabel = document.createElement('label');
+      invLabel.className = 'hotas-invert-chk';
+      const inv = document.createElement('input');
+      inv.type = 'checkbox';
+      inv.addEventListener('change', () => {
+        this.interactor.hotas.setAxisInvert(role, inv.checked);
+      });
+      const invTxt = document.createElement('span');
+      invTxt.textContent = 'Inv';
+      invLabel.append(inv, invTxt);
+
+      const bindBtn = document.createElement('button');
+      bindBtn.type = 'button';
+      bindBtn.className = 'btn-mini';
+      bindBtn.textContent = 'Bind';
+      bindBtn.addEventListener('click', () => {
+        const snap = this.interactor.hotas.getLiveUiSnapshot();
+        if (snap.capturingAxis === role) {
+          this.interactor.hotas.cancelCapture();
+        } else {
+          this.interactor.hotas.startCaptureAxis(role);
+        }
+        this.updateHotasModalUi(true);
+      });
+
+      const clrBtn = document.createElement('button');
+      clrBtn.type = 'button';
+      clrBtn.className = 'btn-mini';
+      clrBtn.textContent = '✕';
+      clrBtn.title = 'Clear binding';
+      clrBtn.addEventListener('click', () => {
+        this.interactor.hotas.clearAxis(role);
+        this.updateHotasModalUi(true);
+      });
+
+      row.append(lbl, track, tag, invLabel, bindBtn, clrBtn);
+      this.hotasAxesList.appendChild(row);
+      this.hotasAxisEls.set(role, { row, fill, tag, inv, bindBtn });
+    }
+
+    this.hotasButtonsList.innerHTML = '';
+    for (const action of HOTAS_BUTTON_ACTIONS) {
+      const row = document.createElement('div');
+      row.className = 'hotas-btn-row';
+
+      const led = document.createElement('span');
+      led.className = 'hotas-led';
+
+      const lbl = document.createElement('span');
+      lbl.className = 'hotas-row-label';
+      lbl.textContent = btnLabels[action];
+
+      const tag = document.createElement('span');
+      tag.className = 'hotas-bind-tag';
+      tag.textContent = 'Unbound';
+
+      const bindBtn = document.createElement('button');
+      bindBtn.type = 'button';
+      bindBtn.className = 'btn-mini';
+      bindBtn.textContent = 'Bind';
+      bindBtn.addEventListener('click', () => {
+        const snap = this.interactor.hotas.getLiveUiSnapshot();
+        if (snap.capturingButton === action) {
+          this.interactor.hotas.cancelCapture();
+        } else {
+          this.interactor.hotas.startCaptureButton(action);
+        }
+        this.updateHotasModalUi(true);
+      });
+
+      const clrBtn = document.createElement('button');
+      clrBtn.type = 'button';
+      clrBtn.className = 'btn-mini';
+      clrBtn.textContent = '✕';
+      clrBtn.title = 'Clear binding';
+      clrBtn.addEventListener('click', () => {
+        this.interactor.hotas.clearButton(action);
+        this.updateHotasModalUi(true);
+      });
+
+      row.append(led, lbl, tag, bindBtn, clrBtn);
+      this.hotasButtonsList.appendChild(row);
+      this.hotasBtnEls.set(action, { row, led, tag, bindBtn });
+    }
+  }
+
+  private openHotasModal(): void {
+    this.hideTooltip();
+    this.buildHotasModalUi();
+    this.interactor.hotasUiPaused = true;
+    this.interactor.clearTransientInputs();
+    this.hotasModal.classList.remove('hidden');
+    this.interactor.hotas.poll();
+    this.updateHotasModalUi(true);
+  }
+
+  private closeHotasModal(): void {
+    this.interactor.hotas.cancelCapture();
+    this.interactor.hotasUiPaused = false;
+    this.hotasModal.classList.add('hidden');
+    if (document.activeElement instanceof HTMLElement) {
+      document.activeElement.blur();
+    }
+  }
+
+  private syncHotasBadges(devices: HotasDeviceInfo[]): void {
+    const count = devices.length;
+    this.hudHotasBadge.classList.toggle('hidden', count === 0);
+    this.btnHotasMenu.classList.toggle('hotas-connected-pill', count > 0);
+    this.btnHotasCog.classList.toggle('hotas-connected-pill', count > 0);
+    this.btnHotasMenu.textContent = count > 0 ? `🎮 HOTAS (${count})` : '🎮 HOTAS';
+    this.btnHotasCog.textContent = count > 0 ? `🎮 HOTAS (${count} Connected)` : '🎮 HOTAS Setup';
+    this.hudHotasBadge.textContent = count > 1 ? `🎮 HOTAS ×${count}` : '🎮 HOTAS';
+  }
+
+  private updateHotasModalUi(force = false): void {
+    const now = performance.now();
+    if (!force && now - this.hotasUiLastUpdate < 45) return;
+    this.hotasUiLastUpdate = now;
+
+    const snap = this.interactor.hotas.getLiveUiSnapshot();
+    this.syncHotasBadges(snap.devices);
+
+    if (snap.devices.length === 0) {
+      this.hotasDevicesBox.textContent =
+        'No controller detected yet. Plug in a USB/Bluetooth HOTAS or gamepad and move any stick or press a button to wake it up.';
+    } else {
+      this.hotasDevicesBox.innerHTML = '';
+      for (const dev of snap.devices) {
+        const pill = document.createElement('span');
+        pill.className = 'hotas-device-pill';
+        const roleIcon =
+          dev.roleHint === 'throttle' ? '🎚️' : dev.roleHint === 'rudder' ? '🦶' : dev.roleHint === 'gamepad' ? '🎮' : '🕹️';
+        const nameTxt = document.createElement('span');
+        nameTxt.textContent = `${roleIcon} ${dev.id}`;
+        const meta = document.createElement('span');
+        meta.className = 'hotas-device-meta';
+        meta.textContent = `${dev.numAxes} ax · ${dev.numButtons} btn`;
+        pill.append(nameTxt, meta);
+        this.hotasDevicesBox.appendChild(pill);
+      }
+    }
+
+    const dzPct = Math.round(snap.config.deadzone * 100);
+    if (document.activeElement !== this.hotasDeadzoneSlider) {
+      this.hotasDeadzoneSlider.value = String(dzPct);
+    }
+    this.hotasDeadzoneVal.textContent = `${dzPct}%`;
+    this.hotasPovHat.checked = snap.config.enablePovHat;
+
+    const multi = snap.devices.length > 1;
+    const devLabel = (key: string): string => {
+      if (!multi) return '';
+      const idx = snap.devices.findIndex((d) => d.deviceKey === key);
+      return idx >= 0 ? `D${idx + 1}·` : '?·';
+    };
+
+    for (const role of HOTAS_AXIS_ROLES) {
+      const els = this.hotasAxisEls.get(role);
+      if (!els) continue;
+      const binding = snap.config.axes[role];
+      const capturing = snap.capturingAxis === role;
+      els.row.classList.toggle('hotas-capturing', capturing);
+      els.bindBtn.textContent = capturing ? 'Cancel' : 'Bind';
+      els.tag.textContent = capturing
+        ? 'Move axis…'
+        : binding
+        ? `${devLabel(binding.deviceKey)}Ax ${binding.axisIndex}`
+        : 'Unbound';
+      els.inv.checked = Boolean(binding?.invert);
+      els.inv.disabled = !binding;
+
+      const v = snap.axisValues[role];
+      if (role === 'throttle') {
+        els.fill.style.left = '0%';
+        els.fill.style.width = v !== null ? `${(v * 100).toFixed(1)}%` : '0%';
+      } else if (v === null) {
+        els.fill.style.left = '50%';
+        els.fill.style.width = '0%';
+      } else if (v >= 0) {
+        els.fill.style.left = '50%';
+        els.fill.style.width = `${(v * 50).toFixed(1)}%`;
+      } else {
+        const w = -v * 50;
+        els.fill.style.left = `${(50 - w).toFixed(1)}%`;
+        els.fill.style.width = `${w.toFixed(1)}%`;
+      }
+    }
+
+    for (const action of HOTAS_BUTTON_ACTIONS) {
+      const els = this.hotasBtnEls.get(action);
+      if (!els) continue;
+      const binding = snap.config.buttons[action];
+      const capturing = snap.capturingButton === action;
+      els.row.classList.toggle('hotas-capturing', capturing);
+      els.bindBtn.textContent = capturing ? 'Cancel' : 'Bind';
+      els.tag.textContent = capturing
+        ? 'Press btn…'
+        : binding
+        ? `${devLabel(binding.deviceKey)}Btn ${binding.buttonIndex}`
+        : 'Unbound';
+      els.led.classList.toggle('on', snap.buttonPressed[action]);
+    }
+
+    if (snap.capturingAxis) {
+      this.hotasFooterStatus.innerHTML = '🟡 <strong>Waiting for axis movement…</strong> Move any stick, throttle, or pedal (or press <strong>Esc</strong> to cancel).';
+    } else if (snap.capturingButton) {
+      this.hotasFooterStatus.innerHTML = '🟡 <strong>Waiting for button press…</strong> Press any controller button (or press <strong>Esc</strong> to cancel).';
+    } else {
+      this.hotasFooterStatus.innerHTML = 'Settings save automatically to this browser. Click <strong>Bind</strong>, then move an axis or press a button.';
     }
   }
 
@@ -4820,9 +5171,14 @@ class FszoomApp {
     if (!aborted) {
       if (isHogArrival) {
         this.audio.playImprobabilityJump();
-        this.triggerImprobabilityWhaleDrop(false);
-        this.fallbackBannerText = `🐋 Arrived at ${dest.name}! Wait... what is THAT falling?!`;
-        this.fallbackBannerTimer = 5.0;
+        if (Math.random() < 0.1) {
+          this.triggerImprobabilityWhaleDrop(false);
+          this.fallbackBannerText = `🐋 Arrived at ${dest.name}! Wait... what is THAT falling?!`;
+          this.fallbackBannerTimer = 5.0;
+        } else {
+          this.fallbackBannerText = `✨ Normality restored at ${dest.name}!`;
+          this.fallbackBannerTimer = 4.0;
+        }
       } else {
         this.audio.playGateChime(4, true);
         this.speakTravelVoice(`Arrived at ${dest.name}.`);
@@ -4951,6 +5307,7 @@ class FszoomApp {
     }
 
     this.world.resetGroundSample();
+    this.interactor.hotas.resetThrottleLatch();
     this.skyCourse.resetRace();
     this.specialOps.resetOpsState();
     this.bushfire.setAircraftCapacity(this.settings.aircraftId, this.isSupermanActive());
@@ -5043,6 +5400,18 @@ class FszoomApp {
 
     const cfg = AIRCRAFT_CONFIGS[this.settings.aircraftId];
     const micLevel = this.voiceMic.update(dt);
+
+    // Keep Web Gamepad API polled even on the Hangar / HOTAS Setup modal so plug-in & live axis bars work immediately!
+    if (!this.hotasModal.classList.contains('hidden')) {
+      this.interactor.hotas.poll();
+      this.updateHotasModalUi(false);
+    } else if (
+      !this.menuModal.classList.contains('hidden') ||
+      !this.pathwayBuilderModal.classList.contains('hidden') ||
+      !this.helpModal.classList.contains('hidden')
+    ) {
+      this.interactor.hotas.poll();
+    }
 
     try {
       // Lock Quest 2 VR viewpoint cleanly into the pilot's seat (auto-calibrate + seated tether!)
@@ -5355,7 +5724,8 @@ class FszoomApp {
           const dropHeld =
             this.interactor.isKeyHeld('KeyZ') ||
             (this.settings.flightMode !== 'arms_out' && this.interactor.isKeyHeld('Space')) ||
-            this.vrFireDropHeld;
+            this.vrFireDropHeld ||
+            this.interactor.isHotasWaterDropHeld();
           this.lastFireTel = this.bushfire.update(
             dt,
             this.physics.state.position,

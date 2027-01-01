@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { AircraftConfig, ControlInputs, FlightMode, FlightState, InteractiveControl, ScenicCamMode } from '../types';
 import { ArmsOutInput, SupermanPose } from '../physics/FlightDynamics';
+import { HotasButtonAction, HotasFrameOutput, HotasManager } from './HotasManager';
 
 interface GrabSession {
   control: InteractiveControl;
@@ -18,6 +19,26 @@ export type DesktopCameraPreset = 'pilot' | 'left' | 'center' | 'right';
 
 export class CockpitInteractor {
   public readonly xrRig = new THREE.Group();
+  public readonly hotas = new HotasManager();
+  public hotasUiPaused = false;
+  public onHotasAction?: (action: HotasButtonAction) => void;
+  public lastHotasOutput: HotasFrameOutput = {
+    connected: false,
+    deviceCount: 0,
+    primaryName: '',
+    hasStickInput: false,
+    pitch: 0,
+    roll: 0,
+    yaw: 0,
+    throttleValue: null,
+    throttleRaw: null,
+    throttleDelta: 0,
+    lookX: 0,
+    lookY: 0,
+    waterDropHeld: false,
+    boostHeld: false,
+    actionsTriggered: []
+  };
   public hoveredControl: InteractiveControl | null = null;
   public activeStatusHint = '';
 
@@ -1289,6 +1310,10 @@ export class CockpitInteractor {
     this.camera.rotation.x = this.lookPitch;
   }
 
+  public isHotasWaterDropHeld(): boolean {
+    return !this.hotasUiPaused && this.lastHotasOutput.waterDropHeld;
+  }
+
   public update(
     dt: number,
     mode: FlightMode,
@@ -1303,6 +1328,50 @@ export class CockpitInteractor {
     this.currentMode = mode;
     const inVr = this.renderer.xr.isPresenting;
     this.superTravelActive = false;
+
+    const rawHotasOut = this.hotas.poll();
+    this.lastHotasOutput = rawHotasOut;
+    const applyHotas = !this.hotasUiPaused && !this.hotas.isCapturing();
+    const hotasOut: HotasFrameOutput = applyHotas
+      ? rawHotasOut
+      : {
+          ...rawHotasOut,
+          hasStickInput: false,
+          pitch: 0,
+          roll: 0,
+          yaw: 0,
+          throttleValue: null,
+          throttleRaw: null,
+          throttleDelta: 0,
+          lookX: 0,
+          lookY: 0,
+          waterDropHeld: false,
+          boostHeld: false,
+          actionsTriggered: []
+        };
+
+    // Handle one-shot HOTAS button actions
+    for (const action of hotasOut.actionsTriggered) {
+      if (action === 'gear' && config.hasRetractableGear) {
+        controls.gearDown = !controls.gearDown;
+        this.onControlClickAudio?.('servo');
+      } else if (action === 'flapsDown') {
+        controls.flaps = Math.min(3, controls.flaps + 1);
+        this.onControlClickAudio?.('servo');
+      } else if (action === 'flapsUp') {
+        controls.flaps = Math.max(0, controls.flaps - 1);
+        this.onControlClickAudio?.('servo');
+      } else if (action === 'airbrake' && config.hasAirbrake) {
+        controls.airbrake = !controls.airbrake;
+        this.onControlClickAudio?.('servo');
+      } else if (action === 'centerView') {
+        this.setDesktopCameraPreset('pilot', config.id);
+        this.targetLookYaw = 0;
+        this.targetLookPitch = 0;
+      } else {
+        this.onHotasAction?.(action);
+      }
+    }
 
     this.supermanActiveDesktop = supermanMode && !inVr;
     const nextDesktopSuperman =
@@ -1350,6 +1419,25 @@ export class CockpitInteractor {
       if (this.consumeOneShotKey('Digit2')) this.setDesktopCameraPreset('left', config.id);
       if (this.consumeOneShotKey('Digit3')) this.setDesktopCameraPreset('center', config.id);
       if (this.consumeOneShotKey('Digit4')) this.setDesktopCameraPreset('right', config.id);
+
+      // HOTAS POV hat / camera look axes
+      if (Math.abs(hotasOut.lookX) > 0.05 || Math.abs(hotasOut.lookY) > 0.05) {
+        if (this.desktopSupermanActive) {
+          this.pendingSteerYaw -= hotasOut.lookX * dt * 2.1;
+          this.pendingSteerPitch += hotasOut.lookY * dt * 1.6;
+        } else {
+          this.targetLookYaw = THREE.MathUtils.clamp(
+            this.targetLookYaw - hotasOut.lookX * dt * 2.1,
+            -Math.PI * 0.88,
+            Math.PI * 0.88
+          );
+          this.targetLookPitch = THREE.MathUtils.clamp(
+            this.targetLookPitch + hotasOut.lookY * dt * 1.5,
+            -1.05,
+            1.15
+          );
+        }
+      }
 
       const camLerp = 1 - Math.exp(-dt * 9);
       if (this.scenicCamMode === 'wingman' && !this.desktopSupermanActive) {
@@ -1569,8 +1657,8 @@ export class CockpitInteractor {
         this.activeStatusHint = '';
       }
       const arms = supermanMode
-        ? this.computeSupermanInput(dt, inVr, micThrottle, micEnabled, pureMapView)
-        : this.computeArmsOutInput(dt, inVr, micThrottle, micEnabled);
+        ? this.computeSupermanInput(dt, inVr, micThrottle, micEnabled, pureMapView, hotasOut)
+        : this.computeArmsOutInput(dt, inVr, micThrottle, micEnabled, hotasOut);
       if (inSupermanVr && arms.superman) {
         const boostActive = arms.superman.boostNorm > 0.65;
         const orbHex =
@@ -1709,14 +1797,17 @@ export class CockpitInteractor {
       (this.keysPressed.has('KeyE') ? 1 : 0) - (this.keysPressed.has('KeyQ') ? 1 : 0);
 
     if (!stickGrabbed) {
-      const targetPitch = kbPitch !== 0 ? kbPitch : vrThumbPitch;
-      const targetRoll = kbRoll !== 0 ? kbRoll : vrThumbRoll;
+      const targetPitch =
+        kbPitch !== 0 ? kbPitch : Math.abs(hotasOut.pitch) > 0 ? hotasOut.pitch : vrThumbPitch;
+      const targetRoll =
+        kbRoll !== 0 ? kbRoll : Math.abs(hotasOut.roll) > 0 ? hotasOut.roll : vrThumbRoll;
       const stickAlpha = 1 - Math.exp(-dt * 16);
       controls.pitch = THREE.MathUtils.lerp(controls.pitch, targetPitch, stickAlpha);
       controls.roll = THREE.MathUtils.lerp(controls.roll, targetRoll, stickAlpha);
     }
 
-    const targetYaw = kbYaw !== 0 ? kbYaw : vrThumbYaw;
+    const targetYaw =
+      kbYaw !== 0 ? kbYaw : Math.abs(hotasOut.yaw) > 0 ? hotasOut.yaw : vrThumbYaw;
     controls.yaw = THREE.MathUtils.lerp(controls.yaw, targetYaw, 1 - Math.exp(-dt * 10));
 
     const thrUp =
@@ -1726,6 +1817,13 @@ export class CockpitInteractor {
     const thrDown = this.keysPressed.has('KeyF') || this.keysPressed.has('ControlLeft');
     if (thrUp) controls.throttle = Math.min(1, controls.throttle + dt * 0.55);
     if (thrDown) controls.throttle = Math.max(0, controls.throttle - dt * 0.55);
+    if (!thrUp && !thrDown && !this.activeGrabs.has(0)) {
+      if (hotasOut.throttleValue !== null) {
+        controls.throttle = hotasOut.throttleValue;
+      } else if (Math.abs(hotasOut.throttleDelta) > 0.08) {
+        controls.throttle = THREE.MathUtils.clamp(controls.throttle + hotasOut.throttleDelta * dt * 0.55, 0, 1);
+      }
+    }
     if (Math.abs(vrThumbThrottleDelta) > 0.15 && !this.activeGrabs.has(0)) {
       controls.throttle = THREE.MathUtils.clamp(controls.throttle + vrThumbThrottleDelta * dt * 0.5, 0, 1);
     }
@@ -1894,7 +1992,8 @@ export class CockpitInteractor {
     dt: number,
     inVr: boolean,
     micThrottle: number,
-    micEnabled: boolean
+    micEnabled: boolean,
+    hotasOut?: HotasFrameOutput
   ): ArmsOutInput {
     let pitch = 0;
     let roll = 0;
@@ -1953,11 +2052,13 @@ export class CockpitInteractor {
       const kbYaw =
         (this.keysPressed.has('KeyE') ? 1 : 0) - (this.keysPressed.has('KeyQ') ? 1 : 0);
 
-      pitch = kbPitch;
-      roll = kbRoll;
-      yaw = kbYaw;
-      if (this.keysPressed.has('Space') || this.keysPressed.has('ShiftLeft')) {
+      pitch = kbPitch !== 0 ? kbPitch : (hotasOut?.pitch ?? 0);
+      roll = kbRoll !== 0 ? kbRoll : (hotasOut?.roll ?? 0);
+      yaw = kbYaw !== 0 ? kbYaw : (hotasOut?.yaw ?? 0);
+      if (this.keysPressed.has('Space') || this.keysPressed.has('ShiftLeft') || hotasOut?.boostHeld) {
         manualBoost = 1;
+      } else if (hotasOut && hotasOut.throttleRaw !== null) {
+        manualBoost = hotasOut.throttleRaw;
       }
     }
 
@@ -1976,7 +2077,8 @@ export class CockpitInteractor {
     inVr: boolean,
     micThrottle: number,
     micEnabled: boolean,
-    pureMapView = false
+    pureMapView = false,
+    hotasOut?: HotasFrameOutput
   ): ArmsOutInput {
     const SUPERMAN_CRUISE_MPS = 1000 / 3.6;
     const SUPERMAN_BOOST_BASE_MPS = 2000 / 3.6;
@@ -2190,21 +2292,30 @@ export class CockpitInteractor {
       const shiftHeld = this.keysPressed.has('ShiftLeft') || this.keysPressed.has('ShiftRight');
       const ctrlHeld = this.keysPressed.has('ControlLeft') || this.keysPressed.has('ControlRight');
       const spaceHeld = this.keysPressed.has('Space');
+      const hotasThrRaw = hotasOut?.connected ? hotasOut.throttleRaw : null;
+      const hotasFlying =
+        Boolean(hotasOut?.connected) &&
+        ((hotasThrRaw !== null && hotasThrRaw > 0.12) || Boolean(hotasOut?.boostHeld));
       const isFlying =
-        mouseCruise || mouseBoost || shiftHeld || this.desktopCruiseLocked || (micEnabled && micBoost > 0.15);
+        mouseCruise || mouseBoost || shiftHeld || this.desktopCruiseLocked || (micEnabled && micBoost > 0.15) || hotasFlying;
 
       if (!isFlying) {
         this.supermanBoostHoldSec = 0;
         pose = 'hover';
         targetSpeedMps = 0;
+        const hPitch = hotasOut?.connected ? hotasOut.pitch : 0;
+        const hRoll = hotasOut?.connected ? hotasOut.roll : 0;
+        const hYaw = hotasOut?.connected ? hotasOut.yaw : 0;
         hoverClimbMps = (this.keysPressed.has('KeyR') ? 22 : 0) - (this.keysPressed.has('KeyF') ? 22 : 0);
-        // A/D and Left/Right turn around smoothly while hovering; Q/E strafe sideways
+        // A/D and Left/Right (or HOTAS stick) turn around smoothly while hovering; Q/E strafe sideways
         hoverTurnRate =
           (this.keysPressed.has('KeyD') || this.keysPressed.has('ArrowRight') ? 1 : 0) -
-          (this.keysPressed.has('KeyA') || this.keysPressed.has('ArrowLeft') ? 1 : 0);
+          (this.keysPressed.has('KeyA') || this.keysPressed.has('ArrowLeft') ? 1 : 0) +
+          (Math.abs(hRoll) > 0.05 ? hRoll : hYaw);
         hoverDriftForwardMps =
           (this.keysPressed.has('KeyW') || this.keysPressed.has('ArrowUp') ? 22 : 0) -
-          (this.keysPressed.has('KeyS') || this.keysPressed.has('ArrowDown') ? 22 : 0);
+          (this.keysPressed.has('KeyS') || this.keysPressed.has('ArrowDown') ? 22 : 0) -
+          hPitch * 26;
         hoverDriftRightMps =
           (this.keysPressed.has('KeyE') ? 22 : 0) - (this.keysPressed.has('KeyQ') ? 22 : 0);
       } else {
@@ -2218,18 +2329,45 @@ export class CockpitInteractor {
         const kbYaw =
           (this.keysPressed.has('KeyE') ? 1 : 0) - (this.keysPressed.has('KeyQ') ? 1 : 0);
 
-        pitch = kbPitch;
-        roll = kbRoll !== 0 ? kbRoll : kbYaw;
-        yaw = kbYaw;
+        const hPitch = hotasOut?.connected ? hotasOut.pitch : 0;
+        const hRoll = hotasOut?.connected ? hotasOut.roll : 0;
+        const hYaw = hotasOut?.connected ? hotasOut.yaw : 0;
+
+        pitch = kbPitch !== 0 ? kbPitch : hPitch;
+        roll = kbRoll !== 0 ? kbRoll : hRoll !== 0 ? hRoll : kbYaw !== 0 ? kbYaw : hYaw;
+        yaw = kbYaw !== 0 ? kbYaw : hYaw;
+        if (hotasOut?.connected && (Math.abs(hRoll) > 0.02 || Math.abs(hYaw) > 0.02 || Math.abs(hPitch) > 0.02)) {
+          steerDeltaYaw -= hRoll * dt * 1.9 + hYaw * dt * 1.4;
+          steerDeltaPitch += hPitch * dt * 1.5;
+        }
         this._aimDir.set(0, 0, -1);
 
+        const hotasBoost = Boolean(hotasOut?.boostHeld) || (hotasThrRaw !== null && hotasThrRaw > 0.85);
         const boostHeld =
           mouseBoost ||
           (mouseCruise && (ctrlHeld || spaceHeld)) ||
           (shiftHeld && (ctrlHeld || spaceHeld)) ||
-          (this.desktopCruiseLocked && (ctrlHeld || spaceHeld));
-        boostNorm = boostHeld ? 1 : micBoost;
-        targetSpeedMps = computeRampedBoostMps(boostNorm > 0.65, boostNorm);
+          (this.desktopCruiseLocked && (ctrlHeld || spaceHeld)) ||
+          hotasBoost;
+        if (boostHeld) {
+          boostNorm = 1;
+          targetSpeedMps = computeRampedBoostMps(true, 1);
+        } else if (
+          hotasThrRaw !== null &&
+          hotasThrRaw > 0.12 &&
+          !mouseCruise &&
+          !shiftHeld &&
+          !this.desktopCruiseLocked &&
+          !(micEnabled && micBoost > 0.15)
+        ) {
+          const cruiseFrac = THREE.MathUtils.clamp((hotasThrRaw - 0.12) / (0.85 - 0.12), 0, 1);
+          boostNorm = micBoost;
+          this.supermanBoostHoldSec = Math.max(0, this.supermanBoostHoldSec - dt * 5.0);
+          targetSpeedMps = THREE.MathUtils.lerp(180 / 3.6, SUPERMAN_CRUISE_MPS, cruiseFrac);
+        } else {
+          boostNorm = micBoost;
+          targetSpeedMps = computeRampedBoostMps(boostNorm > 0.65, boostNorm);
+        }
       }
       this.lastBoostActive = pose === 'superman' && boostNorm > 0.65;
     }

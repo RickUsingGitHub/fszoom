@@ -20,86 +20,24 @@ interface DebrisParticle {
   active: boolean;
 }
 
-const WHALE_THOUGHT_SCHEDULE: Array<{ frac: number; bubble: string; spoken: string }> = [
+const WHALE_THOUGHT_SCHEDULE: Array<{ frac: number; spoken: string }> = [
   {
-    frac: 0.03,
-    bubble: "Ah...! What's happening?!\nWho am I?",
+    frac: 0.02,
     spoken: "Ah! What's happening? Who am I?"
   },
   {
-    frac: 0.24,
-    bubble: "Whoa! Rushing air!\nLet's call it... WIND!",
+    frac: 0.22,
     spoken: "Whoa! What's that rushing sound? Let's call it... wind!"
   },
   {
     frac: 0.63,
-    bubble: 'Ooh! A big round thing!\nGROUND! Will it be friends?',
-    spoken: 'Ooh, a big round thing! Ground! I wonder if it will be friends with me?'
+    spoken: 'Ooh! A big round thing! Ground! Will it be friends with me?'
   },
   {
-    frac: 0.90,
-    bubble: 'HELLO GROUND!!',
+    frac: 0.89,
     spoken: 'Hello ground!'
   }
 ];
-
-function createThoughtBubbleCanvas(): {
-  canvas: HTMLCanvasElement;
-  ctx: CanvasRenderingContext2D;
-  tex: THREE.CanvasTexture;
-} {
-  const canvas = document.createElement('canvas');
-  canvas.width = 512;
-  canvas.height = 192;
-  const ctx = canvas.getContext('2d')!;
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return { canvas, ctx, tex };
-}
-
-function drawThoughtBubble(
-  ctx: CanvasRenderingContext2D,
-  tex: THREE.CanvasTexture,
-  text: string,
-  accent = '#0ea5e9',
-  bg = 'rgba(248, 250, 252, 0.96)',
-  fg = '#0f172a'
-): void {
-  const W = ctx.canvas.width;
-  const H = ctx.canvas.height;
-  ctx.clearRect(0, 0, W, H);
-
-  // Cloud-pill comic bubble
-  ctx.fillStyle = bg;
-  ctx.strokeStyle = accent;
-  ctx.lineWidth = 7;
-  ctx.beginPath();
-  ctx.roundRect(16, 12, W - 32, H - 56, 46);
-  ctx.fill();
-  ctx.stroke();
-
-  // Thought tail dots
-  ctx.fillStyle = bg;
-  ctx.beginPath();
-  ctx.arc(W * 0.44, H - 30, 12, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.stroke();
-  ctx.beginPath();
-  ctx.arc(W * 0.40, H - 10, 7, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.stroke();
-
-  ctx.fillStyle = fg;
-  ctx.font = 'bold 28px "Segoe UI", system-ui, sans-serif';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  const lines = text.split('\n');
-  const startY = lines.length === 1 ? (H - 36) / 2 : (H - 36) / 2 - 19;
-  lines.forEach((line, i) => {
-    ctx.fillText(line, W / 2, startY + i * 38, W - 72);
-  });
-  tex.needsUpdate = true;
-}
 
 function createWhaleCraterTexture(): THREE.CanvasTexture {
   const size = 512;
@@ -210,14 +148,9 @@ export class ImprobabilityEventManager {
 
   private readonly whaleGroup = new THREE.Group();
   private readonly whaleTailPivot = new THREE.Group();
-  private readonly whaleBubble: THREE.Sprite;
-  private readonly whaleBubbleCtx: CanvasRenderingContext2D;
-  private readonly whaleBubbleTex: THREE.CanvasTexture;
   private readonly blowholeMist: THREE.Sprite;
 
   private readonly potGroup = new THREE.Group();
-  private readonly potBubble: THREE.Sprite;
-  private readonly potBubbleTex: THREE.CanvasTexture;
 
   private readonly shockwaveRing: THREE.Mesh;
   private readonly shockwaveMat: THREE.MeshBasicMaterial;
@@ -260,20 +193,6 @@ export class ImprobabilityEventManager {
     this.whaleGroup.visible = false;
     this.root.add(this.whaleGroup);
 
-    const wBub = createThoughtBubbleCanvas();
-    this.whaleBubbleCtx = wBub.ctx;
-    this.whaleBubbleTex = wBub.tex;
-    this.whaleBubble = new THREE.Sprite(
-      new THREE.SpriteMaterial({
-        map: this.whaleBubbleTex,
-        transparent: true,
-        depthWrite: false
-      })
-    );
-    this.whaleBubble.scale.set(22, 8.25, 1);
-    this.whaleBubble.visible = false;
-    this.root.add(this.whaleBubble);
-
     const mistCanvas = document.createElement('canvas');
     mistCanvas.width = 64;
     mistCanvas.height = 64;
@@ -294,20 +213,6 @@ export class ImprobabilityEventManager {
     this.buildPetuniaPotMesh();
     this.potGroup.visible = false;
     this.root.add(this.potGroup);
-
-    const pBub = createThoughtBubbleCanvas();
-    this.potBubbleTex = pBub.tex;
-    drawThoughtBubble(pBub.ctx, pBub.tex, 'Oh no, not again.', '#d946ef', 'rgba(253,244,255,0.96)', '#4a044e');
-    this.potBubble = new THREE.Sprite(
-      new THREE.SpriteMaterial({
-        map: this.potBubbleTex,
-        transparent: true,
-        depthWrite: false
-      })
-    );
-    this.potBubble.scale.set(14, 5.25, 1);
-    this.potBubble.visible = false;
-    this.root.add(this.potBubble);
 
     // Expanding shockwave ring
     const ringGeo = new THREE.RingGeometry(4.5, 6.2, 48);
@@ -395,7 +300,7 @@ export class ImprobabilityEventManager {
     this.whaleTailPivot.add(peduncle, flukeL, flukeR);
 
     this.whaleGroup.add(head, headBrow, jaw, torso, belly, this.whaleTailPivot);
-    this.whaleGroup.scale.setScalar(1.35);
+    this.whaleGroup.scale.setScalar(1.65);
   }
 
   private buildPetuniaPotMesh(): void {
@@ -431,6 +336,7 @@ export class ImprobabilityEventManager {
       bud.position.set(Math.cos(a) * 0.44, 1.38 + (i % 2) * 0.14, Math.sin(a) * 0.44);
       this.potGroup.add(petal, bud);
     }
+    this.potGroup.scale.setScalar(1.35);
   }
 
   private buildDebrisPool(): void {
@@ -507,7 +413,7 @@ export class ImprobabilityEventManager {
     const right = new THREE.Vector3(-fwd.z, 0, fwd.x);
 
     const isLowG = body === 'moon' || body === 'enceladus' || body === 'europa';
-    const T = isLowG ? 12.2 : 11.5;
+    const T = isLowG ? 10.2 : 9.5;
     this.plannedFallSec = T;
 
     // Predict where the Heart of Gold will be at impact time t = T at its normal unchanged speed/heading!
@@ -515,13 +421,13 @@ export class ImprobabilityEventManager {
     const predShipZ = shipPos.z + shipVel.z * T;
     const predShipY = shipPos.y + THREE.MathUtils.clamp(shipVel.y, -15, 15) * T;
 
-    // Spawn whale visibly well out in front of the bow at t = 0 (never on or under the nose!)
-    const spawnLeadM = THREE.MathUtils.clamp(160 + shipSpeedH * 0.55, 160, 420);
+    // Spawn whale high up in the upper-front sky (clearly visible far ahead of the bow!)
+    const spawnLeadM = THREE.MathUtils.clamp(340 + shipSpeedH * 0.75, 340, 650);
 
     // Two-pass ground & clear forward downward viewing angle lead so impact happens dead ahead in panoramic view!
-    const g0 = sampleGroundY(predShipX + fwd.x * 260, predShipZ + fwd.z * 260);
+    const g0 = sampleGroundY(predShipX + fwd.x * 380, predShipZ + fwd.z * 380);
     const predAgl = Math.max(75, predShipY - g0);
-    const impactLeadM = Math.max(spawnLeadM + 80, THREE.MathUtils.clamp(predAgl * 3.3, 240, 1100));
+    const impactLeadM = Math.max(spawnLeadM + 100, THREE.MathUtils.clamp(predAgl * 3.3, 360, 1250));
     const impactX = predShipX + fwd.x * impactLeadM;
     const impactZ = predShipZ + fwd.z * impactLeadM;
     const impactGroundY = sampleGroundY(impactX, impactZ);
@@ -529,24 +435,24 @@ export class ImprobabilityEventManager {
 
     const spawnX = shipPos.x + fwd.x * spawnLeadM;
     const spawnZ = shipPos.z + fwd.z * spawnLeadM;
-    const spawnY = Math.max(shipPos.y + 42, impactGroundY + 145);
+    const spawnY = Math.max(shipPos.y + 320, impactGroundY + 550);
 
     this.whalePos.set(spawnX, spawnY, spawnZ);
-    this.whaleVel.set((impactX - spawnX) / T, -2.0, (impactZ - spawnZ) / T);
+    this.whaleVel.set((impactX - spawnX) / T, -12.0, (impactZ - spawnZ) / T);
     this.whaleGroundY = impactGroundY;
 
     // Exact vertical gravity so impact occurs cleanly at t = T right at (impactX, impactGroundY, impactZ)
-    const fallH = Math.max(40, spawnY - (impactGroundY + 1.8));
-    this.gEff = Math.max(1.5, (2 * (fallH - 2.0 * T)) / (T * T));
+    const fallH = Math.max(80, spawnY - (impactGroundY + 1.8));
+    this.gEff = Math.max(4.0, (2 * (fallH - 12.0 * T)) / (T * T));
 
-    // Bowl of Petunias spawns 10m right and hits ~0.35s after the whale right beside the crater
+    // Bowl of Petunias spawns 14m right & 18m higher and hits ~0.35s after the whale right beside the crater
     const potT = T + 0.35;
-    const potSpawnX = spawnX + right.x * 10;
-    const potSpawnZ = spawnZ + right.z * 10;
-    const potTargetX = impactX + right.x * 16;
-    const potTargetZ = impactZ + right.z * 16;
-    this.potPos.set(potSpawnX, spawnY + 8, potSpawnZ);
-    this.potVel.set((potTargetX - potSpawnX) / potT, 1.2, (potTargetZ - potSpawnZ) / potT);
+    const potSpawnX = spawnX + right.x * 14;
+    const potSpawnZ = spawnZ + right.z * 14;
+    const potTargetX = impactX + right.x * 18;
+    const potTargetZ = impactZ + right.z * 18;
+    this.potPos.set(potSpawnX, spawnY + 18, potSpawnZ);
+    this.potVel.set((potTargetX - potSpawnX) / potT, -8.5, (potTargetZ - potSpawnZ) / potT);
     this.potGroundY = sampleGroundY(potTargetX, potTargetZ);
 
     this.active = true;
@@ -559,18 +465,9 @@ export class ImprobabilityEventManager {
     this.whaleGroup.position.copy(this.whalePos);
     this.whaleGroup.rotation.set(0.15, Math.atan2(fwd.x, fwd.z), 0.1);
     this.whaleGroup.visible = true;
-    this.whaleBubble.visible = true;
 
     this.potGroup.position.copy(this.potPos);
     this.potGroup.visible = true;
-    this.potBubble.visible = true;
-
-    drawThoughtBubble(
-      this.whaleBubbleCtx,
-      this.whaleBubbleTex,
-      WHALE_THOUGHT_SCHEDULE[0].bubble,
-      '#0284c7'
-    );
     return T;
   }
 
@@ -647,7 +544,6 @@ export class ImprobabilityEventManager {
   private impactWhale(): void {
     this.whaleLanded = true;
     this.whaleGroup.visible = false;
-    this.whaleBubble.visible = false;
     this.impactPos.copy(this.whalePos);
     this.impactPos.y = this.whaleGroundY;
 
@@ -676,7 +572,6 @@ export class ImprobabilityEventManager {
     const s = this.impactScale;
     this.potLanded = true;
     this.potGroup.visible = false;
-    this.potBubble.visible = false;
     const pImpact = new THREE.Vector3(this.potPos.x, this.potGroundY, this.potPos.z);
     this.spawnCraterDecal(pImpact.x, pImpact.y, pImpact.z, 4.2 * s, true);
     this.emitParticles(pImpact, 'pot', 18, 4 * s, 14 * s, 8 * s, 22 * s, 0.45 * s, 0.95 * s, 2.8, 4.8);
@@ -685,7 +580,7 @@ export class ImprobabilityEventManager {
 
   public update(
     dt: number,
-    cameraPos: THREE.Vector3,
+    _cameraPos: THREE.Vector3,
     sampleGroundY: (x: number, z: number) => number
   ): ImprobabilityEventUpdate {
     const out: ImprobabilityEventUpdate = {
@@ -714,21 +609,10 @@ export class ImprobabilityEventManager {
         this.whaleTailPivot.rotation.x = Math.sin(this.elapsed * 14.0) * 0.52;
         this.blowholeMist.scale.setScalar(3.5 + Math.sin(this.elapsed * 8.0) * 1.4);
 
-        const wDist = this.whalePos.distanceTo(cameraPos);
-        const wBubW = THREE.MathUtils.clamp(wDist * 0.16, 16, 95);
-        this.whaleBubble.scale.set(wBubW, wBubW * 0.375, 1);
-        this.whaleBubble.position.set(this.whalePos.x, this.whalePos.y + Math.max(10, wBubW * 0.32), this.whalePos.z);
-
         for (let i = WHALE_THOUGHT_SCHEDULE.length - 1; i >= 0; i--) {
           if (frac >= WHALE_THOUGHT_SCHEDULE[i].frac) {
             if (i > this.whaleThoughtIdx) {
               this.whaleThoughtIdx = i;
-              drawThoughtBubble(
-                this.whaleBubbleCtx,
-                this.whaleBubbleTex,
-                WHALE_THOUGHT_SCHEDULE[i].bubble,
-                i >= 2 ? '#ea580c' : '#0284c7'
-              );
               out.whaleSpokenLine = WHALE_THOUGHT_SCHEDULE[i].spoken;
             }
             break;
@@ -749,10 +633,6 @@ export class ImprobabilityEventManager {
         this.potGroup.position.copy(this.potPos);
         this.potGroup.rotation.x += clampedDt * 3.8;
         this.potGroup.rotation.z += clampedDt * 2.7;
-        const pDist = this.potPos.distanceTo(cameraPos);
-        const pBubW = THREE.MathUtils.clamp(pDist * 0.11, 12, 62);
-        this.potBubble.scale.set(pBubW, pBubW * 0.375, 1);
-        this.potBubble.position.set(this.potPos.x, this.potPos.y + Math.max(5.5, pBubW * 0.3), this.potPos.z);
 
         if (!this.potSpoke && frac >= 0.50) {
           this.potSpoke = true;
@@ -840,9 +720,7 @@ export class ImprobabilityEventManager {
     this.whaleLanded = false;
     this.potLanded = false;
     this.whaleGroup.visible = false;
-    this.whaleBubble.visible = false;
     this.potGroup.visible = false;
-    this.potBubble.visible = false;
     this.shockwaveRing.visible = false;
     this.shockwaveAge = -1;
     this.cameraShake = 0;
@@ -861,8 +739,6 @@ export class ImprobabilityEventManager {
 
   public dispose(): void {
     this.clear();
-    this.whaleBubbleTex.dispose();
-    this.potBubbleTex.dispose();
     this.craterTex.dispose();
     this.petuniaSplatTex.dispose();
     this.shockwaveRing.geometry.dispose();

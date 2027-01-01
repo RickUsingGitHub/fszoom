@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
-    <title>Fszoom v2.2.5 — Flight Simulator Zoom (VR &amp; Desktop)</title>
+    <title>Fszoom v3.4.0 — Flight Simulator Zoom (VR &amp; Desktop)</title>
     <link
       rel="icon"
       type="image/svg+xml"
@@ -46,12 +46,13 @@
       <div id="hud-drawer-body" class="hud-drawer-body hidden">
         <div class="hud-card hud-telemetry">
         <div class="hud-title-row">
-          <span id="hud-version-badge" class="badge badge-muted">v2.2.5</span>
+          <span id="hud-version-badge" class="badge badge-muted">v3.4.0</span>
           <span id="hud-aircraft-name" class="badge">CESSNA 172</span>
           <span id="hud-mode-badge" class="badge badge-accent">COCKPIT · FORGIVING</span>
           <span id="hud-scenery-badge" class="badge badge-muted">PROCEDURAL BAY</span>
           <span id="hud-env-badge" class="badge badge-muted">LIVE WEATHER</span>
           <span id="hud-traffic-badge" class="badge badge-muted">AIR TRAFFIC</span>
+          <span id="hud-hotas-badge" class="badge badge-hotas hidden">🎮 HOTAS</span>
         </div>
         <div class="telemetry-grid">
           <div class="tel-item"><span class="tel-label">IAS</span><span id="hud-ias" class="tel-val">0 km/h</span></div>
@@ -266,6 +267,7 @@
           <div class="cog-divider"></div>
 
           <div class="cog-actions">
+            <button id="btn-hotas-cog" class="btn-ghost cog-btn" type="button" data-tip="Configure physical USB/Bluetooth HOTAS joysticks, throttles, rudder pedals &amp; gamepads">🎮 HOTAS Setup</button>
             <button id="btn-enter-vr" class="btn-vr cog-btn" type="button">Enter Quest 2 VR</button>
             <div class="cog-btn-pair">
               <button id="btn-recenter" class="btn-ghost cog-btn" type="button" data-tip="Respawn at launch point">↺ Reset</button>
@@ -314,7 +316,7 @@
       <div class="modal-shell">
         <header class="modal-header">
           <div class="header-title-wrap">
-            <h1>Fszoom <span id="app-version-label" class="ver-tag">v3.3.1</span></h1>
+            <h1>Fszoom <span id="app-version-label" class="ver-tag">v3.4.0</span></h1>
             <p class="subtitle">Flight Simulator Zoom · WebXR &amp; Desktop</p>
             <span id="menu-status" class="menu-status-inline hidden"></span>
           </div>
@@ -329,6 +331,7 @@
               rel="noopener noreferrer"
               data-tip="Fszoom is free. If you enjoy flying with it, you can buy me a coffee on Ko-fi!"
             >☕ Ko-fi</a>
+            <button id="btn-hotas-menu" class="btn-ghost btn-help-pill" type="button" data-tip="USB/Bluetooth HOTAS &amp; Gamepad setup, live axis bars &amp; button bindings">🎮 HOTAS</button>
             <button id="btn-help-menu" class="btn-ghost btn-help-pill" type="button" data-tip="Visual Quest VR, keyboard &amp; mouse controls guide (Key H)">? Help</button>
           </div>
         </header>
@@ -729,6 +732,7 @@
             <div class="panel"><strong>Cold &amp; Dark (Strict):</strong> <kbd>M</kbd> Master → <kbd>V</kbd> Avionics → <kbd>U</kbd> Mixture Rich → <kbd>I</kbd> Starter → <kbd>P</kbd> Park Brake.</div>
             <div class="panel"><strong>Aircraft Controls:</strong> <kbd>[</kbd>/<kbd>]</kbd> Flaps · <kbd>G</kbd> Gear · <kbd>K</kbd> Speedbrake · <kbd>T</kbd>/<kbd>Y</kbd> Trim · <kbd>B</kbd> Wheel Brakes.</div>
             <div class="panel"><strong>Top-Left Gauge Icon:</strong> Hover to peek at Stats, Hover &amp; Route cards — click 📌 to pin open anytime!</div>
+            <div class="panel"><strong>USB / Bluetooth HOTAS:</strong> Plug in any joystick, throttle, rudder pedals, or gamepad — auto-detected! Fine-tune via <strong>🎮 HOTAS Setup</strong> (Hangar or Cog menu).</div>
           </div>
         </div>
 
@@ -805,6 +809,54 @@
           <div class="footer-status">Already have a key? Paste it straight into the Hangar — Fszoom never uploads your key anywhere except Google.</div>
           <div class="footer-buttons">
             <button id="btn-api-key-close-bottom" class="btn-primary" type="button">Got It — Close Guide</button>
+          </div>
+        </footer>
+      </div>
+    </div>
+
+    <!-- HOTAS & Gamepad Setup Modal -->
+    <div id="hotas-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="hotas-modal-title">
+      <div class="modal-shell hotas-shell">
+        <header class="modal-header">
+          <div>
+            <h1 id="hotas-modal-title">🎮 HOTAS &amp; Gamepad Setup</h1>
+            <p class="subtitle">Plug-and-play USB / Bluetooth joysticks, throttles, rudder pedals &amp; gamepads (Web Gamepad API)</p>
+          </div>
+          <button id="btn-hotas-close-top" class="btn-ghost" type="button">✕ Close (Esc)</button>
+        </header>
+
+        <div class="hotas-body">
+          <div id="hotas-devices-box" class="hotas-devices-box">
+            No controller detected yet. Plug in a USB/Bluetooth HOTAS or gamepad and move any stick or press a button to wake it up.
+          </div>
+
+          <div class="hotas-grid">
+            <section class="panel hotas-panel">
+              <div class="hotas-panel-title">Flight Axes</div>
+              <div id="hotas-axes-list" class="hotas-axes-list"></div>
+              <div class="hotas-tuning-row">
+                <label class="hotas-tuning-label" for="hotas-deadzone-slider">Deadzone</label>
+                <input id="hotas-deadzone-slider" class="compact-range" type="range" min="0" max="25" step="1" value="6" />
+                <span id="hotas-deadzone-val" class="slider-val">6%</span>
+                <label class="hotas-pov-toggle">
+                  <input type="checkbox" id="hotas-pov-hat" checked />
+                  <span>POV Hat Camera Look</span>
+                </label>
+              </div>
+            </section>
+
+            <section class="panel hotas-panel">
+              <div class="hotas-panel-title">Bindable Buttons</div>
+              <div id="hotas-buttons-list" class="hotas-btn-grid"></div>
+            </section>
+          </div>
+        </div>
+
+        <footer class="modal-footer">
+          <div class="footer-status" id="hotas-footer-status">Settings save automatically to this browser. Click <strong>Bind</strong>, then move an axis or press a button.</div>
+          <div class="footer-buttons">
+            <button id="btn-hotas-auto" class="btn-ghost" type="button">↺ Auto-Detect Defaults</button>
+            <button id="btn-hotas-close" class="btn-primary" type="button">Done</button>
           </div>
         </footer>
       </div>

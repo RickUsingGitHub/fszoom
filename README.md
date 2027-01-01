@@ -1,13 +1,18 @@
 # Fszoom — Flight Simulator Zoom (VR & Desktop)
 
 **Live Demo:** https://rickusinggithub.github.io/fszoom/  
-**Current Release:** `v3.3.1`
+**Current Release:** `v3.4.0`
 
 A Meta Quest 1 / 2 / 3 WebXR and Desktop / Mac flight & superhero simulator powered by **Three.js** and **Google Maps Photorealistic 3D Tiles** (`3d-tiles-renderer`). Fly three fully modeled 3D cockpits or ditch the plane to soar across a curved Earth up to **100 km** high — with an automatic built-in 3D **Procedural Coastal Bay** fallback when flying offline or when an API quota runs out.
 
 ---
 
 ## Highlights
+
+### 🎮 Plug-and-Play USB / Bluetooth HOTAS & Gamepad Support (`v3.4.0`)
+- **Full Web Gamepad API Integration (`HotasManager`):** Automatically detects single-USB and split multi-USB rigs (stick + separate throttle + separate rudder pedals) — Thrustmaster T.Flight / T.16000M / Warthog, Logitech Extreme 3D Pro / X52 / X56, VKB, Virpil, Honeycomb, and standard Xbox/PS controllers — driving the 3D cockpit stick/yoke, throttle lever, Autopilot override, Superman flight, and Bushfire water drop!
+- **Interactive HOTAS Setup Modal (`🎮 HOTAS`):** Accessible from both the Hangar header and the `⚙` Cog menu with live connected device pills, real-time axis deflection bars, click-to-bind capture (`Bind` → move axis / press button), **Invert** toggles, **Deadzone** slider, **POV Hat Camera Look**, and 9 bindable buttons (`Water Drop`, `Gear`, `Flaps +/−`, `Airbrake`, `Autopilot Pause`, `Whale / Jump`, `Marvin Chat`, `Center View`), saved locally in `localStorage`.
+- **Whale & Bowl of Petunias Tuning (`v3.4.0`):** Removed overlapping tiny 3D thought bubbles, raised spawn altitude much higher ahead of the bow for a dramatic tumble, sped up dialogue delivery with a warmer natural voice (`pickWhaleVoice`), and tuned automatic Heart of Gold *"Go To"* arrival drops to a **~1-in-10** surprise (manual `J` / Cog `🐋 Whale` / dome button / HOTAS triggers remain 100% on demand).
 
 ### 🛸 Heart of Gold — Infinite Improbability Drive (`v3.2.0`)
 - **All-Planet Anti-Gravity Starship:** Select **`🛸 Heart of Gold (Infinite Improbability Drive)`** from the Aircraft dropdown (or cycle in VR) to glide smoothly from dead-stop **Inertial Dampener Hover** up to **`4,500 km/h` Improbability Overdrive** (`2^276,709 : 1`) across **Earth, Moon, Mars, Titan, Enceladus & Europa** — zero stalls, zero blackouts, effortless hover landings on any moon!
