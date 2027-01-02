@@ -1,13 +1,17 @@
 # Fszoom — Flight Simulator Zoom (VR & Desktop)
 
 **Live Demo:** https://rickusinggithub.github.io/fszoom/  
-**Current Release:** `v3.7.2`
+**Current Release:** `v3.8.0`
 
 A Meta Quest 1 / 2 / 3 WebXR and Desktop / Mac flight & superhero simulator powered by **Three.js** and **Google Maps Photorealistic 3D Tiles** (`3d-tiles-renderer`). Fly three fully modeled 3D cockpits or ditch the plane to soar across a curved Earth up to **100 km** high — with an automatic built-in 3D **Procedural Coastal Bay** fallback when flying offline or when an API quota runs out.
 
 ---
 
 ## Highlights
+
+### 🗺️ Live Top-Left HUD Local / Route Mini-Map (`v3.8.0`)
+- **Auto-Scaling Moving Map (`HudMiniMap`):** Embedded right inside the top-left stats drawer — automatically zooms by **AGL height** during free/superman flight (with hysteresis to avoid tile flicker) or **auto-fits the entire active Pathway route** (closing the polyline on loops).
+- **Slippy Tiles & Planetary Radar:** Dark-tinted OpenStreetMap / Esri Satellite toggle (`Sat` / `Map`) on Earth and a planet-themed radar graticule on Moon, Mars, Titan, Enceladus, and Europa, plus live aircraft chevron, fading breadcrumb trail, compass `N`, unit-aware scale bar, and `− / Auto / +` + scroll zoom.
 
 ### 🧹 Cleaner Bottom Viewport (`v3.7.2`)
 - Removed the bottom-center `1 · Pilot | 2 · Left | 3 · Center | 4 · Right` camera views bar for a completely unobstructed lower view (keys **`1`–`4`** and the **`View`** buttons inside the `⚙` Cog menu remain available).

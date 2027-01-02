@@ -19,6 +19,7 @@ import {
 import { VoiceEngineMic } from './input/VoiceEngineMic';
 import { VoiceNavCommand } from './input/VoiceNavCommand';
 import { FlightDynamics, SupermanPose } from './physics/FlightDynamics';
+import { HudMiniMap } from './ui/HudMiniMap';
 import {
   AircraftId,
   AircraftModelStyle,
@@ -739,6 +740,7 @@ class FszoomApp {
   private btnHudDrawer = document.getElementById('btn-hud-drawer') as HTMLButtonElement;
   private btnHudPin = document.getElementById('btn-hud-pin') as HTMLButtonElement;
   private hudDrawerBody = document.getElementById('hud-drawer-body')!;
+  private hudMiniMap = new HudMiniMap(document.getElementById('hud-minimap-card')!);
   private hudDrawerOpen = false;
   private hudDrawerCloseTimer: number | null = null;
   private topbarActions = document.getElementById('topbar-actions')!;
@@ -2978,6 +2980,7 @@ class FszoomApp {
       this.btnHudPin.classList.toggle('hidden', !show);
       this.btnHudPin.classList.toggle('pinned', this.settings.hudDrawerPinned);
       this.btnHudPin.setAttribute('aria-pressed', String(this.settings.hudDrawerPinned));
+      if (show) this.hudMiniMap.refreshSize();
     };
 
     this.hudOverlay.addEventListener('pointerenter', (e) => {
@@ -4915,6 +4918,7 @@ class FszoomApp {
 
   private setCelestialBody(body: CelestialBody, keepCurrentLocation = false): void {
     this.settings.celestialBody = body;
+    this.hudMiniMap.resetTrail();
     this.physics.setCelestialBody(body);
     this.placeLabels.setCelestialBody(body);
     this.placeLabels.setCustomSceneLabels(this.world.getCustomSceneLabels());
@@ -5430,6 +5434,7 @@ class FszoomApp {
     this.world.resetGroundSample();
     this.improbabilityEvents.clear();
     this.audio.cancelWhaleSpeech();
+    this.hudMiniMap.resetTrail();
 
     const isHogArrival = !aborted && this.settings.aircraftId === 'heart_of_gold';
     const s = this.physics.state;
@@ -5548,6 +5553,7 @@ class FszoomApp {
     this.warpCutscene.hide();
     this.improbabilityEvents.clear();
     this.audio.cancelWhaleSpeech();
+    this.hudMiniMap.resetTrail();
     this.marvinFollowupTimer = 0;
     this.marvinFollowupContext = null;
     this.plaidAudioTriggered = false;
@@ -6678,6 +6684,23 @@ class FszoomApp {
     } else {
       this.eventBanner.classList.add('hidden');
     }
+
+    // Live Top-Left HUD Local / Route Mini-Map (auto-scales by AGL height or active Pathway)
+    const liveGeo = this.getCurrentWorldLatLon();
+    const isPwActive = this.settings.launchScenario === 'pathway';
+    const pwObj = isPwActive ? this.pathwayAutopilot.getPathway() : null;
+    this.hudMiniMap.update({
+      lat: liveGeo.lat,
+      lon: liveGeo.lon,
+      headingDeg: s.headingDeg,
+      aglM: s.aglM,
+      altM: s.altitudeM,
+      body: this.settings.celestialBody,
+      units,
+      pathwayWaypoints: pwObj ? pwObj.waypoints : null,
+      pathwayIsLoop: Boolean(this.lastPathwayTel?.isLoop),
+      pathwayId: pwObj ? pwObj.id : null
+    });
 
     // Cockpit hover/grab tooltip
     if (this.interactor.activeStatusHint) {
