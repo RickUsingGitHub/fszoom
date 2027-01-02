@@ -1,13 +1,17 @@
 # Fszoom — Flight Simulator Zoom (VR & Desktop)
 
 **Live Demo:** https://rickusinggithub.github.io/fszoom/  
-**Current Release:** `v3.6.2`
+**Current Release:** `v3.7.0`
 
 A Meta Quest 1 / 2 / 3 WebXR and Desktop / Mac flight & superhero simulator powered by **Three.js** and **Google Maps Photorealistic 3D Tiles** (`3d-tiles-renderer`). Fly three fully modeled 3D cockpits or ditch the plane to soar across a curved Earth up to **100 km** high — with an automatic built-in 3D **Procedural Coastal Bay** fallback when flying offline or when an API quota runs out.
 
 ---
 
 ## Highlights
+
+### 🌌 Real Astronomical Night Sky & Always-On External Camera (`v3.7.0`)
+- **True J2000 Star Catalog & Milky Way (`RealStarCatalog`):** Replaced random dots with real Northern & Southern constellations (Southern Cross/Crux, Centaurus, Orion, Scorpius, Sagittarius Teapot, Big Dipper, Cassiopeia, Pleiades, Polaris at True North, and 2,400 galactic-plane stars) rotated live by observer latitude, longitude, and Sidereal Time (`GMST + lon`), with Ballesteros B–V star colors, twinkling Airy-disc cores, Milky Way dust lanes (Great Rift), LMC/SMC, M31 Andromeda, M42 Orion Nebula, and high-altitude stratosphere fade-in.
+- **Always-Available `🎥` Camera Button:** The top-right external camera button (Cockpit → Wingman → Orbit) now stays visible in **every** scenario whenever an aircraft is shown, highlights cyan when active, preserves your view across HUD drawer toggles, and responds to **`C`** in Free Flight / Pathways / Lander (keeping `C` for Carrier Catapult and Bushfire payload).
 
 ### ✈️ Solid Watertight Airframes & Enclosed Exterior Cabins (`v3.6.2`)
 - **Fixed Inside-Out Geometry Winding:** Corrected inverted triangle winding and added watertight end caps in `createAirfoilWingGeometry`, `createLoftedFuselageGeometry` (for both forward cowlings and rear tailcones/spines/hulls), and the Spitfire Mk.IX left wing so every built-in aircraft renders solid from every angle.

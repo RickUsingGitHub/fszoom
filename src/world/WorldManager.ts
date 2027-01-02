@@ -12,6 +12,7 @@ import { CelestialBody, LiveWeatherState, TilesQuality } from '../types';
 import { getPresetWeather, SolarState } from './LiveEnvironment';
 import { getPlanetRadiusM, PLANET_CONFIGS } from './PlanetaryData';
 import { PlanetaryTerrainManager } from './PlanetaryTerrainManager';
+import { buildRealCelestialSky, RealCelestialSky } from './RealStarCatalog';
 
 export interface WorldLoadOptions {
   googleMapsApiKey: string;
@@ -179,8 +180,9 @@ export class WorldManager {
     uSunColor: { value: THREE.Color };
     uWaterEnabled: { value: number };
   } | null = null;
-  private starMesh: THREE.Points | null = null;
-  private starMat: THREE.PointsMaterial | null = null;
+  private celestialSky: RealCelestialSky | null = null;
+  private baseStarVis = 0;
+  private baseMilkyWayVis = 0;
   private hemiLight: THREE.HemisphereLight | null = null;
   private sunLight: THREE.DirectionalLight | null = null;
   private sceneFog: THREE.FogExp2 | null = null;
@@ -726,38 +728,9 @@ export class WorldManager {
     this.skyMesh.renderOrder = -100;
     this.scene.add(this.skyMesh);
 
-    // Nighttime Starfield Dome (900 stars, 1 draw call, visible only at twilight/night!)
-    const starCount = 900;
-    const starPos = new Float32Array(starCount * 3);
-    let ss = 4242;
-    const srand = () => {
-      ss = (ss * 16807) % 2147483647;
-      return (ss - 1) / 2147483646;
-    };
-    for (let i = 0; i < starCount; i++) {
-      const theta = srand() * Math.PI * 2;
-      const phi = Math.acos(0.06 + srand() * 0.94); // Upper hemisphere above horizon
-      const rad = 75000;
-      starPos[i * 3] = rad * Math.sin(phi) * Math.cos(theta);
-      starPos[i * 3 + 1] = rad * Math.cos(phi);
-      starPos[i * 3 + 2] = rad * Math.sin(phi) * Math.sin(theta);
-    }
-    const starGeo = new THREE.BufferGeometry();
-    starGeo.setAttribute('position', new THREE.BufferAttribute(starPos, 3));
-    this.starMat = new THREE.PointsMaterial({
-      color: 0xe2eeff,
-      size: 165,
-      sizeAttenuation: true,
-      transparent: true,
-      opacity: 0,
-      depthWrite: false,
-      depthTest: true,
-      fog: false
-    });
-    this.starMesh = new THREE.Points(starGeo, this.starMat);
-    this.starMesh.renderOrder = -99;
-    this.starMesh.visible = false;
-    this.scene.add(this.starMesh);
+    // Astronomically accurate J2000 star catalog, constellations & Milky Way dome
+    this.celestialSky = buildRealCelestialSky(74000);
+    this.scene.add(this.celestialSky.group);
 
     this.hemiLight = new THREE.HemisphereLight(0xd6eeff, 0x3b4f62, 1.2);
     this.scene.add(this.hemiLight);
@@ -1164,9 +1137,26 @@ export class WorldManager {
         this.baseFogDensity = isVacuum ? 0.0 : isTitan ? 0.000042 : 0.000009;
         this.sceneFog.density = this.baseFogDensity;
       }
-      if (this.starMesh && this.starMat) {
-        this.starMesh.visible = isVacuum || (isMars && sunset > 0.45);
-        this.starMat.opacity = isVacuum ? 0.96 : Math.max(0, (sunset - 0.45) * 1.1);
+      this.celestialSky?.updateOrientation(
+        solar.observerLatDeg,
+        solar.observerLonDeg,
+        solar.gmstRad
+      );
+      if (isVacuum) {
+        this.baseStarVis = 1.0;
+        this.baseMilkyWayVis = 0.52;
+      } else if (isMars) {
+        this.baseStarVis = Math.max(0, (sunset - 0.35) * 1.15);
+        this.baseMilkyWayVis = this.baseStarVis * 0.45;
+      } else {
+        // Thick Titan haze hides stars at low altitude (high-altitude boost still reveals them!)
+        this.baseStarVis = 0;
+        this.baseMilkyWayVis = 0;
+      }
+      if (this.celestialSky) {
+        this.celestialSky.group.visible = this.baseStarVis > 0.015;
+        this.celestialSky.starUniforms.uOpacity.value = this.baseStarVis;
+        this.celestialSky.milkyWayUniforms.uMilkyWayOpacity.value = this.baseMilkyWayVis;
       }
       if (this.earthriseGroup) this.earthriseGroup.visible = this.currentBody === 'moon';
       if (this.saturnGroup) {
@@ -1262,11 +1252,18 @@ export class WorldManager {
       this.sceneFog.density = weather.fogDensity;
     }
 
-    // Stars fade in cleanly on clear/partly-cloudy nights
-    if (this.starMesh && this.starMat) {
-      const starVis = THREE.MathUtils.clamp((night - 0.18) * 1.25 * (1 - overcast * 0.85), 0, 1);
-      this.starMesh.visible = starVis > 0.02;
-      this.starMat.opacity = starVis * 0.92;
+    // Real stars & Milky Way oriented by observer lat/lon & sidereal time
+    this.celestialSky?.updateOrientation(
+      solar.observerLatDeg,
+      solar.observerLonDeg,
+      solar.gmstRad
+    );
+    this.baseStarVis = THREE.MathUtils.clamp((night - 0.14) * 1.25 * (1 - overcast * 0.88), 0, 1);
+    this.baseMilkyWayVis = THREE.MathUtils.clamp((night - 0.42) * 1.55 * (1 - overcast * 0.94), 0, 0.65);
+    if (this.celestialSky) {
+      this.celestialSky.group.visible = this.baseStarVis > 0.015;
+      this.celestialSky.starUniforms.uOpacity.value = this.baseStarVis;
+      this.celestialSky.milkyWayUniforms.uMilkyWayOpacity.value = this.baseMilkyWayVis;
     }
 
     // Active primary light (Sun by day, soft cool Moon at night)
@@ -2934,8 +2931,26 @@ if (uWaterEnabled > 0.5 && uWaterAltFade > 0.01) {
     if (this.skyMesh) {
       this.skyMesh.position.copy(aircraftPos);
     }
-    if (this.starMesh && this.starMesh.visible) {
-      this.starMesh.position.copy(aircraftPos);
+    if (this.celestialSky) {
+      this.celestialSky.group.position.copy(aircraftPos);
+      const altStarBoost = isVacuum
+        ? 1.0
+        : THREE.MathUtils.smoothstep(altM, this.currentBody === 'titan' ? 12000 : 16000, 48000);
+      const effStarVis = Math.max(this.baseStarVis, altStarBoost * 0.96);
+      const effMwVis = Math.max(this.baseMilkyWayVis, altStarBoost * 0.48);
+      const horizonDip = -horizonDist / (planetR + altM);
+      const spaceFactor = this.skyUniforms ? this.skyUniforms.uSpaceFactor.value : isVacuum ? 1.0 : 0.0;
+      this.celestialSky.group.visible = effStarVis > 0.015;
+      if (this.celestialSky.group.visible) {
+        this.celestialSky.starUniforms.uOpacity.value = effStarVis;
+        this.celestialSky.starUniforms.uTime.value = this.elapsedTime;
+        this.celestialSky.starUniforms.uPixelRatio.value = Math.min(window.devicePixelRatio || 1, 2);
+        this.celestialSky.starUniforms.uHorizonDip.value = horizonDip;
+        this.celestialSky.starUniforms.uSpaceFactor.value = spaceFactor;
+        this.celestialSky.milkyWayUniforms.uMilkyWayOpacity.value = effMwVis;
+        this.celestialSky.milkyWayUniforms.uHorizonDip.value = horizonDip;
+        this.celestialSky.milkyWayUniforms.uSpaceFactor.value = spaceFactor;
+      }
     }
 
     // Periodic Thunderstorm Lightning Flashes (double-flicker + thunder audio trigger!)
@@ -3109,6 +3124,7 @@ if (uWaterEnabled > 0.5 && uWaterAltFade > 0.01) {
   }
 
   public dispose(): void {
+    this.celestialSky?.dispose();
     this.disposeGoogleTiles();
   }
 }

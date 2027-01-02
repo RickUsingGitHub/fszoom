@@ -2443,7 +2443,6 @@ class FszoomApp {
         }
       } else if (
         this.simRunning &&
-        this.settings.launchScenario === 'pathway' &&
         this.menuModal.classList.contains('hidden') &&
         this.pathwayBuilderModal.classList.contains('hidden') &&
         this.helpModal.classList.contains('hidden') &&
@@ -2451,11 +2450,21 @@ class FszoomApp {
         !e.ctrlKey &&
         !e.altKey
       ) {
-        if (e.code === 'Comma') this.pathwayAutopilot.adjustSpeedKmh(-25);
-        else if (e.code === 'Period') this.pathwayAutopilot.adjustSpeedKmh(25);
-        else if (e.code === 'Semicolon') this.pathwayAutopilot.adjustAglM(-30);
-        else if (e.code === 'Quote') this.pathwayAutopilot.adjustAglM(30);
-        else if (e.code === 'KeyC' && !e.repeat) this.cycleScenicCam();
+        if (this.settings.launchScenario === 'pathway') {
+          if (e.code === 'Comma') this.pathwayAutopilot.adjustSpeedKmh(-25);
+          else if (e.code === 'Period') this.pathwayAutopilot.adjustSpeedKmh(25);
+          else if (e.code === 'Semicolon') this.pathwayAutopilot.adjustAglM(-30);
+          else if (e.code === 'Quote') this.pathwayAutopilot.adjustAglM(30);
+        }
+        if (
+          e.code === 'KeyC' &&
+          !e.repeat &&
+          !this.settings.hideAircraft &&
+          this.settings.launchScenario !== 'carrier' &&
+          this.settings.launchScenario !== 'bushfire'
+        ) {
+          this.cycleScenicCam();
+        }
       }
     });
   }
@@ -3147,8 +3156,13 @@ class FszoomApp {
       this.physics.setAircraftAndMode(AIRCRAFT_CONFIGS[this.settings.aircraftId], this.settings.flightMode);
     }
     this.chkHideAircraft.checked = hide;
+    if (hide) {
+      this.scenicCamMode = 'cockpit';
+      this.interactor.setScenicCamMode('cockpit');
+    }
     this.aircraftRig?.setAircraftVisible(!this.pureMapView && !hide);
     this.interactor.setHideAircraft(hide);
+    this.syncScenicCamButtonState();
     this.syncUiFromSettings();
     this.updateModeHudLabels();
     this.saveSettings();
@@ -3169,13 +3183,12 @@ class FszoomApp {
     this.interactor.setVrPaletteOpen(false);
     this.vrPinPlantMode = false;
     this.interactor.setVrPinPlantMode(false);
-    this.scenicCamMode = 'cockpit';
-    this.interactor.setScenicCamMode('cockpit');
-    this.aircraftRig?.setExternalCameraView(false);
-    this.btnScenicCamFab.classList.toggle(
-      'hidden',
-      hide || this.settings.launchScenario !== 'pathway'
-    );
+    if (this.settings.hideAircraft || this.pureMapView) {
+      this.scenicCamMode = 'cockpit';
+      this.interactor.setScenicCamMode('cockpit');
+      this.aircraftRig?.setExternalCameraView(false);
+    }
+    this.syncScenicCamButtonState();
     this.cameraViewsBar.classList.toggle('hidden', hide || this.settings.flightMode === 'arms_out');
     this.topbarActions.classList.toggle('clean-mode', hide);
     if (hide) {
@@ -4303,14 +4316,34 @@ class FszoomApp {
     this.refreshEnvironment(false);
   }
 
+  private syncScenicCamButtonState(): void {
+    const canShow =
+      this.simRunning &&
+      this.menuModal.classList.contains('hidden') &&
+      !this.settings.hide2dHud &&
+      !this.pureMapView &&
+      !this.settings.hideAircraft;
+    this.btnScenicCamFab.classList.toggle('hidden', !canShow);
+    this.btnScenicCamFab.classList.toggle('active', this.scenicCamMode !== 'cockpit');
+    const label =
+      this.scenicCamMode === 'wingman'
+        ? 'Wingman'
+        : this.scenicCamMode === 'orbit'
+        ? 'Orbit'
+        : 'Cockpit';
+    this.btnScenicCamFab.dataset.tip = `Camera: ${label} — click to cycle Cockpit → Wingman → Orbit (Key C)`;
+    this.btnApCam.textContent = this.scenicCamMode === 'cockpit' ? '🎥 Cam' : `🎥 ${label}`;
+  }
+
   private cycleScenicCam(): void {
+    if (this.settings.hideAircraft) return;
     const order: ScenicCamMode[] = ['cockpit', 'wingman', 'orbit'];
     const next = order[(order.indexOf(this.scenicCamMode) + 1) % order.length];
     this.scenicCamMode = next;
     this.interactor.setScenicCamMode(next);
     this.aircraftRig?.setExternalCameraView(next !== 'cockpit');
+    this.syncScenicCamButtonState();
     const label = next === 'wingman' ? 'Wingman' : next === 'orbit' ? 'Orbit' : 'Cockpit';
-    this.btnApCam.textContent = next === 'cockpit' ? '🎥 Cam' : `🎥 ${label}`;
     this.fallbackBannerText = `🎥 Camera: ${label}`;
     this.fallbackBannerTimer = 1.8;
   }
@@ -4776,10 +4809,7 @@ class FszoomApp {
     } else {
       this.pathwayAtmoTag.classList.add('hidden');
     }
-    this.btnScenicCamFab.classList.toggle(
-      'hidden',
-      !isPathway || this.settings.hide2dHud || this.pureMapView || !this.simRunning
-    );
+    this.syncScenicCamButtonState();
   }
 
   private syncFirePayloadBtn(): void {

@@ -11,6 +11,9 @@ export interface SolarState {
   phaseLabel: string;      // "Daylight", "Golden Hour", "Night", etc.
   nightFactor: number;     // 0 = full day, 1 = full night
   sunsetFactor: number;    // 0..1 warm horizon peak around sunrise/sunset
+  gmstRad: number;         // Greenwich Mean Sidereal Time (radians)
+  observerLatDeg: number;  // Observer latitude (degrees)
+  observerLonDeg: number;  // Observer longitude (degrees)
 }
 
 export function formatHourLabel(hour: number): string {
@@ -122,6 +125,20 @@ export function computeSolarState(
     phaseLabel = 'Daylight';
   }
 
+  // Greenwich Mean Sidereal Time (GMST) for astronomically accurate star positions
+  let effUtcMs: number;
+  if (mode === 'live') {
+    effUtcMs = now.getTime();
+  } else {
+    const utcDayStart = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
+    const effUtcHours = localHour - lonDeg / 15;
+    effUtcMs = utcDayStart + effUtcHours * 3600000;
+  }
+  const jd = effUtcMs / 86400000 + 2440587.5;
+  const d = jd - 2451545.0;
+  const gmstDeg = ((280.46061837 + 360.98564736629 * d) % 360 + 360) % 360;
+  const gmstRad = THREE.MathUtils.degToRad(gmstDeg);
+
   return {
     sunDir,
     moonDir,
@@ -131,7 +148,10 @@ export function computeSolarState(
     timeLabel: formatHourLabel(localHour),
     phaseLabel,
     nightFactor,
-    sunsetFactor
+    sunsetFactor,
+    gmstRad,
+    observerLatDeg: latDeg,
+    observerLonDeg: lonDeg
   };
 }
 
