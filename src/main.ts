@@ -749,6 +749,7 @@ class FszoomApp {
   private cogPopover = document.getElementById('cog-popover')!;
   private chkHide2dHud = document.getElementById('chk-hide-2d-hud') as HTMLInputElement;
   private chkHideAircraft = document.getElementById('chk-hide-aircraft') as HTMLInputElement;
+  private returnToSupermanOnHide = false;
   private chkPureMap = document.getElementById('chk-pure-map') as HTMLInputElement;
   private chkCogAtcRadio = document.getElementById('chk-cog-atc-radio') as HTMLInputElement;
   private chkCogGuideVoice = document.getElementById('chk-cog-guide-voice') as HTMLInputElement;
@@ -1457,6 +1458,7 @@ class FszoomApp {
       this.settings.aircraftId = this.selectAircraft.value as AircraftId;
       // Switching into an aircraft cleanly exits no-plane Superman mode into clickable cockpit mode!
       if (this.settings.flightMode === 'arms_out') {
+        this.returnToSupermanOnHide = false;
         this.settings.flightMode = 'cockpit_forgiving';
         this.settings.hideAircraft = false;
         this.chkHideAircraft.checked = false;
@@ -1541,6 +1543,7 @@ class FszoomApp {
     // Flight mode dropdown (Superman = Arms-Out + Hide Aircraft)
     this.selectFlightMode.addEventListener('change', () => {
       const mode = this.selectFlightMode.value as FlightMode;
+      this.returnToSupermanOnHide = false;
       this.settings.flightMode = mode;
       this.settings.hideAircraft = mode === 'arms_out';
       this.chkHideAircraft.checked = this.settings.hideAircraft;
@@ -3057,7 +3060,12 @@ class FszoomApp {
   private setHideAircraft(hide: boolean): void {
     this.settings.hideAircraft = hide;
     if (!hide && this.settings.flightMode === 'arms_out' && !this.renderer.xr.isPresenting) {
+      this.returnToSupermanOnHide = true;
       this.settings.flightMode = 'cockpit_forgiving';
+      this.physics.setAircraftAndMode(AIRCRAFT_CONFIGS[this.settings.aircraftId], this.settings.flightMode);
+    } else if (hide && this.returnToSupermanOnHide) {
+      this.returnToSupermanOnHide = false;
+      this.settings.flightMode = 'arms_out';
       this.physics.setAircraftAndMode(AIRCRAFT_CONFIGS[this.settings.aircraftId], this.settings.flightMode);
     }
     this.chkHideAircraft.checked = hide;
