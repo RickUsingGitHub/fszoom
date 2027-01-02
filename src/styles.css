@@ -589,36 +589,6 @@ button:active {
   background: rgba(56, 189, 248, 0.32);
 }
 
-/* Responsive Bottom Dock (stacks camera views cleanly above controls bar with zero overlap!) */
-#bottom-dock {
-  position: fixed;
-  bottom: 10px;
-  left: 50%;
-  transform: translateX(-50%);
-  z-index: 15;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 6px;
-  width: max-content;
-  max-width: calc(100vw - 24px);
-  pointer-events: none;
-}
-
-/* Webview Cockpit Camera Presets */
-#camera-views-bar {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 6px;
-  padding: 5px 8px;
-  background: rgba(8, 17, 30, 0.8);
-  backdrop-filter: blur(8px);
-  border: 1px solid var(--panel-border);
-  border-radius: 999px;
-  pointer-events: auto;
-}
-
 .cam-btn,
 .unit-btn {
   background: rgba(15, 23, 42, 0.72);

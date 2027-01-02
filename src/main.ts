@@ -757,7 +757,6 @@ class FszoomApp {
   private chkPathwayAtmo = document.getElementById('chk-pathway-atmo') as HTMLInputElement;
   private cogPinned = false;
   private cogCloseTimer: number | null = null;
-  private cameraViewsBar = document.getElementById('camera-views-bar')!;
   private skyTooltip = document.getElementById('sky-tooltip')!;
   private tooltipTarget: HTMLElement | null = null;
   private tooltipPinned = false;
@@ -3189,7 +3188,6 @@ class FszoomApp {
       this.aircraftRig?.setExternalCameraView(false);
     }
     this.syncScenicCamButtonState();
-    this.cameraViewsBar.classList.toggle('hidden', hide || this.settings.flightMode === 'arms_out');
     this.topbarActions.classList.toggle('clean-mode', hide);
     if (hide) {
       this.cockpitTooltip.classList.add('hidden');
@@ -3512,7 +3510,6 @@ class FszoomApp {
     this.hudOverlay.classList.add('hidden');
     this.topbarActions.classList.add('hidden');
     this.topbarActions.classList.remove('clean-mode');
-    this.cameraViewsBar.classList.add('hidden');
     this.eventBanner.classList.add('hidden');
   }
 

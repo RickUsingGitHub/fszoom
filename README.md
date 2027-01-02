@@ -1,13 +1,16 @@
 # Fszoom — Flight Simulator Zoom (VR & Desktop)
 
 **Live Demo:** https://rickusinggithub.github.io/fszoom/  
-**Current Release:** `v3.7.1`
+**Current Release:** `v3.7.2`
 
 A Meta Quest 1 / 2 / 3 WebXR and Desktop / Mac flight & superhero simulator powered by **Three.js** and **Google Maps Photorealistic 3D Tiles** (`3d-tiles-renderer`). Fly three fully modeled 3D cockpits or ditch the plane to soar across a curved Earth up to **100 km** high — with an automatic built-in 3D **Procedural Coastal Bay** fallback when flying offline or when an API quota runs out.
 
 ---
 
 ## Highlights
+
+### 🧹 Cleaner Bottom Viewport (`v3.7.2`)
+- Removed the bottom-center `1 · Pilot | 2 · Left | 3 · Center | 4 · Right` camera views bar for a completely unobstructed lower view (keys **`1`–`4`** and the **`View`** buttons inside the `⚙` Cog menu remain available).
 
 ### 🔁 Infinite Looping for Closed-Loop Pathways (`v3.7.1`)
 - **Seamless Periodic Spline & Lap Counter:** When a pathway has 3+ waypoints and its Start and End are the same (within 250 m), Autopilot automatically builds a periodic C1 Catmull-Rom closed loop, wraps projection/lookahead/terrain scans smoothly across the seam, skips duplicating the closing endpoint label, never stops as "Completed", and displays the live lap counter (`🔁 Lap N`) in both the Desktop HUD and VR plaque.
