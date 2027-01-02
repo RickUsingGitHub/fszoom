@@ -1464,9 +1464,26 @@ class FszoomApp {
   }
 
   private bindUiEvents(): void {
-    // Aircraft dropdown
+    // Aircraft dropdown (includes "none" synced with no-plane Superman mode)
     this.selectAircraft.addEventListener('change', () => {
-      this.settings.aircraftId = this.selectAircraft.value as AircraftId;
+      const val = this.selectAircraft.value;
+      if (val === 'none') {
+        this.returnToSupermanOnHide = false;
+        this.settings.flightMode = 'arms_out';
+        this.settings.hideAircraft = true;
+        this.chkHideAircraft.checked = true;
+        this.aircraftRig?.setAircraftVisible(false);
+        this.interactor.setHideAircraft(true);
+        if (this.simRunning) {
+          this.physics.setAircraftAndMode(AIRCRAFT_CONFIGS[this.settings.aircraftId], 'arms_out');
+          this.updateModeHudLabels();
+        }
+        this.syncScenarioWorldObjects();
+        this.syncUiFromSettings();
+        this.saveSettings();
+        return;
+      }
+      this.settings.aircraftId = val as AircraftId;
       // Switching into an aircraft cleanly exits no-plane Superman mode into clickable cockpit mode!
       if (this.settings.flightMode === 'arms_out') {
         this.returnToSupermanOnHide = false;
@@ -1476,6 +1493,10 @@ class FszoomApp {
         this.aircraftRig?.setAircraftVisible(true);
         this.interactor.setHideAircraft(false);
         this.syncScenarioWorldObjects();
+      }
+      if (this.simRunning) {
+        this.physics.setAircraftAndMode(AIRCRAFT_CONFIGS[this.settings.aircraftId], this.settings.flightMode);
+        this.updateModeHudLabels();
       }
       this.syncUiFromSettings();
       this.saveSettings();
@@ -1560,6 +1581,10 @@ class FszoomApp {
       this.chkHideAircraft.checked = this.settings.hideAircraft;
       this.aircraftRig?.setAircraftVisible(!this.settings.hideAircraft);
       this.interactor.setHideAircraft(this.settings.hideAircraft);
+      if (this.simRunning) {
+        this.physics.setAircraftAndMode(AIRCRAFT_CONFIGS[this.settings.aircraftId], mode);
+        this.updateModeHudLabels();
+      }
       this.syncScenarioWorldObjects();
       this.syncUiFromSettings();
       this.saveSettings();
@@ -2413,15 +2438,18 @@ class FszoomApp {
   }
 
   private syncUiFromSettings(): void {
-    this.selectAircraft.value = this.settings.aircraftId;
-    this.rowAircraft.dataset.tip =
-      this.settings.aircraftId === 'fighter'
-        ? 'F/A-18 Hornet — Supersonic carrier jet with HOTAS stick/throttle, holographic HUD, afterburner, speedbrake, and retractable gear.'
-        : this.settings.aircraftId === 'bushplane'
-        ? 'Carbon Cub STOL — Backcountry bush plane with Garmin G3X Touch glass EFIS, floor stick, oversized tundra tires, and 32 kt stall speed.'
-        : this.settings.aircraftId === 'heart_of_gold'
-        ? "Heart of Gold — Infinite Improbability Drive starship! Zero-stall anti-gravity across every planet & moon, animated 3D Marvin co-pilot, and falling Sperm Whales & Petunias!"
-        : 'Cessna 172 Skyhawk — Classic yoke trainer with analog six-pack instruments, flaps, fuel mixture, and 122 kt cruise.';
+    const isSuperman = this.settings.flightMode === 'arms_out' && this.settings.hideAircraft;
+    this.selectAircraft.value = isSuperman ? 'none' : this.settings.aircraftId;
+    document.getElementById('glb-loader-row')?.classList.toggle('hidden', isSuperman);
+    this.rowAircraft.dataset.tip = isSuperman
+      ? 'No aircraft — pure Superman free-flight! Switch to a plane anytime (or press X) to hop back into your remembered cockpit.'
+      : this.settings.aircraftId === 'fighter'
+      ? 'F/A-18 Hornet — Supersonic carrier jet with HOTAS stick/throttle, holographic HUD, afterburner, speedbrake, and retractable gear.'
+      : this.settings.aircraftId === 'bushplane'
+      ? 'Carbon Cub STOL — Backcountry bush plane with Garmin G3X Touch glass EFIS, floor stick, oversized tundra tires, and 32 kt stall speed.'
+      : this.settings.aircraftId === 'heart_of_gold'
+      ? "Heart of Gold — Infinite Improbability Drive starship! Zero-stall anti-gravity across every planet & moon, animated 3D Marvin co-pilot, and falling Sperm Whales & Petunias!"
+      : 'Cessna 172 Skyhawk — Classic yoke trainer with analog six-pack instruments, flaps, fuel mixture, and 122 kt cruise.';
     this.cogImprobRow?.classList.toggle('hidden', this.settings.aircraftId !== 'heart_of_gold');
 
     document.querySelectorAll('#model-style-switcher .model-style-btn').forEach((el) => {
