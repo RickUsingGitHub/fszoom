@@ -6281,7 +6281,9 @@ class FszoomApp {
               : '';
           const pwHint =
             this.lastPathwayTel?.active
-              ? `🗺️ ${this.lastPathwayTel.pathwayName.slice(0, 22).toUpperCase()} · ${this.lastPathwayTel.progressPct}% · ${formatSpeed(
+              ? `🗺️ ${this.lastPathwayTel.pathwayName.slice(0, 22).toUpperCase()} · ${
+                  this.lastPathwayTel.isLoop ? `🔁 L${this.lastPathwayTel.lapCount} · ` : ''
+                }${this.lastPathwayTel.progressPct}% · ${formatSpeed(
                   this.lastPathwayTel.targetSpeedKmh / 3.6,
                   units
                 )} · AGL ${formatAltitude(this.lastPathwayTel.targetAglM, units)} · ${this.lastPathwayTel.status
@@ -6640,7 +6642,8 @@ class FszoomApp {
       const nextStr = pwTel.nextLandmark
         ? ` · Next: ${pwTel.nextLandmark} (${formatDistanceKm(pwTel.distToNextLandmarkM / 1000, units, 1)})`
         : '';
-      this.pathwayHudMeta.textContent = `${pwTel.progressPct}% · ${formatDistanceKm(
+      const lapPrefix = pwTel.isLoop ? `🔁 Lap ${pwTel.lapCount} · ` : '';
+      this.pathwayHudMeta.textContent = `${lapPrefix}${pwTel.progressPct}% · ${formatDistanceKm(
         pwTel.flownKm,
         units,
         1

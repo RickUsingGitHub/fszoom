@@ -22,6 +22,8 @@ export interface PathwayTelemetry {
   distToNextLandmarkM: number;
   reversed: boolean;
   paused: boolean;
+  isLoop: boolean;
+  lapCount: number;
   bannerText: string;
 }
 
@@ -138,6 +140,8 @@ export class PathwayAutopilot {
   private reversed = false;
   private paused = false;
   private completed = false;
+  private isLoop = false;
+  private lapCount = 1;
 
   private originLat = 40.354;
   private originLon = 116.017;
@@ -267,6 +271,7 @@ export class PathwayAutopilot {
     this.curS = Math.max(0, this.totalLengthM - this.curS);
     this.nearestIdx = this.findNearestIdxAround(0, 0, true);
     this.completed = false;
+    this.lapCount = 1;
     this.paused = false;
     this.manualOverrideTimer = 0;
     this.apAuthority = 0.2;
@@ -292,6 +297,7 @@ export class PathwayAutopilot {
     if (resetDirection) this.reversed = false;
     this.paused = false;
     this.completed = false;
+    this.lapCount = 1;
     this.targetSpeedKmh = this.pathway.defaultSpeedKmh;
     this.targetAglM = this.pathway.defaultAglM;
     this.curS = 0;
@@ -316,7 +322,12 @@ export class PathwayAutopilot {
     this.originLon = first.lon;
     this.baseElevationM = this.pathway.baseElevationM;
     this.rebuildSpline(this.originLat, this.originLon, this.baseElevationM);
-    this.setBanner(`🗺️ ${this.pathway.name} · Autopilot Engaged`, 4.0);
+    this.setBanner(
+      this.isLoop
+        ? `🔁 ${this.pathway.name} · Loop Autopilot Engaged`
+        : `🗺️ ${this.pathway.name} · Autopilot Engaged`,
+      4.0
+    );
     return this.pathway;
   }
 
@@ -398,51 +409,95 @@ export class PathwayAutopilot {
     if (n < 2) {
       this.samples = [];
       this.totalLengthM = 1;
+      this.isLoop = false;
       return;
     }
+
+    const rPlanet = getPlanetRadiusM(this.celestialBody);
+    const loopCandidate =
+      n >= 3 && haversineM(wps[0].lat, wps[0].lon, wps[n - 1].lat, wps[n - 1].lon, rPlanet) <= 250;
 
     const subdivisions = Math.max(18, Math.min(36, Math.round(210 / (n - 1))));
     const raw: SplineSample[] = [];
     let accDist = 0;
     const wpAgl = (wp: PathwayWaypoint): number => wp.aglM ?? this.pathway.defaultAglM;
 
-    for (let i = 0; i < n - 1; i++) {
-      const p0 = wps[Math.max(0, i - 1)];
-      const p1 = wps[i];
-      const p2 = wps[i + 1];
-      const p3 = wps[Math.min(n - 1, i + 2)];
-      const steps = subdivisions;
-      for (let s = 0; s < steps; s++) {
-        const t = s / steps;
-        const lat = catmullRom(p0.lat, p1.lat, p2.lat, p3.lat, t);
-        const lon = catmullRom(p0.lon, p1.lon, p2.lon, p3.lon, t);
-        const elevM = Math.max(0, catmullRom(p0.elevM, p1.elevM, p2.elevM, p3.elevM, t));
-        // Zero-overshoot C2 smoothstep interpolation for optional per-waypoint AGL heights
-        const aglM = THREE.MathUtils.lerp(wpAgl(p1), wpAgl(p2), smootherstep(t));
-        if (raw.length > 0) {
-          const prev = raw[raw.length - 1];
-          accDist += haversineM(prev.lat, prev.lon, lat, lon, getPlanetRadiusM(this.celestialBody));
+    if (loopCandidate) {
+      // Closed periodic C1 Catmull-Rom spline over the unique loop vertices (n - 1)
+      const m = n - 1;
+      for (let i = 0; i < m; i++) {
+        const p0 = wps[(i - 1 + m) % m];
+        const p1 = wps[i];
+        const p2 = wps[(i + 1) % m];
+        const p3 = wps[(i + 2) % m];
+        for (let s = 0; s < subdivisions; s++) {
+          const t = s / subdivisions;
+          const lat = catmullRom(p0.lat, p1.lat, p2.lat, p3.lat, t);
+          const lon = catmullRom(p0.lon, p1.lon, p2.lon, p3.lon, t);
+          const elevM = Math.max(0, catmullRom(p0.elevM, p1.elevM, p2.elevM, p3.elevM, t));
+          const aglM = THREE.MathUtils.lerp(wpAgl(p1), wpAgl(p2), smootherstep(t));
+          if (raw.length > 0) {
+            const prev = raw[raw.length - 1];
+            accDist += haversineM(prev.lat, prev.lon, lat, lon, rPlanet);
+          }
+          const xz = this.latLonToLocalXZ(lat, lon);
+          raw.push({ lat, lon, elevM, aglM, cumDistM: accDist, x: xz.x, z: xz.z });
         }
-        const xz = this.latLonToLocalXZ(lat, lon);
-        raw.push({ lat, lon, elevM, aglM, cumDistM: accDist, x: xz.x, z: xz.z });
       }
+      // Close seam exactly onto wps[0]
+      const closeWp = wps[0];
+      const prev = raw[raw.length - 1];
+      accDist += haversineM(prev.lat, prev.lon, closeWp.lat, closeWp.lon, rPlanet);
+      const closeXz = this.latLonToLocalXZ(closeWp.lat, closeWp.lon);
+      raw.push({
+        lat: closeWp.lat,
+        lon: closeWp.lon,
+        elevM: closeWp.elevM,
+        aglM: wpAgl(closeWp),
+        cumDistM: accDist,
+        x: closeXz.x,
+        z: closeXz.z
+      });
+    } else {
+      for (let i = 0; i < n - 1; i++) {
+        const p0 = wps[Math.max(0, i - 1)];
+        const p1 = wps[i];
+        const p2 = wps[i + 1];
+        const p3 = wps[Math.min(n - 1, i + 2)];
+        const steps = subdivisions;
+        for (let s = 0; s < steps; s++) {
+          const t = s / steps;
+          const lat = catmullRom(p0.lat, p1.lat, p2.lat, p3.lat, t);
+          const lon = catmullRom(p0.lon, p1.lon, p2.lon, p3.lon, t);
+          const elevM = Math.max(0, catmullRom(p0.elevM, p1.elevM, p2.elevM, p3.elevM, t));
+          // Zero-overshoot C2 smoothstep interpolation for optional per-waypoint AGL heights
+          const aglM = THREE.MathUtils.lerp(wpAgl(p1), wpAgl(p2), smootherstep(t));
+          if (raw.length > 0) {
+            const prev = raw[raw.length - 1];
+            accDist += haversineM(prev.lat, prev.lon, lat, lon, rPlanet);
+          }
+          const xz = this.latLonToLocalXZ(lat, lon);
+          raw.push({ lat, lon, elevM, aglM, cumDistM: accDist, x: xz.x, z: xz.z });
+        }
+      }
+
+      // Final exact waypoint
+      const lastWp = wps[n - 1];
+      const prev = raw[raw.length - 1];
+      accDist += haversineM(prev.lat, prev.lon, lastWp.lat, lastWp.lon, rPlanet);
+      const lastXz = this.latLonToLocalXZ(lastWp.lat, lastWp.lon);
+      raw.push({
+        lat: lastWp.lat,
+        lon: lastWp.lon,
+        elevM: lastWp.elevM,
+        aglM: wpAgl(lastWp),
+        cumDistM: accDist,
+        x: lastXz.x,
+        z: lastXz.z
+      });
     }
 
-    // Final exact waypoint
-    const lastWp = wps[n - 1];
-    const prev = raw[raw.length - 1];
-    accDist += haversineM(prev.lat, prev.lon, lastWp.lat, lastWp.lon, getPlanetRadiusM(this.celestialBody));
-    const lastXz = this.latLonToLocalXZ(lastWp.lat, lastWp.lon);
-    raw.push({
-      lat: lastWp.lat,
-      lon: lastWp.lon,
-      elevM: lastWp.elevM,
-      aglM: wpAgl(lastWp),
-      cumDistM: accDist,
-      x: lastXz.x,
-      z: lastXz.z
-    });
-
+    this.isLoop = loopCandidate && accDist >= 250;
     this.samples = raw;
     this.totalLengthM = Math.max(100, accDist);
 
@@ -456,16 +511,22 @@ export class PathwayAutopilot {
 
     // Build floating landmark sprites for named waypoints
     for (let i = 0; i < wps.length; i++) {
+      // Skip duplicate closing endpoint label on closed loops
+      if (this.isLoop && i === wps.length - 1) continue;
       const wp = wps[i];
       if (!wp.label) continue;
       // Find closest sample cumDistM for this waypoint
-      let bestD = Infinity;
       let bestS = 0;
-      for (let k = 0; k < raw.length; k++) {
-        const d = haversineM(raw[k].lat, raw[k].lon, wp.lat, wp.lon, getPlanetRadiusM(this.celestialBody));
-        if (d < bestD) {
-          bestD = d;
-          bestS = raw[k].cumDistM;
+      if (this.isLoop && i === 0) {
+        bestS = 0;
+      } else {
+        let bestD = Infinity;
+        for (let k = 0; k < raw.length; k++) {
+          const d = haversineM(raw[k].lat, raw[k].lon, wp.lat, wp.lon, rPlanet);
+          if (d < bestD) {
+            bestD = d;
+            bestS = raw[k].cumDistM;
+          }
         }
       }
       const displayLabel = wp.aglM !== undefined ? `${wp.label} · ${wp.aglM}m` : wp.label;
@@ -515,18 +576,33 @@ export class PathwayAutopilot {
 
   private findNearestIdxAround(px: number, pz: number, fullScan = false): number {
     if (this.samples.length === 0) return 0;
-    let start = fullScan ? 0 : Math.max(0, this.nearestIdx - 28);
-    let end = fullScan ? this.samples.length - 1 : Math.min(this.samples.length - 1, this.nearestIdx + 36);
     let bestIdx = this.nearestIdx;
     let bestD2 = Infinity;
-    for (let i = start; i <= end; i++) {
-      const sp = this.samples[i];
-      const dx = sp.x - px;
-      const dz = sp.z - pz;
-      const d2 = dx * dx + dz * dz;
-      if (d2 < bestD2) {
-        bestD2 = d2;
-        bestIdx = i;
+    if (this.isLoop && !fullScan && this.samples.length > 1) {
+      const loopCount = this.samples.length - 1;
+      for (let offset = -28; offset <= 36; offset++) {
+        const i = (((this.nearestIdx + offset) % loopCount) + loopCount) % loopCount;
+        const sp = this.samples[i];
+        const dx = sp.x - px;
+        const dz = sp.z - pz;
+        const d2 = dx * dx + dz * dz;
+        if (d2 < bestD2) {
+          bestD2 = d2;
+          bestIdx = i;
+        }
+      }
+    } else {
+      const start = fullScan ? 0 : Math.max(0, this.nearestIdx - 28);
+      const end = fullScan ? this.samples.length - 1 : Math.min(this.samples.length - 1, this.nearestIdx + 36);
+      for (let i = start; i <= end; i++) {
+        const sp = this.samples[i];
+        const dx = sp.x - px;
+        const dz = sp.z - pz;
+        const d2 = dx * dx + dz * dz;
+        if (d2 < bestD2) {
+          bestD2 = d2;
+          bestIdx = i;
+        }
       }
     }
     // Global fallback if user wandered > 5 km off-course or switched direction
@@ -568,13 +644,23 @@ export class PathwayAutopilot {
       }
     };
 
-    checkSeg(idx - 1, idx);
-    checkSeg(idx, idx + 1);
+    if (this.isLoop) {
+      const loopCount = n - 1;
+      if (idx === 0) checkSeg(loopCount - 1, loopCount);
+      else checkSeg(idx - 1, idx);
+      checkSeg(idx, idx + 1);
+      if (bestS >= this.totalLengthM - 0.001) bestS = 0;
+    } else {
+      checkSeg(idx - 1, idx);
+      checkSeg(idx, idx + 1);
+    }
     return { curS: bestS, crossTrackM: Math.sqrt(bestD2) };
   }
 
   private sampleAtDistance(targetS: number): SplineSample {
-    const clamped = THREE.MathUtils.clamp(targetS, 0, this.totalLengthM);
+    const clamped = this.isLoop
+      ? ((targetS % this.totalLengthM) + this.totalLengthM) % this.totalLengthM
+      : THREE.MathUtils.clamp(targetS, 0, this.totalLengthM);
     const n = this.samples.length;
     if (n === 0) {
       return { lat: 0, lon: 0, elevM: 0, aglM: this.targetAglM, cumDistM: 0, x: 0, z: 0 };
@@ -626,6 +712,8 @@ export class PathwayAutopilot {
         distToNextLandmarkM: 0,
         reversed: this.reversed,
         paused: this.paused,
+        isLoop: this.isLoop,
+        lapCount: this.lapCount,
         bannerText: ''
       };
     }
@@ -649,9 +737,15 @@ export class PathwayAutopilot {
     }
 
     // Locate aircraft continuously along spline (eliminates discrete segment hops!)
+    const prevS = this.curS;
     const proj = this.projectOntoSpline(state.position.x, state.position.z);
     this.curS = proj.curS;
     const crossTrackM = proj.crossTrackM;
+
+    if (this.isLoop && prevS > this.totalLengthM * 0.75 && this.curS < this.totalLengthM * 0.25) {
+      this.lapCount++;
+      this.setBanner(`🔁 ${this.pathway.name} — Lap ${this.lapCount}`, 3.5);
+    }
 
     // Find next named landmark ahead
     let nextLandmark = '';
@@ -664,9 +758,15 @@ export class PathwayAutopilot {
       }
     }
     if (!nextLandmark && this.landmarks.length > 0) {
-      const last = this.landmarks[this.landmarks.length - 1];
-      nextLandmark = last.name;
-      distToNextLandmarkM = Math.max(0, this.totalLengthM - this.curS);
+      if (this.isLoop) {
+        const first = this.landmarks[0];
+        nextLandmark = first.name;
+        distToNextLandmarkM = Math.max(0, this.totalLengthM - this.curS + first.cumDistM);
+      } else {
+        const last = this.landmarks[this.landmarks.length - 1];
+        nextLandmark = last.name;
+        distToNextLandmarkM = Math.max(0, this.totalLengthM - this.curS);
+      }
     }
 
     // Detect active manual flight steering (mouse free-look & VR head turns NEVER disengage autopilot!)
@@ -716,7 +816,7 @@ export class PathwayAutopilot {
       this.apAuthority = Math.min(1, this.apAuthority + dt * 0.34);
       const auth = smootherstep(this.apAuthority);
 
-      if (this.curS >= this.totalLengthM - 150 && !this.completed) {
+      if (!this.isLoop && this.curS >= this.totalLengthM - 150 && !this.completed) {
         this.completed = true;
         this.setBanner(`🏁 ${this.pathway.name} Complete! Click Reverse or pick another trail.`, 6.0);
       }
@@ -989,6 +1089,8 @@ export class PathwayAutopilot {
       distToNextLandmarkM: Math.round(distToNextLandmarkM),
       reversed: this.reversed,
       paused: this.paused,
+      isLoop: this.isLoop,
+      lapCount: this.lapCount,
       bannerText: this.bannerText
     };
   }
