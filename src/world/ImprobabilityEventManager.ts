@@ -5,9 +5,32 @@ export interface ImprobabilityEventUpdate {
   cameraShake: number;
   whaleImpactJustHappened: boolean;
   petuniaImpactJustHappened: boolean;
-  whaleSpokenLine: string | null;
-  petuniaSpokenLine: string | null;
+  whaleDiveJustStarted: boolean;
+  speakRequest: {
+    token: number;
+    text: string;
+    isPetunia: boolean;
+    rate?: number;
+    pitch?: number;
+  } | null;
+  bannerText: string | null;
 }
+
+type WhaleComedyPhase =
+  | 'idle'
+  | 'pre_beat'
+  | 'whale_b1_speak'
+  | 'whale_b1_pause'
+  | 'whale_b2_speak'
+  | 'whale_b2_pause'
+  | 'whale_b3_speak'
+  | 'whale_b3_pause'
+  | 'whale_b4_dive'
+  | 'whale_b4_impact_beat'
+  | 'post_whale_beat'
+  | 'petunia_speak'
+  | 'petunia_impact_beat'
+  | 'done';
 
 interface DebrisParticle {
   mesh: THREE.Mesh;
@@ -19,25 +42,6 @@ interface DebrisParticle {
   baseScale: number;
   active: boolean;
 }
-
-const WHALE_THOUGHT_SCHEDULE: Array<{ frac: number; spoken: string }> = [
-  {
-    frac: 0.02,
-    spoken: "Ah! What's happening? Who am I?"
-  },
-  {
-    frac: 0.22,
-    spoken: "Whoa! What's that rushing sound? Let's call it... wind!"
-  },
-  {
-    frac: 0.63,
-    spoken: 'Ooh! A big round thing! Ground! Will it be friends with me?'
-  },
-  {
-    frac: 0.89,
-    spoken: 'Hello ground!'
-  }
-];
 
 function createWhaleCraterTexture(): THREE.CanvasTexture {
   const size = 512;
@@ -167,22 +171,24 @@ export class ImprobabilityEventManager {
   private readonly sharedGeos: THREE.BufferGeometry[] = [];
   private readonly sharedMats: THREE.Material[] = [];
 
-  // Active fall simulation state
+  // Active fall simulation & event-driven comedic beat state
   private active = false;
   private whaleLanded = false;
   private potLanded = false;
   private elapsed = 0;
-  private plannedFallSec = 11.5;
   private impactScale = 1.0;
-  private gEff = 14.0;
   private whalePos = new THREE.Vector3();
-  private whaleVel = new THREE.Vector3();
   private whaleGroundY = 0;
+  private whaleDiveTarget = new THREE.Vector3();
+  private whaleRightDir = new THREE.Vector3(1, 0, 0);
   private potPos = new THREE.Vector3();
-  private potVel = new THREE.Vector3();
   private potGroundY = 0;
-  private whaleThoughtIdx = -1;
-  private potSpoke = false;
+  private potTarget = new THREE.Vector3();
+  private phase: WhaleComedyPhase = 'idle';
+  private phaseTimer = 0;
+  private phaseSpoken = false;
+  private speechTokenCounter = 0;
+  private activeSpeechToken = 0;
   private cameraShake = 0;
   private currentBody: CelestialBody = 'earth';
   private impactPos = new THREE.Vector3();
@@ -398,7 +404,7 @@ export class ImprobabilityEventManager {
     shipVel: THREE.Vector3,
     body: CelestialBody,
     sampleGroundY: (x: number, z: number) => number
-  ): number {
+  ): void {
     this.currentBody = body;
     const shipSpeedH = Math.hypot(shipVel.x, shipVel.z);
     const fwd = new THREE.Vector3();
@@ -411,56 +417,36 @@ export class ImprobabilityEventManager {
       fwd.normalize();
     }
     const right = new THREE.Vector3(-fwd.z, 0, fwd.x);
-
-    const isLowG = body === 'moon' || body === 'enceladus' || body === 'europa';
-    const T = isLowG ? 10.2 : 9.5;
-    this.plannedFallSec = T;
-
-    // Predict where the Heart of Gold will be at impact time t = T at its normal unchanged speed/heading!
-    const predShipX = shipPos.x + shipVel.x * T;
-    const predShipZ = shipPos.z + shipVel.z * T;
-    const predShipY = shipPos.y + THREE.MathUtils.clamp(shipVel.y, -15, 15) * T;
+    this.whaleRightDir.copy(right);
 
     // Spawn whale high up in the upper-front sky (clearly visible far ahead of the bow!)
-    const spawnLeadM = THREE.MathUtils.clamp(340 + shipSpeedH * 0.75, 340, 650);
-
-    // Two-pass ground & clear forward downward viewing angle lead so impact happens dead ahead in panoramic view!
-    const g0 = sampleGroundY(predShipX + fwd.x * 380, predShipZ + fwd.z * 380);
-    const predAgl = Math.max(75, predShipY - g0);
-    const impactLeadM = Math.max(spawnLeadM + 100, THREE.MathUtils.clamp(predAgl * 3.3, 360, 1250));
-    const impactX = predShipX + fwd.x * impactLeadM;
-    const impactZ = predShipZ + fwd.z * impactLeadM;
-    const impactGroundY = sampleGroundY(impactX, impactZ);
-    this.impactScale = THREE.MathUtils.clamp(impactLeadM / 280, 1.0, 2.5);
-
+    const spawnLeadM = THREE.MathUtils.clamp(360 + shipSpeedH * 0.75, 360, 720);
     const spawnX = shipPos.x + fwd.x * spawnLeadM;
     const spawnZ = shipPos.z + fwd.z * spawnLeadM;
-    const spawnY = Math.max(shipPos.y + 320, impactGroundY + 550);
+    const impactGroundY = sampleGroundY(spawnX, spawnZ);
+    const spawnY = Math.max(shipPos.y + 340, impactGroundY + 580);
 
+    this.impactScale = THREE.MathUtils.clamp(spawnLeadM / 280, 1.0, 2.5);
     this.whalePos.set(spawnX, spawnY, spawnZ);
-    this.whaleVel.set((impactX - spawnX) / T, -12.0, (impactZ - spawnZ) / T);
     this.whaleGroundY = impactGroundY;
+    this.whaleDiveTarget.set(spawnX, impactGroundY, spawnZ);
 
-    // Exact vertical gravity so impact occurs cleanly at t = T right at (impactX, impactGroundY, impactZ)
-    const fallH = Math.max(80, spawnY - (impactGroundY + 1.8));
-    this.gEff = Math.max(4.0, (2 * (fallH - 12.0 * T)) / (T * T));
-
-    // Bowl of Petunias spawns 14m right & 18m higher and hits ~0.35s after the whale right beside the crater
-    const potT = T + 0.35;
-    const potSpawnX = spawnX + right.x * 14;
-    const potSpawnZ = spawnZ + right.z * 14;
-    const potTargetX = impactX + right.x * 18;
-    const potTargetZ = impactZ + right.z * 18;
-    this.potPos.set(potSpawnX, spawnY + 18, potSpawnZ);
-    this.potVel.set((potTargetX - potSpawnX) / potT, -8.5, (potTargetZ - potSpawnZ) / potT);
-    this.potGroundY = sampleGroundY(potTargetX, potTargetZ);
+    // Bowl of Petunias trails higher and slightly right of the Whale
+    const potSpawnX = spawnX + right.x * 16;
+    const potSpawnZ = spawnZ + right.z * 16;
+    this.potGroundY = sampleGroundY(potSpawnX, potSpawnZ);
+    this.potPos.set(potSpawnX, Math.max(spawnY + 45, this.potGroundY + 145), potSpawnZ);
+    this.potTarget.set(potSpawnX, this.potGroundY, potSpawnZ);
 
     this.active = true;
     this.whaleLanded = false;
     this.potLanded = false;
     this.elapsed = 0;
-    this.whaleThoughtIdx = -1;
-    this.potSpoke = false;
+    this.speechTokenCounter++;
+    this.activeSpeechToken = 0;
+    this.phase = 'pre_beat';
+    this.phaseTimer = 0.22;
+    this.phaseSpoken = false;
 
     this.whaleGroup.position.copy(this.whalePos);
     this.whaleGroup.rotation.set(0.15, Math.atan2(fwd.x, fwd.z), 0.1);
@@ -468,7 +454,35 @@ export class ImprobabilityEventManager {
 
     this.potGroup.position.copy(this.potPos);
     this.potGroup.visible = true;
-    return T;
+  }
+
+  public notifySpeechFinished(token: number): void {
+    if (!this.active || token !== this.activeSpeechToken) return;
+    this.activeSpeechToken = 0;
+    switch (this.phase) {
+      case 'whale_b1_speak':
+        this.phase = 'whale_b1_pause';
+        this.phaseTimer = 0.35;
+        break;
+      case 'whale_b2_speak':
+        this.phase = 'whale_b2_pause';
+        this.phaseTimer = 0.42;
+        break;
+      case 'whale_b3_speak':
+        this.phase = 'whale_b3_pause';
+        this.phaseTimer = 0.34;
+        break;
+      case 'whale_b4_dive':
+        this.phase = 'whale_b4_impact_beat';
+        this.phaseTimer = 0.11;
+        break;
+      case 'petunia_speak':
+        this.phase = 'petunia_impact_beat';
+        this.phaseTimer = 0.16;
+        break;
+      default:
+        break;
+    }
   }
 
   private spawnCraterDecal(x: number, y: number, z: number, radius: number, isPetunia: boolean): void {
@@ -578,71 +592,297 @@ export class ImprobabilityEventManager {
     this.emitParticles(pImpact, 'petal', 14, 2 * s, 10 * s, 5 * s, 16 * s, 0.55 * s, 1.1 * s, 4.2, 7.5);
   }
 
+  private issueSpeak(
+    out: ImprobabilityEventUpdate,
+    text: string,
+    isPetunia: boolean,
+    rate: number,
+    pitch: number,
+    bannerText?: string
+  ): void {
+    this.phaseSpoken = true;
+    const token = ++this.speechTokenCounter;
+    this.activeSpeechToken = token;
+    out.speakRequest = { token, text, isPetunia, rate, pitch };
+    if (bannerText) out.bannerText = bannerText;
+  }
+
   public update(
     dt: number,
-    _cameraPos: THREE.Vector3,
+    shipPos: THREE.Vector3,
+    shipQuat: THREE.Quaternion,
+    shipVel: THREE.Vector3,
     sampleGroundY: (x: number, z: number) => number
   ): ImprobabilityEventUpdate {
     const out: ImprobabilityEventUpdate = {
       cameraShake: 0,
       whaleImpactJustHappened: false,
       petuniaImpactJustHappened: false,
-      whaleSpokenLine: null,
-      petuniaSpokenLine: null
+      whaleDiveJustStarted: false,
+      speakRequest: null,
+      bannerText: null
     };
 
     const clampedDt = Math.min(Math.max(dt, 0.001), 0.05);
 
     if (this.active) {
       this.elapsed += clampedDt;
-      const frac = Math.min(1, this.elapsed / Math.max(2, this.plannedFallSec));
 
+      // Compute ship horizontal forward/right basis for smooth windshield framing
+      const shipSpeedH = Math.hypot(shipVel.x, shipVel.z);
+      const fwd = new THREE.Vector3();
+      if (shipSpeedH > 4.0) {
+        fwd.set(shipVel.x, 0, shipVel.z).normalize();
+      } else {
+        fwd.set(0, 0, -1).applyQuaternion(shipQuat);
+        fwd.y = 0;
+        if (fwd.lengthSq() < 1e-4) fwd.set(0, 0, -1);
+        fwd.normalize();
+      }
+      const right = new THREE.Vector3(-fwd.z, 0, fwd.x);
+      this.whaleRightDir.copy(right);
+
+      const shipGroundY = sampleGroundY(shipPos.x, shipPos.z);
+      const shipAgl = Math.max(75, shipPos.y - shipGroundY);
+      const leadM = THREE.MathUtils.clamp(Math.max(360, shipAgl * 3.1), 360, 1150);
+
+      // Advance event-driven comedic beat state machine
+      switch (this.phase) {
+        case 'pre_beat':
+          this.phaseTimer -= clampedDt;
+          if (this.phaseTimer <= 0) {
+            this.phase = 'whale_b1_speak';
+            this.phaseSpoken = false;
+          }
+          break;
+        case 'whale_b1_speak':
+          if (!this.phaseSpoken) {
+            this.issueSpeak(
+              out,
+              "Ah! What's happening? Who am I?",
+              false,
+              1.14,
+              1.12,
+              "🐋 Whale: \"Ah! What's happening? Who am I?\""
+            );
+          }
+          break;
+        case 'whale_b1_pause':
+          this.phaseTimer -= clampedDt;
+          if (this.phaseTimer <= 0) {
+            this.phase = 'whale_b2_speak';
+            this.phaseSpoken = false;
+          }
+          break;
+        case 'whale_b2_speak':
+          if (!this.phaseSpoken) {
+            this.issueSpeak(
+              out,
+              "Whoa! What's that rushing sound? Let's call it... wind!",
+              false,
+              1.14,
+              1.10,
+              "🐋 Whale: \"Whoa! What's that rushing sound? Let's call it... wind!\""
+            );
+          }
+          break;
+        case 'whale_b2_pause':
+          this.phaseTimer -= clampedDt;
+          if (this.phaseTimer <= 0) {
+            this.phase = 'whale_b3_speak';
+            this.phaseSpoken = false;
+          }
+          break;
+        case 'whale_b3_speak':
+          if (!this.phaseSpoken) {
+            this.issueSpeak(
+              out,
+              'Ooh! A big round thing! Ground! I wonder if it will be friends with me?',
+              false,
+              1.12,
+              1.12,
+              '🐋 Whale: "Ooh! A big round thing! Ground! I wonder if it will be friends with me?"'
+            );
+          }
+          break;
+        case 'whale_b3_pause':
+          this.phaseTimer -= clampedDt;
+          if (this.phaseTimer <= 0) {
+            // Lock horizontal impact target ahead of the ship and begin the Beat 4 plunge!
+            const predX = shipPos.x + shipVel.x * 1.3;
+            const predZ = shipPos.z + shipVel.z * 1.3;
+            const impactLeadM = THREE.MathUtils.clamp(Math.max(360, shipAgl * 3.1), 360, 1150);
+            const targetX = predX + fwd.x * impactLeadM;
+            const targetZ = predZ + fwd.z * impactLeadM;
+            const targetGroundY = sampleGroundY(targetX, targetZ);
+            this.whaleDiveTarget.set(targetX, targetGroundY, targetZ);
+            this.impactScale = THREE.MathUtils.clamp(impactLeadM / 280, 1.0, 2.5);
+            this.phase = 'whale_b4_dive';
+            this.phaseSpoken = false;
+            out.whaleDiveJustStarted = true;
+          }
+          break;
+        case 'whale_b4_dive':
+          if (!this.phaseSpoken) {
+            this.issueSpeak(
+              out,
+              'Hello ground!',
+              false,
+              1.18,
+              1.18,
+              '🐋 Whale: "Hello ground!"'
+            );
+          }
+          break;
+        case 'whale_b4_impact_beat':
+          this.phaseTimer -= clampedDt;
+          break;
+        case 'post_whale_beat':
+          this.phaseTimer -= clampedDt;
+          if (this.phaseTimer <= 0) {
+            this.phase = 'petunia_speak';
+            this.phaseSpoken = false;
+          }
+          break;
+        case 'petunia_speak':
+          if (!this.phaseSpoken) {
+            this.issueSpeak(
+              out,
+              'Oh no, not again.',
+              true,
+              0.98,
+              0.88,
+              '🪴 Bowl of Petunias: "Oh no, not again."'
+            );
+          }
+          break;
+        case 'petunia_impact_beat':
+          this.phaseTimer -= clampedDt;
+          break;
+        default:
+          break;
+      }
+
+      // Sync Whale 3D physics to the active comedic phase
       if (!this.whaleLanded) {
-        this.whaleVel.y -= this.gEff * clampedDt;
-        this.whalePos.addScaledVector(this.whaleVel, clampedDt);
-        this.whaleGroundY = sampleGroundY(this.whalePos.x, this.whalePos.z);
+        if (this.phase === 'whale_b4_dive') {
+          const hxAlpha = 1 - Math.exp(-clampedDt * 3.2);
+          this.whalePos.x += (this.whaleDiveTarget.x - this.whalePos.x) * hxAlpha;
+          this.whalePos.z += (this.whaleDiveTarget.z - this.whalePos.z) * hxAlpha;
+          this.whaleGroundY = sampleGroundY(this.whalePos.x, this.whalePos.z);
+
+          // Dive aggressively toward 26m AGL, never splatting until "Hello ground!" finishes!
+          const diveFloorY = this.whaleGroundY + 26;
+          const distAbove = this.whalePos.y - diveFloorY;
+          if (distAbove > 0) {
+            const diveAlpha = 1 - Math.exp(-clampedDt * 2.6);
+            this.whalePos.y = Math.max(this.whaleGroundY + 24, this.whalePos.y - distAbove * diveAlpha);
+          }
+        } else if (this.phase === 'whale_b4_impact_beat') {
+          const hxAlpha = 1 - Math.exp(-clampedDt * 5.0);
+          this.whalePos.x += (this.whaleDiveTarget.x - this.whalePos.x) * hxAlpha;
+          this.whalePos.z += (this.whaleDiveTarget.z - this.whalePos.z) * hxAlpha;
+          this.whaleGroundY = sampleGroundY(this.whalePos.x, this.whalePos.z);
+
+          if (this.phaseTimer <= 0) {
+            this.whalePos.y -= 280 * clampedDt;
+          } else {
+            this.whalePos.y = Math.max(this.whaleGroundY + 10, this.whalePos.y - 60 * clampedDt);
+          }
+        } else {
+          // Staging descent during Beats 1–3: frame cleanly ahead of the windshield & never dip below 135m AGL
+          const stageX = shipPos.x + fwd.x * leadM;
+          const stageZ = shipPos.z + fwd.z * leadM;
+          const hxAlpha = 1 - Math.exp(-clampedDt * 1.6);
+          this.whalePos.x += (stageX - this.whalePos.x) * hxAlpha;
+          this.whalePos.z += (stageZ - this.whalePos.z) * hxAlpha;
+          this.whaleGroundY = sampleGroundY(this.whalePos.x, this.whalePos.z);
+
+          const stageTargetY = this.whaleGroundY + 175;
+          const diffY = this.whalePos.y - stageTargetY;
+          if (diffY > 0) {
+            const yAlpha = 1 - Math.exp(-clampedDt * 0.58);
+            this.whalePos.y -= Math.max(8 * clampedDt, diffY * yAlpha);
+          }
+          this.whalePos.y = Math.max(this.whaleGroundY + 135, this.whalePos.y);
+        }
 
         // Frantic tail flapping & comical tumbling!
+        const panicSpin = this.phase === 'whale_b4_dive' || this.phase === 'whale_b4_impact_beat' ? 2.4 : 1.15;
         this.whaleGroup.position.copy(this.whalePos);
-        this.whaleGroup.rotation.x += clampedDt * 1.15;
+        this.whaleGroup.rotation.x += clampedDt * panicSpin;
         this.whaleGroup.rotation.z = Math.sin(this.elapsed * 3.1) * 0.48;
         this.whaleTailPivot.rotation.x = Math.sin(this.elapsed * 14.0) * 0.52;
         this.blowholeMist.scale.setScalar(3.5 + Math.sin(this.elapsed * 8.0) * 1.4);
 
-        for (let i = WHALE_THOUGHT_SCHEDULE.length - 1; i >= 0; i--) {
-          if (frac >= WHALE_THOUGHT_SCHEDULE[i].frac) {
-            if (i > this.whaleThoughtIdx) {
-              this.whaleThoughtIdx = i;
-              out.whaleSpokenLine = WHALE_THOUGHT_SCHEDULE[i].spoken;
-            }
-            break;
-          }
-        }
-
-        if (this.whalePos.y < this.whaleGroundY + 1.8) {
+        if (this.phase === 'whale_b4_impact_beat' && this.phaseTimer <= 0 && this.whalePos.y <= this.whaleGroundY + 1.8) {
           this.whalePos.y = this.whaleGroundY + 1.8;
           this.impactWhale();
           out.whaleImpactJustHappened = true;
+          this.potTarget.set(
+            this.impactPos.x + this.whaleRightDir.x * 18,
+            this.whaleGroundY,
+            this.impactPos.z + this.whaleRightDir.z * 18
+          );
+          this.phase = 'post_whale_beat';
+          this.phaseTimer = 0.68;
+          this.phaseSpoken = false;
         }
       }
 
+      // Sync Bowl of Petunias trajectory to the comedic beat
       if (!this.potLanded) {
-        this.potVel.y -= this.gEff * clampedDt;
-        this.potPos.addScaledVector(this.potVel, clampedDt);
-        this.potGroundY = sampleGroundY(this.potPos.x, this.potPos.z);
+        if (!this.whaleLanded) {
+          const potDesiredX = this.whalePos.x + this.whaleRightDir.x * 16;
+          const potDesiredZ = this.whalePos.z + this.whaleRightDir.z * 16;
+          const pAlpha = 1 - Math.exp(-clampedDt * 2.2);
+          this.potPos.x += (potDesiredX - this.potPos.x) * pAlpha;
+          this.potPos.z += (potDesiredZ - this.potPos.z) * pAlpha;
+          this.potGroundY = sampleGroundY(this.potPos.x, this.potPos.z);
+          const minPotY = Math.max(this.whalePos.y + 45, this.potGroundY + 145);
+          this.potPos.y += (minPotY - this.potPos.y) * (1 - Math.exp(-clampedDt * 1.8));
+          this.potPos.y = Math.max(minPotY - 4, this.potPos.y);
+        } else if (this.phase === 'post_whale_beat') {
+          const pAlpha = 1 - Math.exp(-clampedDt * 2.8);
+          this.potPos.x += (this.potTarget.x - this.potPos.x) * pAlpha;
+          this.potPos.z += (this.potTarget.z - this.potPos.z) * pAlpha;
+          this.potGroundY = sampleGroundY(this.potPos.x, this.potPos.z);
+          const beatAlt = this.potGroundY + 95;
+          this.potPos.y += (beatAlt - this.potPos.y) * (1 - Math.exp(-clampedDt * 2.2));
+        } else if (this.phase === 'petunia_speak') {
+          const pAlpha = 1 - Math.exp(-clampedDt * 3.5);
+          this.potPos.x += (this.potTarget.x - this.potPos.x) * pAlpha;
+          this.potPos.z += (this.potTarget.z - this.potPos.z) * pAlpha;
+          this.potGroundY = sampleGroundY(this.potPos.x, this.potPos.z);
+          const holdY = this.potGroundY + 16;
+          const distAbove = this.potPos.y - holdY;
+          if (distAbove > 0) {
+            this.potPos.y = Math.max(
+              this.potGroundY + 14,
+              this.potPos.y - distAbove * (1 - Math.exp(-clampedDt * 2.6))
+            );
+          }
+        } else if (this.phase === 'petunia_impact_beat') {
+          const pAlpha = 1 - Math.exp(-clampedDt * 4.5);
+          this.potPos.x += (this.potTarget.x - this.potPos.x) * pAlpha;
+          this.potPos.z += (this.potTarget.z - this.potPos.z) * pAlpha;
+          this.potGroundY = sampleGroundY(this.potPos.x, this.potPos.z);
+          if (this.phaseTimer <= 0) {
+            this.potPos.y -= 150 * clampedDt;
+          } else {
+            this.potPos.y = Math.max(this.potGroundY + 6, this.potPos.y - 35 * clampedDt);
+          }
+        }
+
         this.potGroup.position.copy(this.potPos);
         this.potGroup.rotation.x += clampedDt * 3.8;
         this.potGroup.rotation.z += clampedDt * 2.7;
 
-        if (!this.potSpoke && frac >= 0.50) {
-          this.potSpoke = true;
-          out.petuniaSpokenLine = 'Oh no, not again.';
-        }
-
-        if (this.potPos.y <= this.potGroundY + 0.9) {
+        if (this.phase === 'petunia_impact_beat' && this.phaseTimer <= 0 && this.potPos.y <= this.potGroundY + 0.9) {
           this.potPos.y = this.potGroundY + 0.9;
           this.impactPetunias();
           out.petuniaImpactJustHappened = true;
+          this.phase = 'done';
         }
       }
 
@@ -719,6 +959,11 @@ export class ImprobabilityEventManager {
     this.active = false;
     this.whaleLanded = false;
     this.potLanded = false;
+    this.speechTokenCounter++;
+    this.activeSpeechToken = 0;
+    this.phase = 'idle';
+    this.phaseTimer = 0;
+    this.phaseSpoken = false;
     this.whaleGroup.visible = false;
     this.potGroup.visible = false;
     this.shockwaveRing.visible = false;

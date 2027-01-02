@@ -69,6 +69,13 @@ export class FlightAudio {
   private engineVolume = 0.45;
   private isAtcSpeaking = false;
   private isTourGuideSpeaking = false;
+  private isWhaleEventActive = false;
+  private whaleSpeechToken = 0;
+  private activeWhaleUtter: SpeechSynthesisUtterance | null = null;
+  private activeMarvinUtter: SpeechSynthesisUtterance | null = null;
+  private whaleSpeechWatchdog: number | null = null;
+  private activeWhaleWhistleOsc: OscillatorNode | null = null;
+  private activeWhaleWhistleGain: GainNode | null = null;
   private tourGuideSource: AudioBufferSourceNode | null = null;
   private tourGuideToken = 0;
   private lastSonicBoomAt = 0;
@@ -245,6 +252,7 @@ export class FlightAudio {
     this.paused = paused;
     if (paused) {
       this.stopActiveAtc(true);
+      this.cancelWhaleSpeech();
     }
     if (!this.ctx || !this.masterGain) return;
     const now = this.ctx.currentTime;
@@ -981,7 +989,16 @@ export class FlightAudio {
   }
 
   public tickAmbientAtc(dt: number, ctx: AmbientAtcContext): void {
-    if (this.paused || !this.atcEnabled || !this.initialized || this.atcBusy || this.isTourGuideSpeaking) return;
+    if (
+      this.paused ||
+      !this.atcEnabled ||
+      !this.initialized ||
+      this.atcBusy ||
+      this.isTourGuideSpeaking ||
+      this.isWhaleEventActive
+    ) {
+      return;
+    }
     this.atcCooldown -= dt;
     if (this.atcCooldown > 0) return;
     this.atcCooldown = ctx.isHeartOfGold ? 54 + Math.random() * 42 : 66 + Math.random() * 48;
@@ -1017,16 +1034,24 @@ export class FlightAudio {
     try {
       if (force) window.speechSynthesis.cancel();
       const utter = new SpeechSynthesisUtterance(text);
+      this.activeMarvinUtter = utter;
       const bestVoice = this.pickBestBrowserVoice('en-GB', 'marvin');
       if (bestVoice) utter.voice = bestVoice;
       utter.rate = 0.84;
       utter.pitch = 0.78;
       utter.volume = 0.96;
       this.isTourGuideSpeaking = true;
-      utter.onend = () => { this.isTourGuideSpeaking = false; };
-      utter.onerror = () => { this.isTourGuideSpeaking = false; };
+      utter.onend = () => {
+        if (this.activeMarvinUtter === utter) this.activeMarvinUtter = null;
+        this.isTourGuideSpeaking = false;
+      };
+      utter.onerror = () => {
+        if (this.activeMarvinUtter === utter) this.activeMarvinUtter = null;
+        this.isTourGuideSpeaking = false;
+      };
       window.speechSynthesis.speak(utter);
     } catch {
+      this.activeMarvinUtter = null;
       this.isTourGuideSpeaking = false;
     }
   }
@@ -1089,22 +1114,110 @@ export class FlightAudio {
     return distinct ? distinct.v : petuniaRanked[0].v;
   }
 
-  public speakWhaleThought(text: string, isPetunia = false): void {
-    if (this.paused || !this.guideVoiceEnabled) return;
+  public beginWhaleEvent(): void {
     this.init();
-    if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+    this.stopActiveAtc(true);
+    this.stopTourGuide();
+    this.cancelWhaleSpeech();
+    this.isWhaleEventActive = true;
+  }
+
+  public endWhaleEvent(): void {
+    this.isWhaleEventActive = false;
+    this.stopWhaleDiveWhistle();
+  }
+
+  public stopWhaleDiveWhistle(): void {
+    const osc = this.activeWhaleWhistleOsc;
+    const gain = this.activeWhaleWhistleGain;
+    this.activeWhaleWhistleOsc = null;
+    this.activeWhaleWhistleGain = null;
+    if (!osc || !gain || !this.ctx) return;
+    const now = this.ctx.currentTime;
     try {
-      // Cancel any stale queued whale/petunia thought so lines NEVER pile up past impact!
-      window.speechSynthesis.cancel();
+      gain.gain.cancelScheduledValues(now);
+      gain.gain.setTargetAtTime(0.0001, now, 0.015);
+      osc.stop(now + 0.08);
+    } catch {
+      // already stopped
+    }
+  }
+
+  public cancelWhaleSpeech(): void {
+    this.whaleSpeechToken++;
+    if (this.whaleSpeechWatchdog !== null) {
+      window.clearTimeout(this.whaleSpeechWatchdog);
+      this.whaleSpeechWatchdog = null;
+    }
+    this.activeWhaleUtter = null;
+    this.stopWhaleDiveWhistle();
+    this.isWhaleEventActive = false;
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      try {
+        window.speechSynthesis.cancel();
+      } catch {
+        // ignore cancel errors
+      }
+    }
+  }
+
+  public speakWhaleLine(
+    text: string,
+    isPetunia: boolean,
+    onDone: () => void,
+    opts?: { rate?: number; pitch?: number }
+  ): void {
+    const token = ++this.whaleSpeechToken;
+    if (this.whaleSpeechWatchdog !== null) {
+      window.clearTimeout(this.whaleSpeechWatchdog);
+      this.whaleSpeechWatchdog = null;
+    }
+
+    let finished = false;
+    const finishOnce = () => {
+      if (finished || token !== this.whaleSpeechToken) return;
+      finished = true;
+      if (this.whaleSpeechWatchdog !== null) {
+        window.clearTimeout(this.whaleSpeechWatchdog);
+        this.whaleSpeechWatchdog = null;
+      }
+      this.activeWhaleUtter = null;
+      onDone();
+    };
+
+    const wordCount = Math.max(1, text.trim().split(/\s+/).length);
+    if (
+      this.paused ||
+      !this.guideVoiceEnabled ||
+      typeof window === 'undefined' ||
+      !('speechSynthesis' in window)
+    ) {
+      const silentMs = Math.round(Math.max(1150, wordCount * 280 + 450));
+      this.whaleSpeechWatchdog = window.setTimeout(finishOnce, silentMs);
+      return;
+    }
+
+    this.init();
+    try {
+      // Do NOT call speechSynthesis.cancel() between sequential beats:
+      // beginWhaleEvent() already cancelled stale speech, and waiting for onend
+      // avoids Chromium's same-tick cancel+speak drop race!
       const utter = new SpeechSynthesisUtterance(text);
+      this.activeWhaleUtter = utter;
       const bestVoice = this.pickWhaleVoice(isPetunia);
       if (bestVoice) utter.voice = bestVoice;
-      utter.rate = isPetunia ? 1.12 : 1.34;
-      utter.pitch = isPetunia ? 0.90 : 1.12;
-      utter.volume = isPetunia ? 0.94 : 0.96;
+      utter.rate = opts?.rate ?? (isPetunia ? 0.98 : 1.14);
+      utter.pitch = opts?.pitch ?? (isPetunia ? 0.88 : 1.10);
+      utter.volume = isPetunia ? 0.95 : 0.96;
+      utter.onend = finishOnce;
+      utter.onerror = finishOnce;
+
+      const watchdogMs = Math.round(Math.max(3800, wordCount * 580 + 2200));
+      this.whaleSpeechWatchdog = window.setTimeout(finishOnce, watchdogMs);
       window.speechSynthesis.speak(utter);
     } catch {
-      // ignore speech errors
+      const fallbackMs = Math.round(Math.max(1150, wordCount * 280 + 450));
+      this.whaleSpeechWatchdog = window.setTimeout(finishOnce, fallbackMs);
     }
   }
 
@@ -1151,58 +1264,66 @@ export class FlightAudio {
   }
 
   /**
-   * Classic comedic descending Doppler whistle + mournful resonant whale moan!
+   * Soft mournful deep whale moan played briefly when the whale materializes.
    */
-  public playWhaleFallWhistle(durationSec = 7.4): void {
+  public playWhaleSpawnMoan(): void {
     if (this.paused || !this.ctx || !this.masterGain) return;
     const now = this.ctx.currentTime;
-    const dur = THREE.MathUtils.clamp(durationSec, 3.0, 14.0);
-
-    const whistle = this.ctx.createOscillator();
-    whistle.type = 'sine';
-    whistle.frequency.setValueAtTime(820, now);
-    whistle.frequency.exponentialRampToValueAtTime(155, now + dur);
-    const wg = this.ctx.createGain();
-    wg.gain.setValueAtTime(0.001, now);
-    wg.gain.linearRampToValueAtTime(0.085, now + 0.6);
-    wg.gain.linearRampToValueAtTime(0.11, now + dur * 0.85);
-    wg.gain.exponentialRampToValueAtTime(0.001, now + dur);
-    whistle.connect(wg);
-    wg.connect(this.masterGain);
-    whistle.start(now);
-    whistle.stop(now + dur + 0.05);
-
-    // Mournful deep whale song moan
     const moan = this.ctx.createOscillator();
     moan.type = 'triangle';
-    moan.frequency.setValueAtTime(165, now + 0.8);
-    moan.frequency.exponentialRampToValueAtTime(92, now + 2.9);
+    moan.frequency.setValueAtTime(165, now);
+    moan.frequency.exponentialRampToValueAtTime(92, now + 1.45);
     const mg = this.ctx.createGain();
-    mg.gain.setValueAtTime(0.001, now + 0.8);
-    mg.gain.linearRampToValueAtTime(0.12, now + 1.4);
-    mg.gain.exponentialRampToValueAtTime(0.001, now + 3.1);
+    mg.gain.setValueAtTime(0.001, now);
+    mg.gain.linearRampToValueAtTime(0.085, now + 0.25);
+    mg.gain.exponentialRampToValueAtTime(0.001, now + 1.5);
     const mlp = this.ctx.createBiquadFilter();
     mlp.type = 'lowpass';
     mlp.frequency.value = 340;
     moan.connect(mlp);
     mlp.connect(mg);
     mg.connect(this.masterGain);
-    moan.start(now + 0.8);
-    moan.stop(now + 3.2);
+    moan.start(now);
+    moan.stop(now + 1.55);
   }
 
   /**
-   * Graphic multi-layered whale impact splat + seismic crater boom + terracotta pot shatter!
+   * Classic comedic descending Doppler whistle played ONLY during Beat 4 ("Hello ground!" dive).
+   */
+  public playWhaleDiveWhistle(durationSec = 2.6): void {
+    this.stopWhaleDiveWhistle();
+    if (this.paused || !this.ctx || !this.masterGain) return;
+    const now = this.ctx.currentTime;
+    const dur = THREE.MathUtils.clamp(durationSec, 1.0, 6.0);
+
+    const whistle = this.ctx.createOscillator();
+    whistle.type = 'sine';
+    whistle.frequency.setValueAtTime(860, now);
+    whistle.frequency.exponentialRampToValueAtTime(145, now + dur);
+    const wg = this.ctx.createGain();
+    wg.gain.setValueAtTime(0.001, now);
+    wg.gain.linearRampToValueAtTime(0.085, now + 0.16);
+    wg.gain.linearRampToValueAtTime(0.115, now + dur * 0.85);
+    wg.gain.exponentialRampToValueAtTime(0.001, now + dur);
+    whistle.connect(wg);
+    wg.connect(this.masterGain);
+    whistle.onended = () => {
+      if (this.activeWhaleWhistleOsc === whistle) {
+        this.activeWhaleWhistleOsc = null;
+        this.activeWhaleWhistleGain = null;
+      }
+    };
+    this.activeWhaleWhistleOsc = whistle;
+    this.activeWhaleWhistleGain = wg;
+    whistle.start(now);
+    whistle.stop(now + dur + 0.05);
+  }
+
+  /**
+   * Graphic multi-layered whale impact splat + seismic crater boom!
    */
   public playWhaleImpactSplat(): void {
-    // Cut off any remaining whale/petunia dialogue DEAD mid-syllable at impact!
-    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-      try {
-        window.speechSynthesis.cancel();
-      } catch {
-        // ignore cancel errors
-      }
-    }
+    this.stopWhaleDiveWhistle();
     if (this.paused || !this.ctx || !this.masterGain) return;
     const now = this.ctx.currentTime;
 
@@ -1260,9 +1381,14 @@ export class FlightAudio {
     sqG.connect(this.masterGain);
     squelch.start(now);
     squelch.stop(now + 0.38);
+  }
 
-    // 4. Delayed terracotta pot shatter tink-crash (~0.35s after whale)
-    const pt = now + 0.35;
+  /**
+   * Crisp terracotta pot shatter + ceramic tinks when the Bowl of Petunias lands after its line.
+   */
+  public playPetuniaShatter(): void {
+    if (this.paused || !this.ctx || !this.masterGain) return;
+    const pt = this.ctx.currentTime;
     const potBuf = this.ctx.createBuffer(1, Math.floor(this.ctx.sampleRate * 0.28), this.ctx.sampleRate);
     const pch = potBuf.getChannelData(0);
     for (let i = 0; i < pch.length; i++) {
@@ -1510,7 +1636,7 @@ export class FlightAudio {
     const now = this.ctx.currentTime;
     const rpm = THREE.MathUtils.clamp(state.engineRpmNorm, 0, 1.3);
     const micDuck = suppressEngineForMic ? 0.32 : 1.0;
-    const atcDuck = this.isAtcSpeaking || this.isTourGuideSpeaking ? 0.38 : 1.0;
+    const atcDuck = this.isAtcSpeaking || this.isTourGuideSpeaking || this.isWhaleEventActive ? 0.38 : 1.0;
     const engScale = this.engineVolume * micDuck * atcDuck;
 
     if (supermanMode) {

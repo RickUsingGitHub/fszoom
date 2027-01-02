@@ -1,13 +1,17 @@
 # Fszoom — Flight Simulator Zoom (VR & Desktop)
 
 **Live Demo:** https://rickusinggithub.github.io/fszoom/  
-**Current Release:** `v3.6.0`
+**Current Release:** `v3.6.1`
 
 A Meta Quest 1 / 2 / 3 WebXR and Desktop / Mac flight & superhero simulator powered by **Three.js** and **Google Maps Photorealistic 3D Tiles** (`3d-tiles-renderer`). Fly three fully modeled 3D cockpits or ditch the plane to soar across a curved Earth up to **100 km** high — with an automatic built-in 3D **Procedural Coastal Bay** fallback when flying offline or when an API quota runs out.
 
 ---
 
 ## Highlights
+
+### 🐋 Event-Driven Whale & Bowl of Petunias Comedy Timing (`v3.6.1`)
+- **Zero-Overlap Sequential Speech:** Replaced fixed-fraction timers and mid-sentence `speechSynthesis.cancel()` calls with a strict `onend`-driven beat machine (with muted fallback timers & safety watchdogs) so the Sperm Whale, Bowl of Petunias, and Marvin never step over each other.
+- **Synced Physics & Split SFX:** The Whale stays cleanly framed ahead while delivering its 3 discovery beats, triggers the descending Doppler whistle only on *"Hello ground!"*, splats right on the beat, leaves a deadpan pause before the Bowl of Petunias sighs *"Oh no, not again."* and shatters (`playPetuniaShatter()`), and only then queues Marvin's follow-up remark.
 
 ### 🦅 Supermarine Spitfire Mk.IX, In-Flight Plane Switcher & Hangar Polish (`v3.6.0`)
 - **Classic WWII Warbird — Supermarine Spitfire Mk.IX (`MH434`):** Iconic RAF Ocean Grey / Dark Green camouflage, elliptical low wings with RAF roundels & Hispano cannons, Merlin V12 cowling with 6-stub exhausts, 4-blade propeller with yellow spinner, retractable undercarriage, analog six-pack cockpit, glowing Mk.II reflector gunsight, and spade-grip control stick!

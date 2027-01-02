@@ -2277,6 +2277,7 @@ class FszoomApp {
       this.closeCogMenu();
       const res = this.world.enterRandomMagratheaWorld();
       this.improbabilityEvents.clear();
+      this.audio.cancelWhaleSpeech();
       this.placeLabels.setCustomSceneLabels(this.world.getCustomSceneLabels());
       const s = this.physics.state;
       s.position.copy(res.startPos);
@@ -5401,6 +5402,7 @@ class FszoomApp {
     this.world.recenterGoogleOrigin(lat, lon, dest.baseElevationM);
     this.world.resetGroundSample();
     this.improbabilityEvents.clear();
+    this.audio.cancelWhaleSpeech();
 
     const isHogArrival = !aborted && this.settings.aircraftId === 'heart_of_gold';
     const s = this.physics.state;
@@ -5492,7 +5494,9 @@ class FszoomApp {
   }
 
   private triggerImprobabilityWhaleDrop(playJumpSfx = true): void {
-    this.audio.init();
+    this.audio.beginWhaleEvent();
+    this.marvinFollowupTimer = 0;
+    this.marvinFollowupContext = null;
     if (playJumpSfx) {
       this.audio.playImprobabilityJump();
     }
@@ -5500,14 +5504,14 @@ class FszoomApp {
       this.physics.state.position.x,
       this.physics.state.position.z
     ) ?? 0;
-    const fallSec = this.improbabilityEvents.triggerWhaleAndPetunias(
+    this.improbabilityEvents.triggerWhaleAndPetunias(
       this.physics.state.position,
       this.physics.state.quaternion,
       this.physics.state.velocity,
       this.settings.celestialBody,
       (x, z) => this.world.sampleSurfaceAt(x, z) ?? groundFallback
     );
-    this.audio.playWhaleFallWhistle(fallSec);
+    this.audio.playWhaleSpawnMoan();
     this.fallbackBannerText = '🐋 Improbability Anomaly! A Sperm Whale & Bowl of Petunias just materialized!';
     this.fallbackBannerTimer = 4.5;
   }
@@ -5516,6 +5520,7 @@ class FszoomApp {
     this.clearGuideAndPins();
     this.warpCutscene.hide();
     this.improbabilityEvents.clear();
+    this.audio.cancelWhaleSpeech();
     this.marvinFollowupTimer = 0;
     this.marvinFollowupContext = null;
     this.plaidAudioTriggered = false;
@@ -6077,20 +6082,37 @@ class FszoomApp {
         // Update falling Sperm Whale & Bowl of Petunias graphic event!
         const impRes = this.improbabilityEvents.update(
           dt,
-          this.camera.position,
+          this.physics.state.position,
+          this.physics.state.quaternion,
+          this.physics.state.velocity,
           (x, z) => this.world.sampleSurfaceAt(x, z) ?? groundY
         );
-        if (impRes.whaleSpokenLine) {
-          this.audio.speakWhaleThought(impRes.whaleSpokenLine, false);
+        if (impRes.whaleDiveJustStarted) {
+          this.audio.playWhaleDiveWhistle(2.6);
         }
-        if (impRes.petuniaSpokenLine) {
-          this.audio.speakWhaleThought(impRes.petuniaSpokenLine, true);
+        if (impRes.speakRequest) {
+          const req = impRes.speakRequest;
+          this.audio.speakWhaleLine(
+            req.text,
+            req.isPetunia,
+            () => this.improbabilityEvents.notifySpeechFinished(req.token),
+            { rate: req.rate, pitch: req.pitch }
+          );
+        }
+        if (impRes.bannerText) {
+          this.fallbackBannerText = impRes.bannerText;
+          this.fallbackBannerTimer = 4.5;
         }
         if (impRes.whaleImpactJustHappened) {
           this.audio.playWhaleImpactSplat();
           this.fallbackBannerText = '💥 WHALE IMPACT! Ground did NOT want to be friends.';
           this.fallbackBannerTimer = 4.5;
-          this.marvinFollowupTimer = 1.7;
+        }
+        if (impRes.petuniaImpactJustHappened) {
+          this.audio.playPetuniaShatter();
+          this.fallbackBannerText = '🪴 *CRASH!* Poor Bowl of Petunias... not again.';
+          this.fallbackBannerTimer = 4.5;
+          this.marvinFollowupTimer = 1.35;
           this.marvinFollowupContext = 'whale_splat';
         }
         if (impRes.cameraShake > 0.01 && !this.renderer.xr.isPresenting) {
@@ -6103,6 +6125,7 @@ class FszoomApp {
           if (this.marvinFollowupTimer <= 0) {
             const ctx = this.marvinFollowupContext;
             this.marvinFollowupContext = null;
+            this.audio.endWhaleEvent();
             this.triggerMarvinChat(ctx, false);
           }
         }
