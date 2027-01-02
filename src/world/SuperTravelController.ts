@@ -105,6 +105,84 @@ export async function fetchTerrainElevationM(lat: number, lon: number): Promise<
   }
 }
 
+export function formatCoordLabel(lat: number, lon: number): string {
+  const ns = lat >= 0 ? 'N' : 'S';
+  const ew = lon >= 0 ? 'E' : 'W';
+  return `${Math.abs(lat).toFixed(4)}°${ns}, ${Math.abs(lon).toFixed(4)}°${ew}`;
+}
+
+export function parseCoordinateString(raw: string): { lat: number; lon: number } | null {
+  const s = raw.trim();
+  if (!s) return null;
+
+  const valid = (lat: number, lon: number): { lat: number; lon: number } | null => {
+    if (!Number.isFinite(lat) || !Number.isFinite(lon)) return null;
+    if (lat < -90 || lat > 90 || lon < -180 || lon > 180) return null;
+    return { lat, lon };
+  };
+
+  // 1. Google Maps / OSM / Apple Maps URLs
+  const gPin = s.match(/!3d(-?\d+(?:\.\d+)?)!4d(-?\d+(?:\.\d+)?)/);
+  if (gPin) {
+    const res = valid(parseFloat(gPin[1]), parseFloat(gPin[2]));
+    if (res) return res;
+  }
+  const gAt = s.match(/@(-?\d+(?:\.\d+)?),\s*(-?\d+(?:\.\d+)?)/);
+  if (gAt) {
+    const res = valid(parseFloat(gAt[1]), parseFloat(gAt[2]));
+    if (res) return res;
+  }
+  const qParam = s.match(/[?&](?:q|ll|query)=(-?\d+(?:\.\d+)?)(?:,|%2C)\s*(-?\d+(?:\.\d+)?)/i);
+  if (qParam) {
+    const res = valid(parseFloat(qParam[1]), parseFloat(qParam[2]));
+    if (res) return res;
+  }
+  const osmHash = s.match(/#map=\d+\/(-?\d+(?:\.\d+)?)\/(-?\d+(?:\.\d+)?)/i);
+  if (osmHash) {
+    const res = valid(parseFloat(osmHash[1]), parseFloat(osmHash[2]));
+    if (res) return res;
+  }
+
+  // Strip surrounding parens/brackets/quotes for plain coordinate strings
+  const cleaned = s.replace(/^[\s(\["'`]+|[\s)\]"'`]+$/g, '').trim();
+
+  // 2. DMS: e.g. 35°58'56.9"N 140°13'13.3"E or 33° 51' 24.5" S, 151° 12' 55.1" E
+  const dmsRe =
+    /^([NS])?\s*(\d{1,3})\s*[°d:\s]\s*(\d{1,2})\s*['m′:\s]\s*(\d{1,2}(?:\.\d+)?)\s*["s″]?\s*([NS])?[\s,;/]+([EW])?\s*(\d{1,3})\s*[°d:\s]\s*(\d{1,2})\s*['m′:\s]\s*(\d{1,2}(?:\.\d+)?)\s*["s″]?\s*([EW])?$/i;
+  const dms = cleaned.match(dmsRe);
+  if (dms) {
+    const latHemi = (dms[1] || dms[5] || '').toUpperCase();
+    const lonHemi = (dms[6] || dms[10] || '').toUpperCase();
+    const latMag = Number(dms[2]) + Number(dms[3]) / 60 + Number(dms[4]) / 3600;
+    const lonMag = Number(dms[7]) + Number(dms[8]) / 60 + Number(dms[9]) / 3600;
+    if (Number(dms[3]) < 60 && Number(dms[4]) < 60 && Number(dms[8]) < 60 && Number(dms[9]) < 60) {
+      const lat = latHemi === 'S' ? -latMag : latMag;
+      const lon = lonHemi === 'W' ? -lonMag : lonMag;
+      const res = valid(lat, lon);
+      if (res) return res;
+    }
+  }
+
+  // 3. Decimal degrees with optional cardinal letters & symbols:
+  //    e.g. "35.98248651206596, 140.2203711408657", "-33.8568 151.2153", "35.9825° N, 140.2204° E", "S33.8568 E151.2153"
+  const decRe =
+    /^([NS])?\s*([+-]?\d{1,3}(?:\.\d+)?)\s*°?\s*([NS])?(?:\s*[,;/]\s*|\s+)([EW])?\s*([+-]?\d{1,3}(?:\.\d+)?)\s*°?\s*([EW])?$/i;
+  const dec = cleaned.match(decRe);
+  if (dec) {
+    const latHemi = (dec[1] || dec[3] || '').toUpperCase();
+    const lonHemi = (dec[4] || dec[6] || '').toUpperCase();
+    let lat = parseFloat(dec[2]);
+    let lon = parseFloat(dec[5]);
+    if (latHemi === 'S') lat = -Math.abs(lat);
+    else if (latHemi === 'N') lat = Math.abs(lat);
+    if (lonHemi === 'W') lon = -Math.abs(lon);
+    else if (lonHemi === 'E') lon = Math.abs(lon);
+    return valid(lat, lon);
+  }
+
+  return null;
+}
+
 export async function resolveDestination(rawQuery: string): Promise<ResolvedDestination | null> {
   const cleaned = rawQuery
     .trim()
@@ -112,6 +190,19 @@ export async function resolveDestination(rawQuery: string): Promise<ResolvedDest
     .replace(/^the\s+/i, '')
     .trim();
   if (!cleaned) return null;
+
+  // -1. Direct GPS coordinates / DMS / Google Maps or OSM URL
+  const parsedCoords = parseCoordinateString(rawQuery);
+  if (parsedCoords) {
+    const baseElevationM = await fetchTerrainElevationM(parsedCoords.lat, parsedCoords.lon);
+    return {
+      name: formatCoordLabel(parsedCoords.lat, parsedCoords.lon),
+      lat: parsedCoords.lat,
+      lon: parsedCoords.lon,
+      baseElevationM,
+      body: 'earth'
+    };
+  }
 
   const qLower = cleaned.toLowerCase();
 

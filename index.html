@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
-    <title>Fszoom v3.4.1 — Flight Simulator Zoom (VR &amp; Desktop)</title>
+    <title>Fszoom v3.5.0 — Flight Simulator Zoom (VR &amp; Desktop)</title>
     <link
       rel="icon"
       type="image/svg+xml"
@@ -46,7 +46,7 @@
       <div id="hud-drawer-body" class="hud-drawer-body hidden">
         <div class="hud-card hud-telemetry">
         <div class="hud-title-row">
-          <span id="hud-version-badge" class="badge badge-muted">v3.4.1</span>
+          <span id="hud-version-badge" class="badge badge-muted">v3.5.0</span>
           <span id="hud-aircraft-name" class="badge">CESSNA 172</span>
           <span id="hud-mode-badge" class="badge badge-accent">COCKPIT · FORGIVING</span>
           <span id="hud-scenery-badge" class="badge badge-muted">PROCEDURAL BAY</span>
@@ -200,7 +200,7 @@
           <div class="cog-goto-group" data-tip="Type any city, landmark, or address — or click Voice and say &quot;Go to London&quot; — climbs gracefully up to 100 km, glides up to 130,000 km/min, and drifts gently down as 3D buildings sharpen! Shortcut: /">
             <span class="seat-pill-label">🌍 Go To Place</span>
             <div class="cog-goto-row">
-              <input id="input-goto-place" class="cog-goto-input" type="text" placeholder="e.g. London, Eiffel Tower..." autocomplete="off" />
+              <input id="input-goto-place" class="cog-goto-input" type="text" placeholder="Place or 35.9825, 140.2204..." autocomplete="off" />
               <button id="btn-goto-go" class="seat-step-btn cog-goto-go" type="button" data-tip="Launch Super-Superman travel">Go</button>
             </div>
             <button id="btn-voice-nav" class="btn-ghost cog-btn cog-voice-btn" type="button">🎙️ Voice: Off</button>
@@ -208,10 +208,10 @@
               <button id="btn-where-am-i" class="btn-ghost cog-btn" type="button" data-tip="Announce your exact location &amp; nearby landmarks (Voice: &quot;Where am I?&quot;)">📍 Where Am I</button>
               <button id="btn-place-facts" class="btn-ghost cog-btn" type="button" data-tip="Hear interesting facts &amp; drop 3D pins on nearby landmarks (Voice: &quot;Tell me some interesting facts&quot;)">💡 Facts</button>
             </div>
-            <div id="cog-improb-row" class="cog-btn-pair hidden">
-              <button id="btn-drop-whale" class="btn-ghost cog-btn" type="button" data-tip="Engage Improbability Burst — drop a falling Sperm Whale &amp; Bowl of Petunias! (Key J)">🐋 Whale</button>
-              <button id="btn-ask-marvin" class="btn-ghost cog-btn" type="button" data-tip="Chat with Marvin the Paranoid Android co-pilot (Key M or click Marvin)">🤖 Marvin</button>
-              <button id="btn-random-magrathea" class="btn-ghost cog-btn" type="button" data-tip="Generate a brand-new random Magrathea alien landscape with matching landmarks!">🎲 Magrathea</button>
+            <div id="cog-improb-row" class="cog-btn-trio hidden">
+              <button id="btn-drop-whale" class="btn-ghost cog-btn cog-btn-compact" type="button" data-tip="Engage Improbability Burst — drop a falling Sperm Whale &amp; Bowl of Petunias! (Key J)">🐋 Whale</button>
+              <button id="btn-ask-marvin" class="btn-ghost cog-btn cog-btn-compact" type="button" data-tip="Chat with Marvin the Paranoid Android co-pilot (Key M or click Marvin)">🤖 Marvin</button>
+              <button id="btn-random-magrathea" class="btn-ghost cog-btn cog-btn-compact" type="button" data-tip="Generate a brand-new random Magrathea alien landscape with matching landmarks!">🎲 World</button>
             </div>
           </div>
 
@@ -267,11 +267,11 @@
           <div class="cog-divider"></div>
 
           <div class="cog-actions">
-            <button id="btn-hotas-cog" class="btn-ghost cog-btn" type="button" data-tip="Configure physical USB/Bluetooth HOTAS joysticks, throttles, rudder pedals &amp; gamepads">🎮 HOTAS Setup</button>
             <button id="btn-enter-vr" class="btn-vr cog-btn" type="button">Enter Quest 2 VR</button>
-            <div class="cog-btn-pair">
-              <button id="btn-recenter" class="btn-ghost cog-btn" type="button" data-tip="Respawn at launch point">↺ Reset</button>
-              <button id="btn-menu" class="btn-ghost cog-btn" type="button" data-tip="Open Hangar &amp; Settings (Esc)">Menu</button>
+            <div class="cog-btn-trio">
+              <button id="btn-hotas-cog" class="btn-ghost cog-btn cog-btn-compact" type="button" data-tip="Configure physical USB/Bluetooth HOTAS joysticks, throttles, rudder pedals &amp; gamepads">🎮 HOTAS</button>
+              <button id="btn-recenter" class="btn-ghost cog-btn cog-btn-compact" type="button" data-tip="Respawn at launch point">↺ Reset</button>
+              <button id="btn-menu" class="btn-ghost cog-btn cog-btn-compact" type="button" data-tip="Open Hangar &amp; Settings (Esc)">Menu</button>
             </div>
           </div>
         </div>
@@ -316,13 +316,16 @@
       <div class="modal-shell">
         <header class="modal-header">
           <div class="header-title-wrap">
-            <h1>Fszoom <span id="app-version-label" class="ver-tag">v3.4.1</span></h1>
+            <h1>Fszoom <span id="app-version-label" class="ver-tag">v3.5.0</span></h1>
             <p class="subtitle">Flight Simulator Zoom · WebXR &amp; Desktop</p>
             <span id="menu-status" class="menu-status-inline hidden"></span>
           </div>
           <div class="header-right-actions">
             <button id="btn-launch-desktop" class="btn-primary btn-launch-compact" data-tip="Launch in Desktop / Mac browser view (you can still switch to VR anytime).">Launch Flight</button>
             <button id="btn-launch-vr" class="btn-vr btn-launch-compact" data-tip="Quest 1/2/3 Tip: Open this HTTPS URL in Meta Quest Browser and tap to fly with Touch controllers or Hand Tracking.">Launch VR</button>
+            <span class="header-actions-sep" aria-hidden="true"></span>
+            <button id="btn-hotas-menu" class="btn-ghost btn-help-pill" type="button" data-tip="USB/Bluetooth HOTAS &amp; Gamepad setup, live axis bars &amp; button bindings">🎮 HOTAS</button>
+            <button id="btn-help-menu" class="btn-ghost btn-help-pill" type="button" data-tip="Visual Quest VR, keyboard &amp; mouse controls guide (Key H)">? Help</button>
             <a
               id="link-kofi-menu"
               class="btn-ghost kofi-pill"
@@ -331,20 +334,23 @@
               rel="noopener noreferrer"
               data-tip="Fszoom is free. If you enjoy flying with it, you can buy me a coffee on Ko-fi!"
             >☕ Ko-fi</a>
-            <button id="btn-hotas-menu" class="btn-ghost btn-help-pill" type="button" data-tip="USB/Bluetooth HOTAS &amp; Gamepad setup, live axis bars &amp; button bindings">🎮 HOTAS</button>
-            <button id="btn-help-menu" class="btn-ghost btn-help-pill" type="button" data-tip="Visual Quest VR, keyboard &amp; mouse controls guide (Key H)">? Help</button>
           </div>
         </header>
 
         <div class="modal-grid">
-          <!-- Left Column: Aircraft, Flight Mode, Scenario & Engine Volume -->
+          <!-- Left Column: Aircraft, Flight Mode, Scenario & Audio -->
           <section class="panel panel-compact">
+            <div class="panel-heading-row">
+              <h2>1. Aircraft &amp; Flight</h2>
+              <span class="mini-hint-tag">Cockpit · Mode · Audio</span>
+            </div>
+
             <div
               id="row-aircraft"
               class="inline-select-row"
-              data-tip="Choose your aircraft — Cessna 172, supersonic F/A-18 Hornet, or Carbon Cub STOL."
+              data-tip="Choose your aircraft — Cessna 172, supersonic F/A-18 Hornet, Carbon Cub STOL, or Heart of Gold."
             >
-              <label class="inline-section-label" for="select-aircraft">1. Aircraft</label>
+              <label class="inline-section-label" for="select-aircraft">Aircraft</label>
               <select id="select-aircraft">
                 <option value="cessna172">🛩️ Cessna 172 Skyhawk (Prop · 122 kt)</option>
                 <option value="fighter">✈️ F/A-18 Hornet (Supersonic Jet · HUD)</option>
@@ -383,7 +389,7 @@
               class="inline-select-row"
               data-tip="Pick Superman (no-plane free flight up to 100,000 km/h), Forgiving cockpit, or Strict realistic cockpit."
             >
-              <label class="inline-section-label" for="select-flight-mode">2. Mode</label>
+              <label class="inline-section-label" for="select-flight-mode">Mode</label>
               <select id="select-flight-mode">
                 <option value="arms_out">🦸 Superman (No Plane · 100,000 km/h)</option>
                 <option value="cockpit_forgiving" selected>🎛️ Forgiving (Auto-Start · Stall Assist)</option>
@@ -417,6 +423,8 @@
               <select id="select-pathway"></select>
               <div id="pathway-desc" class="pathway-desc"></div>
             </div>
+
+            <div class="panel-divider"></div>
 
             <div id="hangar-toggle-pills" class="pill-toggle-grid">
               <label class="pill-toggle" data-tip="Strict Mode only: start battery, avionics &amp; engine off on Runway, Carrier, or Bush Strip">
@@ -460,7 +468,7 @@
           <!-- Right Column: Scenery, Location & Google 3D Tiles API Key -->
           <section class="panel panel-compact">
             <div class="panel-heading-row">
-              <h2>3. World &amp; Weather</h2>
+              <h2>2. World &amp; Weather</h2>
               <select
                 id="select-world-body"
                 class="world-body-select"
@@ -514,7 +522,6 @@
             <div class="detail-bay-row">
               <div
                 class="inline-select-row"
-                style="grid-template-columns: 74px 1fr;"
                 data-tip="Ultra: maximum building crispness (desktop / fast Wi-Fi). High: sharp skyline (recommended). Balanced: fastest streaming &amp; highest Quest 2 VR FPS."
               >
                 <label class="inline-slider-label" for="select-tiles-quality">3D Detail</label>
@@ -534,6 +541,25 @@
               </label>
             </div>
 
+            <div class="panel-divider"></div>
+
+            <div id="quick-coords-wrap" class="quick-coords-wrap">
+              <div class="inline-select-row quick-coords-row" data-tip="Paste Google Maps coordinates (e.g. 35.9825, 140.2204), a Google Maps URL, DMS coords, or type any address/landmark — press Enter or 🚀 Fly to spawn right there!">
+                <label class="inline-slider-label" for="input-quick-coords">📍 Jump To</label>
+                <div class="quick-coords-input-group">
+                  <input
+                    id="input-quick-coords"
+                    type="text"
+                    placeholder="Paste 35.9825, 140.2204 · Maps URL · or place..."
+                    autocomplete="off"
+                  />
+                  <button id="btn-quick-coords-set" class="btn-mini" type="button" data-tip="Parse coordinates or look up place and lock as your start point">Set</button>
+                  <button id="btn-quick-coords-fly" class="btn-mini btn-quick-fly" type="button" data-tip="Set start location and launch flight immediately!">🚀 Fly</button>
+                </div>
+              </div>
+              <div id="quick-coords-status" class="quick-coords-status hidden"></div>
+            </div>
+
             <div class="env-grid" style="margin-bottom: 0;">
               <div class="field-group" style="margin-bottom: 0;">
                 <label for="select-region">State / Region</label>
@@ -547,18 +573,20 @@
 
             <div id="custom-coords-row" class="coords-row hidden">
               <div>
-                <label for="input-lat">Latitude</label>
-                <input id="input-lat" type="number" step="0.0001" value="-33.8568" />
+                <label for="input-lat">Lat</label>
+                <input id="input-lat" type="number" step="0.0001" placeholder="-33.8568 (or paste lat, lon)" value="-33.8568" />
               </div>
               <div>
-                <label for="input-lng">Longitude</label>
+                <label for="input-lng">Lon</label>
                 <input id="input-lng" type="number" step="0.0001" value="151.2153" />
               </div>
               <div>
-                <label for="input-alt">Start Alt (m)</label>
+                <label for="input-alt">AGL (m)</label>
                 <input id="input-alt" type="number" step="10" value="280" />
               </div>
             </div>
+
+            <div class="panel-divider"></div>
 
             <div class="env-grid" style="margin-bottom: 0;">
               <div class="field-group" style="margin-bottom: 0;">
@@ -734,7 +762,6 @@
             <div class="panel"><strong>Cold &amp; Dark (Strict):</strong> <kbd>M</kbd> Master → <kbd>V</kbd> Avionics → <kbd>U</kbd> Mixture Rich → <kbd>I</kbd> Starter → <kbd>P</kbd> Park Brake.</div>
             <div class="panel"><strong>Aircraft Controls:</strong> <kbd>[</kbd>/<kbd>]</kbd> Flaps · <kbd>G</kbd> Gear · <kbd>K</kbd> Speedbrake · <kbd>T</kbd>/<kbd>Y</kbd> Trim · <kbd>B</kbd> Wheel Brakes.</div>
             <div class="panel"><strong>Top-Left Gauge Icon:</strong> Hover to peek at Stats, Hover &amp; Route cards — click 📌 to pin open anytime!</div>
-            <div class="panel"><strong>USB / Bluetooth HOTAS:</strong> Plug in any joystick, throttle, rudder pedals, or gamepad — auto-detected! Fine-tune via <strong>🎮 HOTAS Setup</strong> (Hangar or Cog menu).</div>
           </div>
         </div>
 

@@ -239,4 +239,6 @@ export interface SimSettings {
   customLat: number;
   customLon: number;
   customAltM: number;
+  customBaseElevM?: number;
+  customLabel?: string;
 }

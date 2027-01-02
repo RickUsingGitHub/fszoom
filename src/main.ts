@@ -80,6 +80,8 @@ import { ImprobabilityEventManager } from './world/ImprobabilityEventManager';
 import { MarvinContext, pickMarvinRemark } from './audio/AtcChatter';
 import {
   fetchTerrainElevationM,
+  formatCoordLabel,
+  parseCoordinateString,
   ResolvedDestination,
   resolveDestination,
   SuperTravelController,
@@ -690,6 +692,11 @@ class FszoomApp {
   private btnHotasMenu = document.getElementById('btn-hotas-menu') as HTMLButtonElement;
   private btnHotasCog = document.getElementById('btn-hotas-cog') as HTMLButtonElement;
   private hudHotasBadge = document.getElementById('hud-hotas-badge')!;
+  private inputQuickCoords = document.getElementById('input-quick-coords') as HTMLInputElement;
+  private btnQuickCoordsSet = document.getElementById('btn-quick-coords-set') as HTMLButtonElement;
+  private btnQuickCoordsFly = document.getElementById('btn-quick-coords-fly') as HTMLButtonElement;
+  private quickCoordsStatus = document.getElementById('quick-coords-status')!;
+  private quickCoordsSeq = 0;
   private hotasUiBuilt = false;
   private hotasUiLastUpdate = 0;
   private hotasPrevConnectedKeys = new Set<string>();
@@ -1265,6 +1272,7 @@ class FszoomApp {
     this.initHudDrawer();
     this.initCogMenu();
     this.loadSharedRouteFromHashIfPresent();
+    this.loadCoordsFromSearchIfPresent();
     this.syncUiFromSettings();
     this.detectWebXr();
 
@@ -1824,13 +1832,51 @@ class FszoomApp {
     const syncCustom = () => {
       this.settings.customLat = parseFloat(inLat.value) || -33.8568;
       this.settings.customLon = parseFloat(inLon.value) || 151.2153;
-      this.settings.customAltM = parseFloat(inAlt.value) || 280;
+      this.settings.customAltM = Math.max(80, parseFloat(inAlt.value) || 280);
+      this.settings.customBaseElevM = 0;
+      this.settings.customLabel = formatCoordLabel(this.settings.customLat, this.settings.customLon);
       this.saveSettings();
       this.refreshEnvironment(true);
     };
     inLat.addEventListener('change', syncCustom);
     inLon.addEventListener('change', syncCustom);
     inAlt.addEventListener('change', syncCustom);
+    inLat.addEventListener('paste', (e) => {
+      const pasted = e.clipboardData?.getData('text') || '';
+      const parsed = parseCoordinateString(pasted);
+      if (parsed) {
+        e.preventDefault();
+        this.inputQuickCoords.value = pasted.trim();
+        void this.applyCustomStartCoords(parsed.lat, parsed.lon, undefined, false);
+      }
+    });
+
+    // Quick Start Jump To / Paste GPS Coordinates / Maps URL / Place Name bar
+    const handleQuickCoordsSubmit = (launchAfter: boolean) => {
+      void this.resolveAndApplyQuickCoords(this.inputQuickCoords.value.trim(), launchAfter);
+    };
+    this.btnQuickCoordsSet.addEventListener('click', () => handleQuickCoordsSubmit(false));
+    this.btnQuickCoordsFly.addEventListener('click', () => handleQuickCoordsSubmit(true));
+    this.inputQuickCoords.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        handleQuickCoordsSubmit(true);
+      }
+    });
+    this.inputQuickCoords.addEventListener('paste', () => {
+      window.setTimeout(() => {
+        const parsed = parseCoordinateString(this.inputQuickCoords.value);
+        if (parsed) {
+          void this.applyCustomStartCoords(parsed.lat, parsed.lon, undefined, false);
+        }
+      }, 0);
+    });
+    this.inputQuickCoords.addEventListener('input', () => {
+      const parsed = parseCoordinateString(this.inputQuickCoords.value);
+      if (parsed) {
+        void this.applyCustomStartCoords(parsed.lat, parsed.lon, undefined, false);
+      }
+    });
 
     // Pilot Seat Height controls (Cog +/- buttons, cockpit side-wall 3D buttons, VR plaque & +/- hotkeys)
     document.getElementById('btn-seat-up')!.addEventListener('click', () => {
@@ -3527,8 +3573,8 @@ class FszoomApp {
       return {
         lat: this.settings.customLat,
         lon: this.settings.customLon,
-        baseElevationM: 0,
-        startAltM: this.settings.customAltM,
+        baseElevationM: this.settings.customBaseElevM ?? 0,
+        startAltM: Math.max(80, this.settings.customAltM),
         headingDeg: 0
       };
     }
@@ -3804,20 +3850,14 @@ class FszoomApp {
     this.btnPwAddStop.disabled = true;
     this.setPwStopStatus(`Looking up "${raw}"…`);
     try {
-      const coordMatch = raw.match(/^(-?\d+(?:\.\d+)?)\s*[, ]\s*(-?\d+(?:\.\d+)?)$/);
-      if (coordMatch) {
-        const lat = parseFloat(coordMatch[1]);
-        const lon = parseFloat(coordMatch[2]);
-        if (!Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) {
-          this.setPwStopStatus('Invalid coordinates — use lat (-90..90), lng (-180..180).', true);
-          return;
-        }
-        const elevM = await fetchTerrainElevationM(lat, lon);
+      const parsedCoord = parseCoordinateString(raw);
+      if (parsedCoord) {
+        const elevM = await fetchTerrainElevationM(parsedCoord.lat, parsedCoord.lon);
         this.draftWaypoints.push({
-          lat,
-          lon,
+          lat: parsedCoord.lat,
+          lon: parsedCoord.lon,
           elevM,
-          label: `${lat.toFixed(3)}, ${lon.toFixed(3)}`
+          label: formatCoordLabel(parsedCoord.lat, parsedCoord.lon)
         });
         this.inputPwStopQuery.value = '';
         this.setPwStopStatus(`Added coordinates (${elevM} m elev).`);
@@ -4152,6 +4192,121 @@ class FszoomApp {
       this.fallbackBannerTimer = 2.8;
     } catch {
       window.prompt('Copy this shareable route link:', url);
+    }
+  }
+
+  private setQuickCoordsStatus(text: string, state: 'ok' | 'pending' | 'error' = 'ok'): void {
+    this.quickCoordsStatus.textContent = text;
+    this.quickCoordsStatus.classList.remove('hidden', 'pending', 'error');
+    if (state === 'pending') this.quickCoordsStatus.classList.add('pending');
+    else if (state === 'error') this.quickCoordsStatus.classList.add('error');
+  }
+
+  private async applyCustomStartCoords(
+    lat: number,
+    lon: number,
+    label?: string,
+    launchAfter = false,
+    knownElevM?: number
+  ): Promise<void> {
+    const seq = ++this.quickCoordsSeq;
+    const cleanLat = Number(lat.toFixed(6));
+    const cleanLon = Number(lon.toFixed(6));
+    const displayName = label || formatCoordLabel(cleanLat, cleanLon);
+
+    if (this.settings.celestialBody !== 'earth') {
+      this.setCelestialBody('earth', true);
+    }
+    if (this.settings.launchScenario === 'pathway') {
+      this.settings.launchScenario = 'free_flight';
+      this.selectScenario.value = 'free_flight';
+      this.syncScenarioUi();
+    }
+
+    this.settings.locationId = 'custom';
+    this.settings.customLat = cleanLat;
+    this.settings.customLon = cleanLon;
+    this.settings.customLabel = displayName;
+    if (typeof knownElevM === 'number' && Number.isFinite(knownElevM)) {
+      this.settings.customBaseElevM = Math.max(0, Math.round(knownElevM));
+    }
+
+    (document.getElementById('select-region') as HTMLSelectElement).value = 'custom';
+    this.populatePlacesForRegion('custom', 'custom');
+    (document.getElementById('input-lat') as HTMLInputElement).value = String(cleanLat);
+    (document.getElementById('input-lng') as HTMLInputElement).value = String(cleanLon);
+    this.saveSettings();
+    this.refreshEnvironment(true);
+
+    if (typeof knownElevM === 'number' && Number.isFinite(knownElevM)) {
+      this.setQuickCoordsStatus(`✅ ${displayName} · Elev ${this.settings.customBaseElevM} m — Ready!`, 'ok');
+      if (launchAfter) this.startFlight(false);
+      return;
+    }
+
+    this.setQuickCoordsStatus(`⏳ ${displayName} · checking ground elevation…`, 'pending');
+    const elevM = await fetchTerrainElevationM(cleanLat, cleanLon);
+    if (seq !== this.quickCoordsSeq) return;
+    this.settings.customBaseElevM = elevM;
+    this.saveSettings();
+    this.setQuickCoordsStatus(`✅ ${displayName} · Elev ${elevM} m — Ready!`, 'ok');
+    if (launchAfter) this.startFlight(false);
+  }
+
+  private async resolveAndApplyQuickCoords(raw: string, launchAfter: boolean): Promise<void> {
+    if (!raw) {
+      if (this.settings.locationId === 'custom' && launchAfter) {
+        this.startFlight(false);
+      } else {
+        this.setQuickCoordsStatus('Paste lat, lon (e.g. 35.9825, 140.2204), Maps URL, or a place name.', 'error');
+      }
+      return;
+    }
+    const parsed = parseCoordinateString(raw);
+    if (parsed) {
+      await this.applyCustomStartCoords(parsed.lat, parsed.lon, undefined, launchAfter);
+      return;
+    }
+    const seq = ++this.quickCoordsSeq;
+    this.setQuickCoordsStatus(`⏳ Searching "${raw}"…`, 'pending');
+    const dest = await resolveDestination(raw);
+    if (seq !== this.quickCoordsSeq) return;
+    if (!dest) {
+      this.setQuickCoordsStatus(`Could not find "${raw}". Try "lat, lon" or a city/landmark.`, 'error');
+      return;
+    }
+    if (dest.body && dest.body !== 'earth') {
+      this.setCelestialBody(dest.body, true);
+      if (dest.presetId && LOCATION_PRESETS[dest.presetId]) {
+        this.settings.locationId = dest.presetId;
+        this.syncUiFromSettings();
+        this.saveSettings();
+        this.refreshEnvironment(true);
+        this.setQuickCoordsStatus(`✅ ${dest.name} — Ready!`, 'ok');
+        if (launchAfter) this.startFlight(false);
+        return;
+      }
+    }
+    await this.applyCustomStartCoords(dest.lat, dest.lon, dest.name, launchAfter, dest.baseElevationM);
+  }
+
+  private loadCoordsFromSearchIfPresent(): void {
+    try {
+      const params = new URLSearchParams(window.location.search);
+      const rawCoords = params.get('coords') || params.get('ll') || params.get('q');
+      let parsed: { lat: number; lon: number } | null = rawCoords ? parseCoordinateString(rawCoords) : null;
+      if (!parsed) {
+        const latStr = params.get('lat');
+        const lonStr = params.get('lon') || params.get('lng');
+        if (latStr && lonStr) {
+          parsed = parseCoordinateString(`${latStr}, ${lonStr}`);
+        }
+      }
+      if (!parsed) return;
+      this.inputQuickCoords.value = `${parsed.lat}, ${parsed.lon}`;
+      void this.applyCustomStartCoords(parsed.lat, parsed.lon, undefined, false);
+    } catch {
+      // ignore invalid query strings
     }
   }
 

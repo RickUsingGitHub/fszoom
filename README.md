@@ -1,13 +1,17 @@
 # Fszoom — Flight Simulator Zoom (VR & Desktop)
 
 **Live Demo:** https://rickusinggithub.github.io/fszoom/  
-**Current Release:** `v3.4.1`
+**Current Release:** `v3.5.0`
 
 A Meta Quest 1 / 2 / 3 WebXR and Desktop / Mac flight & superhero simulator powered by **Three.js** and **Google Maps Photorealistic 3D Tiles** (`3d-tiles-renderer`). Fly three fully modeled 3D cockpits or ditch the plane to soar across a curved Earth up to **100 km** high — with an automatic built-in 3D **Procedural Coastal Bay** fallback when flying offline or when an API quota runs out.
 
 ---
 
 ## Highlights
+
+### 📍 One-Paste GPS Coordinates, Maps URLs & Polished UI (`v3.5.0`)
+- **Universal Coordinate Parser (`📍 Jump To`):** Paste Google Maps decimal coordinates (e.g. `35.98248651206596, 140.2203711408657`), DMS (`35°58'56.9"N 140°13'13.3"E`), Google Maps / OpenStreetMap URLs, or type any city/landmark/moon right into the Hangar **`📍 Jump To`** bar, `#cog-popover` **Go To**, **Custom Pathway Builder**, or straight into the **`Lat`** box. Automatically fetches Open-Meteo ground elevation so hilly spots spawn cleanly above terrain, and supports shareable `?coords=lat,lon` / `?lat=...&lon=...` URLs.
+- **UI Layout Polish:** Consistent `1. Aircraft & Flight` / `2. World & Weather` glass cards with razor-aligned label columns, scrollable `Cog` popover with balanced 3-up action rows (`Whale · Marvin · Magrathea` and `HOTAS · Reset · Menu`), pinned flex-column `Help` modal with zero double-scrollbars and removed orphan card, responsive `HOTAS` modal (`z-index: 42`), and slim dark-themed scrollbars across all overlays.
 
 ### 🎮 Plug-and-Play USB / Bluetooth HOTAS & Gamepad Support (`v3.4.0`–`v3.4.1`)
 - **Full Web Gamepad API Integration (`HotasManager`):** Automatically detects single-USB and split multi-USB rigs (stick + separate throttle + separate rudder pedals) — Thrustmaster T.Flight / T.16000M / Warthog, Logitech Extreme 3D Pro / X52 / X56, VKB, Virpil, Honeycomb, and standard Xbox/PS controllers — driving the 3D cockpit stick/yoke, throttle lever, Autopilot override, Superman flight, and Bushfire water drop!
