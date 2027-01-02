@@ -1,13 +1,17 @@
 # Fszoom — Flight Simulator Zoom (VR & Desktop)
 
 **Live Demo:** https://rickusinggithub.github.io/fszoom/  
-**Current Release:** `v3.6.1`
+**Current Release:** `v3.6.2`
 
 A Meta Quest 1 / 2 / 3 WebXR and Desktop / Mac flight & superhero simulator powered by **Three.js** and **Google Maps Photorealistic 3D Tiles** (`3d-tiles-renderer`). Fly three fully modeled 3D cockpits or ditch the plane to soar across a curved Earth up to **100 km** high — with an automatic built-in 3D **Procedural Coastal Bay** fallback when flying offline or when an API quota runs out.
 
 ---
 
 ## Highlights
+
+### ✈️ Solid Watertight Airframes & Enclosed Exterior Cabins (`v3.6.2`)
+- **Fixed Inside-Out Geometry Winding:** Corrected inverted triangle winding and added watertight end caps in `createAirfoilWingGeometry`, `createLoftedFuselageGeometry` (for both forward cowlings and rear tailcones/spines/hulls), and the Spitfire Mk.IX left wing so every built-in aircraft renders solid from every angle.
+- **Seamless High-Wing Center Section & Enclosed Greenhouse:** Replaced the mismatched flat roof box on Cessna 172 and Carbon Cub with a continuous matching airfoil center section and a flush tinted-glass cabin greenhouse, lowered the Cub vertical fin cleanly into its tailcone, fixed Spitfire prop positioning on PBR fallback, and hid the PBR exterior canopy overlay when FlightGear or custom `.glb` models are active.
 
 ### 🐋 Event-Driven Whale & Bowl of Petunias Comedy Timing (`v3.6.1`)
 - **Zero-Overlap Sequential Speech:** Replaced fixed-fraction timers and mid-sentence `speechSynthesis.cancel()` calls with a strict `onend`-driven beat machine (with muted fallback timers & safety watchdogs) so the Sperm Whale, Bowl of Petunias, and Marvin never step over each other.

@@ -90,15 +90,26 @@ function createAirfoilWingGeometry(
       const b = s * profPts + pNext;
       const c = (s + 1) * profPts + pNext;
       const d = (s + 1) * profPts + p;
+      // Outward normals: UP on upper skin, DOWN on lower skin
       if (sideSign > 0) {
-        indices.push(a, c, b, a, d, c);
-      } else {
         indices.push(a, b, c, a, c, d);
+      } else {
+        indices.push(a, c, b, a, d, c);
       }
     }
   }
 
-  // Cap tip cleanly
+  // Watertight root cap (s = 0)
+  const rootCenterIdx = positions.length / 3;
+  positions.push(0, 0, 0.12 * rootChord);
+  uvs.push(0, 0.5);
+  for (let p = 0; p < profPts; p++) {
+    const pNext = (p + 1) % profPts;
+    if (sideSign > 0) indices.push(rootCenterIdx, pNext, p);
+    else indices.push(rootCenterIdx, p, pNext);
+  }
+
+  // Watertight wingtip cap (s = spanSegs)
   const tipCenterIdx = positions.length / 3;
   const tipY = span * Math.sin(dihedralRad);
   const tipZ = sweepBackZ + 0.12 * tipChord;
@@ -107,8 +118,8 @@ function createAirfoilWingGeometry(
   const base = spanSegs * profPts;
   for (let p = 0; p < profPts; p++) {
     const pNext = (p + 1) % profPts;
-    if (sideSign > 0) indices.push(tipCenterIdx, base + pNext, base + p);
-    else indices.push(tipCenterIdx, base + p, base + pNext);
+    if (sideSign > 0) indices.push(tipCenterIdx, base + p, base + pNext);
+    else indices.push(tipCenterIdx, base + pNext, base + p);
   }
 
   const geo = new THREE.BufferGeometry();
@@ -147,13 +158,44 @@ function createLoftedFuselageGeometry(
   }
 
   const rowStride = radialSegs + 1;
+  const zDir =
+    stations.length >= 2 && stations[stations.length - 1].z >= stations[0].z ? 1 : -1;
   for (let i = 0; i < stations.length - 1; i++) {
     for (let j = 0; j < radialSegs; j++) {
       const a = i * rowStride + j;
       const b = a + 1;
       const c = (i + 1) * rowStride + j + 1;
       const d = (i + 1) * rowStride + j;
-      indices.push(a, d, b, b, d, c);
+      if (zDir > 0) {
+        indices.push(a, b, d, b, c, d);
+      } else {
+        indices.push(a, d, b, b, d, c);
+      }
+    }
+  }
+
+  // Watertight front & rear end caps
+  if (stations.length >= 1) {
+    const first = stations[0];
+    if (first.rx > 0.015 || first.ry > 0.015) {
+      const frontIdx = positions.length / 3;
+      positions.push(0, first.yOffset, first.z);
+      uvs.push(0.5, 0);
+      for (let j = 0; j < radialSegs; j++) {
+        if (zDir > 0) indices.push(frontIdx, j + 1, j);
+        else indices.push(frontIdx, j, j + 1);
+      }
+    }
+    const last = stations[stations.length - 1];
+    if (last.rx > 0.015 || last.ry > 0.015) {
+      const lastRow = (stations.length - 1) * rowStride;
+      const rearIdx = positions.length / 3;
+      positions.push(0, last.yOffset, last.z);
+      uvs.push(0.5, 1);
+      for (let j = 0; j < radialSegs; j++) {
+        if (zDir > 0) indices.push(rearIdx, lastRow + j, lastRow + j + 1);
+        else indices.push(rearIdx, lastRow + j + 1, lastRow + j);
+      }
     }
   }
 
@@ -2319,7 +2361,7 @@ export function buildAircraftRig(config: AircraftConfig): AircraftRig {
     const vFin = new THREE.Mesh(new THREE.CylinderGeometry(0.68, 0.78, 0.09, 18, 1, false, 0, Math.PI), bodyMat);
     vFin.rotation.z = Math.PI / 2;
     vFin.scale.set(1.0, 1.0, 1.35);
-    vFin.position.set(0, 0.32, 4.05);
+    vFin.position.set(0, 0.20, 4.05);
     airframe.add(vFin);
 
     for (const side of [-1, 1] as const) {
@@ -2411,7 +2453,7 @@ export function buildAircraftRig(config: AircraftConfig): AircraftRig {
       const halfSpan = 5.4;
       for (let i = 0; i <= segs; i++) {
         const u = i / segs;
-        const x = u * halfSpan;
+        const x = side * u * halfSpan;
         const halfChord = 1.28 * Math.sqrt(Math.max(0.02, 1 - u * u * 0.985));
         const leZ = -halfChord * 0.42 + u * 0.08;
         if (i === 0) eShape.moveTo(x, leZ);
@@ -2419,7 +2461,7 @@ export function buildAircraftRig(config: AircraftConfig): AircraftRig {
       }
       for (let i = segs; i >= 0; i--) {
         const u = i / segs;
-        const x = u * halfSpan;
+        const x = side * u * halfSpan;
         const halfChord = 1.28 * Math.sqrt(Math.max(0.02, 1 - u * u * 0.985));
         const teZ = halfChord * 0.58 + u * 0.08;
         eShape.lineTo(x, teZ);
@@ -2434,9 +2476,6 @@ export function buildAircraftRig(config: AircraftConfig): AircraftRig {
         bevelSegments: 2
       });
       wingGeo.rotateX(Math.PI / 2);
-      if (side === -1) {
-        wingGeo.scale(-1, 1, 1);
-      }
       const eWing = new THREE.Mesh(wingGeo, bodyMat);
       eWing.position.set(side * 0.48, -0.22, -0.22);
       eWing.rotation.z = side * 0.085; // signature Spitfire dihedral!
@@ -2731,14 +2770,17 @@ export function buildAircraftRig(config: AircraftConfig): AircraftRig {
     rearBulkhead.position.set(0, -0.12, 0.84);
     airframe.add(bellyHull, rearBulkhead);
     if (isCessna || isBush) {
-      const roofFairing = new THREE.Mesh(new THREE.BoxGeometry(skinHalfW * 2 + 0.05, 0.08, 1.24), outerSideMat);
-      roofFairing.position.set(0, 0.74, 0.24);
-      airframe.add(roofFairing);
+      const centerWing = new THREE.Mesh(
+        createAirfoilWingGeometry(wingRootX * 2 + 0.04, wingRootChord, wingRootChord, 0.13, 0, 1, 0),
+        bodyMat
+      );
+      centerWing.position.set(-(wingRootX + 0.02), wingY, -0.22);
+      airframe.add(centerWing);
     }
   }
 
   // ==================== EXTERIOR-ONLY CLOSED CANOPY & PILOT SILHOUETTE ====================
-  // Shown ONLY in Wingman / Orbit views so FlightGear GLBs & PBR cockpits look solid & crewed!
+  // Shown ONLY in Wingman / Orbit views for built-in PBR airframes so cockpits look solid & crewed!
   const exteriorOnlyGroup = new THREE.Group();
   exteriorOnlyGroup.name = 'exterior_only_canopy_and_pilot';
   exteriorOnlyGroup.visible = false;
@@ -2758,17 +2800,39 @@ export function buildAircraftRig(config: AircraftConfig): AircraftRig {
   const pilotJacketMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.85, metalness: 0.08 });
   const pilotHelmetMat = new THREE.MeshStandardMaterial({ color: isSpitfire ? 0x5c3a21 : isFighter ? 0xe2e8f0 : 0x334155, roughness: 0.35, metalness: 0.2 });
 
-  const extCanopy = new THREE.Mesh(
-    new THREE.SphereGeometry(isHeartOfGold ? 0.96 : isFighter ? 0.62 : isSpitfire ? 0.52 : 0.66, 22, 14, 0, Math.PI * 2, 0, Math.PI * 0.56),
-    extCanopyMat
-  );
-  extCanopy.scale.set(
-    isHeartOfGold ? 1.02 : isFighter ? 0.94 : 0.96,
-    isHeartOfGold ? 0.86 : isSpitfire ? 0.92 : 0.82,
-    isHeartOfGold ? 1.38 : isFighter ? 1.85 : isSpitfire ? 1.55 : 1.28
-  );
-  extCanopy.position.set(0, isHeartOfGold ? 0.06 : isSpitfire ? 0.14 : 0.12, isFighter ? -0.10 : isSpitfire ? -0.02 : 0.0);
-  exteriorOnlyGroup.add(extCanopy);
+  if (isCessna || isBush) {
+    const ghHalfW = innerHalfW + wallThick + 0.014;
+    const wsLen = Math.hypot(0.72 - 0.24, -0.32 - -0.76);
+    const extWindshield = new THREE.Mesh(
+      new THREE.BoxGeometry(ghHalfW * 2, wsLen, 0.03),
+      extCanopyMat
+    );
+    extWindshield.position.set(0, 0.48, -0.54);
+    extWindshield.rotation.x = Math.atan2(-0.32 - -0.76, 0.72 - 0.24);
+    exteriorOnlyGroup.add(extWindshield);
+
+    for (const side of [-1, 1]) {
+      const sideGlass = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.64, 1.44), extCanopyMat);
+      sideGlass.position.set(side * ghHalfW, 0.40, 0.08);
+      exteriorOnlyGroup.add(sideGlass);
+    }
+
+    const rearGlass = new THREE.Mesh(new THREE.BoxGeometry(ghHalfW * 1.94, 0.56, 0.04), extCanopyMat);
+    rearGlass.position.set(0, 0.42, 0.82);
+    exteriorOnlyGroup.add(rearGlass);
+  } else {
+    const extCanopy = new THREE.Mesh(
+      new THREE.SphereGeometry(isHeartOfGold ? 0.96 : isFighter ? 0.62 : isSpitfire ? 0.52 : 0.66, 22, 14, 0, Math.PI * 2, 0, Math.PI * 0.56),
+      extCanopyMat
+    );
+    extCanopy.scale.set(
+      isHeartOfGold ? 1.02 : isFighter ? 0.94 : 0.96,
+      isHeartOfGold ? 0.86 : isSpitfire ? 0.92 : 0.82,
+      isHeartOfGold ? 1.38 : isFighter ? 1.85 : isSpitfire ? 1.55 : 1.28
+    );
+    extCanopy.position.set(0, isHeartOfGold ? 0.06 : isSpitfire ? 0.14 : 0.12, isFighter ? -0.10 : isSpitfire ? -0.02 : 0.0);
+    exteriorOnlyGroup.add(extCanopy);
+  }
 
   const pilotTorso = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.38, 0.24), pilotJacketMat);
   pilotTorso.position.set(config.eyeOffset[0], 0.06, config.eyeOffset[2] + 0.10);
@@ -2897,11 +2961,11 @@ export function buildAircraftRig(config: AircraftConfig): AircraftRig {
     airframe.visible = visible && !hasCustomExterior;
     animatedEffectsGroup.visible = visible && activeEffectsMode !== 'custom_upload';
     customExteriorGroup.visible = visible && hasCustomExterior;
-    exteriorOnlyGroup.visible = visible && isExternalCameraView;
+    exteriorOnlyGroup.visible = visible && isExternalCameraView && !hasCustomExterior;
   };
   const setExternalCameraView = (isExternal: boolean): void => {
     isExternalCameraView = isExternal;
-    exteriorOnlyGroup.visible = aircraftVisible && isExternal;
+    exteriorOnlyGroup.visible = aircraftVisible && isExternal && !hasCustomExterior;
   };
 
   let currentEnvMap: THREE.Texture | null = null;
@@ -2961,7 +3025,7 @@ export function buildAircraftRig(config: AircraftConfig): AircraftRig {
       }
     } else if (activeEffectsMode === 'builtin_pbr') {
       if (propGroup) {
-        propGroup.position.set(0, isBush ? -0.14 : -0.16, isBush ? -2.42 : -2.62);
+        propGroup.position.set(0, isSpitfire ? -0.10 : isBush ? -0.14 : -0.16, isSpitfire ? -3.14 : isBush ? -2.42 : -2.62);
         propGroup.scale.setScalar(1);
       }
       if (afterburnerLeft && afterburnerRight) {
@@ -2976,6 +3040,7 @@ export function buildAircraftRig(config: AircraftConfig): AircraftRig {
     airframe.visible = aircraftVisible && !hasCustomExterior;
     animatedEffectsGroup.visible = aircraftVisible && activeEffectsMode !== 'custom_upload';
     customExteriorGroup.visible = aircraftVisible && hasCustomExterior;
+    exteriorOnlyGroup.visible = aircraftVisible && isExternalCameraView && !hasCustomExterior;
   };
 
   // ==================== UPDATE VISUALS EACH FRAME ====================
