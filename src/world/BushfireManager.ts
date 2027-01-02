@@ -495,6 +495,9 @@ export class BushfireManager {
     } else if (aircraftId === 'bushplane') {
       nextCap = 2000;
       nextDrain = 750;
+    } else if (aircraftId === 'spitfire') {
+      nextCap = 4000;
+      nextDrain = 1300;
     } else if (aircraftId === 'fighter') {
       nextCap = 12000;
       nextDrain = 2600;

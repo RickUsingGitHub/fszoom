@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 
-export type AircraftId = 'cessna172' | 'fighter' | 'bushplane' | 'heart_of_gold';
+export type AircraftId = 'cessna172' | 'fighter' | 'bushplane' | 'spitfire' | 'heart_of_gold';
 
 export type AircraftModelStyle = 'pbr' | 'glb';
 

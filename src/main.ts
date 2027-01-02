@@ -762,6 +762,7 @@ class FszoomApp {
   private tooltipTarget: HTMLElement | null = null;
   private tooltipPinned = false;
   private selectAircraft = document.getElementById('select-aircraft') as HTMLSelectElement;
+  private cogSelectAircraft = document.getElementById('cog-select-aircraft') as HTMLSelectElement;
   private selectFlightMode = document.getElementById('select-flight-mode') as HTMLSelectElement;
   private selectScenario = document.getElementById('select-scenario') as HTMLSelectElement;
   private rowAircraft = document.getElementById('row-aircraft')!;
@@ -1259,6 +1260,7 @@ class FszoomApp {
       this.vrPlaque.root,
       () => {},
       (preset) => {
+        this.aircraftRig?.setExternalCameraView(false);
         document.querySelectorAll('.cam-btn').forEach((btn) => {
           btn.classList.toggle('active', (btn as HTMLElement).dataset.cam === preset);
         });
@@ -1464,9 +1466,8 @@ class FszoomApp {
   }
 
   private bindUiEvents(): void {
-    // Aircraft dropdown (includes "none" synced with no-plane Superman mode)
-    this.selectAircraft.addEventListener('change', () => {
-      const val = this.selectAircraft.value;
+    // Shared Aircraft selection handler for Hangar + in-flight Cog dropdown
+    const selectAircraftFromUi = (val: string, fromCog = false) => {
       if (val === 'none') {
         this.returnToSupermanOnHide = false;
         this.settings.flightMode = 'arms_out';
@@ -1481,6 +1482,11 @@ class FszoomApp {
         this.syncScenarioWorldObjects();
         this.syncUiFromSettings();
         this.saveSettings();
+        if (fromCog) {
+          this.closeCogMenu();
+          this.fallbackBannerText = '🦸 Superman Mode (No Plane)';
+          this.fallbackBannerTimer = 2.2;
+        }
         return;
       }
       this.settings.aircraftId = val as AircraftId;
@@ -1503,6 +1509,20 @@ class FszoomApp {
       if (this.simRunning) {
         this.rebuildAircraft();
       }
+      if (fromCog) {
+        this.closeCogMenu();
+        this.fallbackBannerText = `✈️ Switched to ${AIRCRAFT_CONFIGS[this.settings.aircraftId].name}`;
+        this.fallbackBannerTimer = 2.6;
+      }
+    };
+
+    // Aircraft dropdown (Hangar + in-flight Cog menu)
+    this.selectAircraft.addEventListener('change', () => {
+      selectAircraftFromUi(this.selectAircraft.value, false);
+    });
+    this.cogSelectAircraft.addEventListener('change', () => {
+      if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+      selectAircraftFromUi(this.cogSelectAircraft.value, true);
     });
 
     // Optional custom .glb / .gltf exterior airframe loader (pick or drag-and-drop onto Hangar!)
@@ -1510,6 +1530,8 @@ class FszoomApp {
       const targetSpan =
         this.settings.aircraftId === 'fighter'
           ? 11.4
+          : this.settings.aircraftId === 'spitfire'
+          ? 11.2
           : this.settings.aircraftId === 'bushplane'
           ? 10.4
           : this.settings.aircraftId === 'heart_of_gold'
@@ -2439,10 +2461,18 @@ class FszoomApp {
 
   private syncUiFromSettings(): void {
     const isSuperman = this.settings.flightMode === 'arms_out' && this.settings.hideAircraft;
-    this.selectAircraft.value = isSuperman ? 'none' : this.settings.aircraftId;
+    const activeVal = isSuperman ? 'none' : this.settings.aircraftId;
+    this.selectAircraft.value = activeVal;
+    this.cogSelectAircraft.value = activeVal;
     document.getElementById('glb-loader-row')?.classList.toggle('hidden', isSuperman);
+    document.getElementById('model-style-switcher')?.classList.toggle(
+      'hidden',
+      !hasBuiltInAircraftGlb(this.settings.aircraftId)
+    );
     this.rowAircraft.dataset.tip = isSuperman
       ? 'No aircraft — pure Superman free-flight! Switch to a plane anytime (or press X) to hop back into your remembered cockpit.'
+      : this.settings.aircraftId === 'spitfire'
+      ? 'Supermarine Spitfire Mk.IX (MH434) — Classic WWII RAF warbird with elliptical wings, 4-blade Merlin prop, Mk.II reflector sight & spade-grip stick!'
       : this.settings.aircraftId === 'fighter'
       ? 'F/A-18 Hornet — Supersonic carrier jet with HOTAS stick/throttle, holographic HUD, afterburner, speedbrake, and retractable gear.'
       : this.settings.aircraftId === 'bushplane'
@@ -2684,9 +2714,13 @@ class FszoomApp {
     const modeTag = w.mode === 'live' ? (w.isLive ? 'LIVE' : 'AUTO') : w.label.toUpperCase();
     const timeTag =
       this.settings.lightingMode === 'live'
-        ? `Live ${s.timeLabel} (${s.phaseLabel})`
-        : `${formatHourLabel(s.localHour)} (${s.phaseLabel})`;
-    this.labelEnvSummary.textContent = `${timeTag} · ${tempPart}${w.label} · ${windStr}`;
+        ? `Live ${s.timeLabel} · ${s.phaseLabel}`
+        : `${formatHourLabel(s.localHour)} · ${s.phaseLabel}`;
+    this.labelEnvSummary.textContent = timeTag;
+    const sliderRow = document.getElementById('env-time-slider-row');
+    if (sliderRow) {
+      sliderRow.dataset.tip = `${timeTag} · ${tempPart}${w.label} · ${windStr}`;
+    }
     this.hudEnvBadge.textContent = `${modeTag} · ${tempPart}${s.timeLabel} · ${windStr}`;
   }
 
@@ -3136,6 +3170,7 @@ class FszoomApp {
     this.interactor.setVrPinPlantMode(false);
     this.scenicCamMode = 'cockpit';
     this.interactor.setScenicCamMode('cockpit');
+    this.aircraftRig?.setExternalCameraView(false);
     this.btnScenicCamFab.classList.toggle(
       'hidden',
       hide || this.settings.launchScenario !== 'pathway'
@@ -3556,6 +3591,7 @@ class FszoomApp {
         });
     }
     this.aircraftRig.setAircraftVisible(!this.settings.hideAircraft);
+    this.aircraftRig.setExternalCameraView(this.scenicCamMode !== 'cockpit');
     this.scene.add(this.aircraftRig.root);
 
     // Mount XR camera & controllers inside the aircraft cockpit seat!
@@ -4271,6 +4307,7 @@ class FszoomApp {
     const next = order[(order.indexOf(this.scenicCamMode) + 1) % order.length];
     this.scenicCamMode = next;
     this.interactor.setScenicCamMode(next);
+    this.aircraftRig?.setExternalCameraView(next !== 'cockpit');
     const label = next === 'wingman' ? 'Wingman' : next === 'orbit' ? 'Orbit' : 'Cockpit';
     this.btnApCam.textContent = next === 'cockpit' ? '🎥 Cam' : `🎥 ${label}`;
     this.fallbackBannerText = `🎥 Camera: ${label}`;
@@ -4534,7 +4571,7 @@ class FszoomApp {
         this.resetFlight(this.renderer.xr.isPresenting);
         break;
       case 'cycle_aircraft': {
-        const order: AircraftId[] = ['cessna172', 'fighter', 'bushplane', 'heart_of_gold'];
+        const order: AircraftId[] = ['cessna172', 'spitfire', 'bushplane', 'fighter', 'heart_of_gold'];
         const next = order[(order.indexOf(this.settings.aircraftId) + 1) % order.length];
         this.settings.aircraftId = next;
         this.saveSettings();

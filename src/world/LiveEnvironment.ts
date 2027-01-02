@@ -115,9 +115,12 @@ export function computeSolarState(
   let phaseLabel: string;
   if (elevationDeg < -8) phaseLabel = 'Night';
   else if (elevationDeg < -1) phaseLabel = localHour < 12 ? 'Dawn' : 'Twilight';
-  else if (elevationDeg < 11) phaseLabel = localHour < 12 ? 'Sunrise' : 'Golden Hour';
-  else if (elevationDeg < 28) phaseLabel = localHour < 12 ? 'Morning' : 'Late Afternoon';
-  else phaseLabel = 'Daylight';
+  else if (elevationDeg < 10) phaseLabel = localHour < 12 ? 'Sunrise' : 'Golden Hour';
+  else if (elevationDeg < 22 && (localHour < 10.5 || localHour > 15.5)) {
+    phaseLabel = localHour < 12 ? 'Morning' : 'Late Afternoon';
+  } else {
+    phaseLabel = 'Daylight';
+  }
 
   return {
     sunDir,

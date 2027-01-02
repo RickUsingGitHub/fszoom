@@ -35,6 +35,7 @@ function enhanceMaterials(root: THREE.Object3D): void {
           m instanceof THREE.MeshPhysicalMaterial
         ) {
           m.envMapIntensity = 1.2;
+          m.side = THREE.DoubleSide;
           m.needsUpdate = true;
         }
       }

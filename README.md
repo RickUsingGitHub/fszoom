@@ -1,13 +1,19 @@
 # Fszoom — Flight Simulator Zoom (VR & Desktop)
 
 **Live Demo:** https://rickusinggithub.github.io/fszoom/  
-**Current Release:** `v3.5.4`
+**Current Release:** `v3.6.0`
 
 A Meta Quest 1 / 2 / 3 WebXR and Desktop / Mac flight & superhero simulator powered by **Three.js** and **Google Maps Photorealistic 3D Tiles** (`3d-tiles-renderer`). Fly three fully modeled 3D cockpits or ditch the plane to soar across a curved Earth up to **100 km** high — with an automatic built-in 3D **Procedural Coastal Bay** fallback when flying offline or when an API quota runs out.
 
 ---
 
 ## Highlights
+
+### 🦅 Supermarine Spitfire Mk.IX, In-Flight Plane Switcher & Hangar Polish (`v3.6.0`)
+- **Classic WWII Warbird — Supermarine Spitfire Mk.IX (`MH434`):** Iconic RAF Ocean Grey / Dark Green camouflage, elliptical low wings with RAF roundels & Hispano cannons, Merlin V12 cowling with 6-stub exhausts, 4-blade propeller with yellow spinner, retractable undercarriage, analog six-pack cockpit, glowing Mk.II reflector gunsight, and spade-grip control stick!
+- **In-Flight `Plane` Dropdown:** Switch anytime in the `⚙` Cog menu between **`No Plane (Superman)`**, **`Cessna 172`**, **`Spitfire Mk.IX`**, **`Carbon Cub STOL`**, **`F/A-18 Hornet`**, and **`Heart of Gold`**.
+- **Sealed Exterior Airframes & Crew:** Added outer painted cabin skins, belly hulls, rear bulkheads, `DoubleSide` rendering on `.glb` models, and an exterior-only glossy canopy + pilot silhouette in Wingman/Orbit camera views so planes look solid from every angle.
+- **Balanced Hangar & Crisp Time Slider:** Tucked `3. Setup & Rendering` cleanly below `2. World & Weather` (single-line `API Key` / `Show` / `? Key` and `3D Detail` default `Ultra`), fixed winter-noon `"Late Afternoon"` labeling, and stopped `Time` slider text from clipping or truncating.
 
 ### ⛰️ Optional Per-Waypoint Heights on Pathways (`v3.5.1`)
 - **Custom AGL per Stop:** In the **Pathway Builder**, every Start, Waypoint, and End row now includes an optional inline height (`m` AGL) field — leave it blank to inherit the route default, or enter `20–5000 m` for dramatic swoops, ridge clearances, and low-level valley skims!

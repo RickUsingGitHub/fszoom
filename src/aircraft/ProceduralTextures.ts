@@ -441,7 +441,16 @@ export function getAircraftLiveryTextures(id: AircraftId): {
   const b = cBump.getContext('2d')!;
   const r = cRough.getContext('2d')!;
 
-  let s = id === 'cessna172' ? 17201 : id === 'fighter' ? 18002 : id === 'heart_of_gold' ? 42424 : 31003;
+  let s =
+    id === 'cessna172'
+      ? 17201
+      : id === 'fighter'
+      ? 18002
+      : id === 'spitfire'
+      ? 19430
+      : id === 'heart_of_gold'
+      ? 42424
+      : 31003;
   const rnd = () => {
     s = (s * 16807) % 2147483647;
     return (s - 1) / 2147483646;
@@ -533,6 +542,65 @@ export function getAircraftLiveryTextures(id: AircraftId): {
     m.fillStyle = '#111827';
     m.font = 'bold 28px "Segoe UI", sans-serif';
     m.fillText('VH-CUB', 32, 344);
+  } else if (id === 'spitfire') {
+    // Classic RAF WWII Ocean Grey + Dark Green camouflage with Sky fuselage band, yellow leading edge & roundel!
+    m.fillStyle = '#5c6a73'; // Ocean Grey base
+    m.fillRect(0, 0, size, size);
+    r.fillStyle = '#7c7c7c'; // satin doped-metal warbird finish
+    r.fillRect(0, 0, size, size);
+    b.fillStyle = '#848484';
+    b.fillRect(0, 0, size, size);
+
+    // Organic Dark Green camouflage disruptive blotches
+    m.fillStyle = '#2f452d';
+    const blobs: Array<[number, number, number, number, number]> = [
+      [110, 120, 145, 78, -0.2],
+      [340, 150, 160, 86, 0.25],
+      [40, 310, 120, 74, 0.15],
+      [255, 365, 175, 82, -0.18],
+      [470, 330, 115, 70, 0.3],
+      [190, 230, 95, 58, 0.4]
+    ];
+    for (const [cx, cy, rx, ry, rot] of blobs) {
+      m.save();
+      m.translate(cx, cy);
+      m.rotate(rot);
+      m.beginPath();
+      m.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
+      m.fill();
+      m.restore();
+    }
+
+    // Subtle pale RAF "Sky" Type S tail identification band
+    m.fillStyle = '#b9cbb6';
+    m.fillRect(424, 0, 34, size);
+
+    // Classic yellow wing leading-edge accent strip
+    m.fillStyle = '#facc15';
+    m.fillRect(0, 488, size, 24);
+
+    // Subtle RAF roundel (red / white / blue) & fin flash hint
+    const rCx = 148;
+    const rCy = 290;
+    m.fillStyle = '#1e3a8a';
+    m.beginPath(); m.arc(rCx, rCy, 42, 0, Math.PI * 2); m.fill();
+    m.fillStyle = '#f8fafc';
+    m.beginPath(); m.arc(rCx, rCy, 28, 0, Math.PI * 2); m.fill();
+    m.fillStyle = '#b91c1c';
+    m.beginPath(); m.arc(rCx, rCy, 14, 0, Math.PI * 2); m.fill();
+
+    // RAF squadron code MH434
+    m.fillStyle = '#e2e8f0';
+    m.font = 'bold 24px monospace';
+    m.fillText('MH434', 240, 300);
+
+    // Subtle Merlin exhaust soot streaks
+    for (let i = 0; i < 160; i++) {
+      const x = rnd() * 240;
+      const y = 170 + rnd() * 90;
+      m.fillStyle = 'rgba(20, 18, 16, 0.08)';
+      m.fillRect(x, y, 8 + rnd() * 26, 2 + rnd() * 3);
+    }
   } else if (id === 'heart_of_gold') {
     // Sleek pearlescent ceramic-white starship hull with golden Improbability stripes & quantum circuits
     m.fillStyle = '#f8fafc';

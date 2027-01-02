@@ -413,6 +413,18 @@ html, body {
   gap: 5px;
 }
 
+.cog-select {
+  flex: 1;
+  min-width: 0;
+  padding: 4px 8px;
+  font-size: 11.5px;
+  border-radius: 7px;
+  border: 1px solid rgba(56, 189, 248, 0.35);
+  background: rgba(7, 15, 28, 0.9);
+  color: #f1f5f9;
+  cursor: pointer;
+}
+
 .cog-views-btns {
   display: inline-flex;
   align-items: center;
@@ -2098,11 +2110,27 @@ kbd {
 
 /* ==================== v2.0.0 Icon-First Minimal UI & Visual SVG Guide ==================== */
 
-.modal-grid > .panel-compact {
+.modal-right-col {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+.modal-grid > .panel-compact,
+.modal-right-col > .panel-compact {
   background: rgba(15, 23, 42, 0.52);
   border: 1px solid rgba(148, 163, 184, 0.18);
   border-radius: 12px;
   padding: 11px 13px;
+}
+
+#menu-modal .coords-row label {
+  display: block;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: #cbd5e1;
+  margin-bottom: 3px;
 }
 
 .setup-rendering-panel {
@@ -2197,11 +2225,10 @@ kbd {
 }
 
 .inline-slider-row {
-  display: grid;
-  grid-template-columns: 76px 1fr auto auto auto;
+  display: flex;
   align-items: center;
   gap: 8px;
-  padding: 4px 0;
+  padding: 6px 10px;
 }
 
 .inline-slider-label {
@@ -2213,10 +2240,28 @@ kbd {
 }
 
 #menu-modal .key-row {
-  display: grid;
-  grid-template-columns: 76px 1fr auto auto;
+  display: flex;
+  flex-wrap: nowrap;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
+}
+
+#menu-modal .key-row label {
+  flex: 0 0 60px;
+}
+
+#menu-modal .key-row input {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+#menu-modal .key-row button {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
+.setup-detail-col {
+  grid-template-columns: 60px 1fr !important;
 }
 
 .quick-coords-wrap {
@@ -2285,11 +2330,9 @@ kbd {
 
 .compact-env-val {
   margin-left: auto;
-  font-size: 11px;
+  font-size: 11.5px;
+  color: #bae6fd;
   white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  max-width: 165px;
 }
 
 #menu-modal .field-group {

@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
-    <title>Fszoom v3.5.4 — Flight Simulator Zoom (VR &amp; Desktop)</title>
+    <title>Fszoom v3.6.0 — Flight Simulator Zoom (VR &amp; Desktop)</title>
     <link
       rel="icon"
       type="image/svg+xml"
@@ -46,7 +46,7 @@
       <div id="hud-drawer-body" class="hud-drawer-body hidden">
         <div class="hud-card hud-telemetry">
         <div class="hud-title-row">
-          <span id="hud-version-badge" class="badge badge-muted">v3.5.4</span>
+          <span id="hud-version-badge" class="badge badge-muted">v3.6.0</span>
           <span id="hud-aircraft-name" class="badge">CESSNA 172</span>
           <span id="hud-mode-badge" class="badge badge-accent">COCKPIT · FORGIVING</span>
           <span id="hud-scenery-badge" class="badge badge-muted">PROCEDURAL BAY</span>
@@ -217,6 +217,18 @@
 
           <div class="cog-divider"></div>
 
+          <div class="cog-control-row" data-tip="Switch aircraft mid-flight or choose No Plane for Superman mode!">
+            <span class="seat-pill-label">Plane</span>
+            <select id="cog-select-aircraft" class="cog-select" aria-label="In-flight Aircraft">
+              <option value="none">🦸 No Plane (Superman)</option>
+              <option value="cessna172">🛩️ Cessna 172 Skyhawk</option>
+              <option value="spitfire">🦅 Spitfire Mk.IX</option>
+              <option value="bushplane">🏔️ Carbon Cub STOL</option>
+              <option value="fighter">✈️ F/A-18 Hornet</option>
+              <option value="heart_of_gold">🛸 Heart of Gold</option>
+            </select>
+          </div>
+
           <div class="cog-control-row" id="cog-world-row" data-tip="Warp between worlds in Spaceballs Plaid Mode!">
             <span class="seat-pill-label">World</span>
             <div class="cog-views-btns cog-world-strip" id="cog-world-btns">
@@ -316,7 +328,7 @@
       <div class="modal-shell">
         <header class="modal-header">
           <div class="header-title-wrap">
-            <h1>Fszoom <span id="app-version-label" class="ver-tag">v3.5.4</span></h1>
+            <h1>Fszoom <span id="app-version-label" class="ver-tag">v3.6.0</span></h1>
             <p class="subtitle">Flight Simulator Zoom · WebXR &amp; Desktop</p>
             <span id="menu-status" class="menu-status-inline hidden"></span>
           </div>
@@ -353,6 +365,7 @@
               <label class="inline-section-label" for="select-aircraft">Aircraft</label>
               <select id="select-aircraft">
                 <option value="cessna172">🛩️ Cessna 172 Skyhawk (Prop · 122 kt)</option>
+                <option value="spitfire">🦅 Supermarine Spitfire Mk.IX (WWII · 295 kt)</option>
                 <option value="fighter">✈️ F/A-18 Hornet (Supersonic Jet · HUD)</option>
                 <option value="bushplane">🏔️ Carbon Cub STOL (Bush · G3X EFIS)</option>
                 <option value="heart_of_gold">🛸 Heart of Gold (Infinite Improbability Drive)</option>
@@ -466,8 +479,9 @@
             </div>
           </section>
 
-          <!-- Right Column: World, Location & Weather -->
-          <section class="panel panel-compact">
+          <!-- Right Column: World & Weather + Setup & Rendering stacked cleanly -->
+          <div class="modal-right-col">
+            <section class="panel panel-compact">
             <div class="panel-heading-row">
               <h2>2. World &amp; Weather</h2>
               <select
@@ -550,30 +564,29 @@
               </div>
             </div>
 
-            <div class="slider-group inline-slider-row">
+            <div id="env-time-slider-row" class="slider-group inline-slider-row">
               <label class="inline-slider-label" for="input-time-slider">Time</label>
               <input id="input-time-slider" class="compact-range" type="range" min="0" max="23.75" step="0.25" value="13" />
               <span id="label-env-summary" class="slider-val compact-env-val">Live Sun &amp; Weather</span>
             </div>
-          </section>
+            </section>
 
-          <!-- Full-width Bottom Row: API Key & 3D Rendering -->
-          <section class="panel panel-compact setup-rendering-panel">
-            <div class="panel-heading-row">
-              <h2>3. Setup &amp; Rendering</h2>
-              <span id="bundled-key-pill" class="mini-status-pill hidden">Built-in key</span>
-            </div>
-            <div id="planetary-source-banner" class="planetary-banner hidden">
-              <span id="planetary-source-text">NASA Solar System Treks — Free 3D terrain &amp; elevation (no key required!)</span>
-              <input
-                id="input-cesium-token"
-                class="planetary-token-input hidden"
-                type="password"
-                placeholder="Optional Cesium ion Moon token"
-                autocomplete="off"
-              />
-            </div>
-            <div class="setup-rendering-row">
+            <!-- Tucked right below 2. World & Weather (fills empty space cleanly!) -->
+            <section class="panel panel-compact">
+              <div class="panel-heading-row">
+                <h2>3. Setup &amp; Rendering</h2>
+                <span id="bundled-key-pill" class="mini-status-pill hidden">Built-in key</span>
+              </div>
+              <div id="planetary-source-banner" class="planetary-banner hidden">
+                <span id="planetary-source-text">NASA Solar System Treks — Free 3D terrain &amp; elevation (no key required!)</span>
+                <input
+                  id="input-cesium-token"
+                  class="planetary-token-input hidden"
+                  type="password"
+                  placeholder="Optional Cesium ion Moon token"
+                  autocomplete="off"
+                />
+              </div>
               <div id="earth-key-wrap" class="field-group" style="margin-bottom: 0;">
                 <div
                   id="tip-google-key"
@@ -593,30 +606,32 @@
                     class="btn-mini btn-key-guide"
                     type="button"
                     data-tip="Instructions for dummies: how to get your own free Google Map Tiles API key and cap the daily quota so you never pay a cent ever."
-                  >? Free Key</button>
+                  >? Key</button>
                 </div>
               </div>
-              <div
-                class="inline-select-row setup-detail-col"
-                data-tip="Ultra: maximum building crispness &amp; best quality (default). High: sharp skyline. Balanced: fastest streaming &amp; highest Quest 2 VR FPS."
-              >
-                <label class="inline-slider-label" for="select-tiles-quality">3D Detail</label>
-                <select id="select-tiles-quality">
-                  <option value="ultra" selected>Ultra — Best Quality</option>
-                  <option value="high">High — Sharp Skyline</option>
-                  <option value="balanced">Balanced — Best VR FPS</option>
-                </select>
+              <div class="detail-bay-row">
+                <div
+                  class="inline-select-row setup-detail-col"
+                  data-tip="Ultra: maximum building crispness &amp; best quality (default). High: sharp skyline. Balanced: fastest streaming &amp; highest Quest 2 VR FPS."
+                >
+                  <label class="inline-slider-label" for="select-tiles-quality">3D Detail</label>
+                  <select id="select-tiles-quality">
+                    <option value="ultra" selected>Ultra — Best Quality</option>
+                    <option value="high">High — Sharp Skyline</option>
+                    <option value="balanced">Balanced — Best VR FPS</option>
+                  </select>
+                </div>
+                <label
+                  class="checkbox-label"
+                  style="white-space: nowrap;"
+                  data-tip="Use the built-in 3D Procedural Coastal Bay instead of streaming Google Maps 3D Tiles."
+                >
+                  <input type="checkbox" id="chk-procedural-bay" />
+                  <span>Procedural Bay</span>
+                </label>
               </div>
-              <label
-                class="checkbox-label"
-                style="white-space: nowrap;"
-                data-tip="Use the built-in 3D Procedural Coastal Bay instead of streaming Google Maps 3D Tiles."
-              >
-                <input type="checkbox" id="chk-procedural-bay" />
-                <span>Procedural Bay</span>
-              </label>
-            </div>
-          </section>
+            </section>
+          </div>
         </div>
       </div>
     </div>
