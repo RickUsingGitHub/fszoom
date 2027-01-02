@@ -2105,6 +2105,41 @@ kbd {
   padding: 11px 13px;
 }
 
+.setup-rendering-panel {
+  grid-column: 1 / -1;
+}
+
+.setup-rendering-row {
+  display: grid;
+  grid-template-columns: 1.35fr 1fr auto;
+  align-items: center;
+  gap: 12px;
+}
+
+@media (max-width: 820px) {
+  .setup-rendering-row {
+    grid-template-columns: 1fr;
+    gap: 8px;
+  }
+}
+
+.custom-coords-box {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.custom-paste-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.custom-paste-row input {
+  flex: 1;
+  min-width: 0;
+}
+
 .panel-compact {
   display: flex;
   flex-direction: column;

@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
-    <title>Fszoom v3.5.2 — Flight Simulator Zoom (VR &amp; Desktop)</title>
+    <title>Fszoom v3.5.3 — Flight Simulator Zoom (VR &amp; Desktop)</title>
     <link
       rel="icon"
       type="image/svg+xml"
@@ -46,7 +46,7 @@
       <div id="hud-drawer-body" class="hud-drawer-body hidden">
         <div class="hud-card hud-telemetry">
         <div class="hud-title-row">
-          <span id="hud-version-badge" class="badge badge-muted">v3.5.2</span>
+          <span id="hud-version-badge" class="badge badge-muted">v3.5.3</span>
           <span id="hud-aircraft-name" class="badge">CESSNA 172</span>
           <span id="hud-mode-badge" class="badge badge-accent">COCKPIT · FORGIVING</span>
           <span id="hud-scenery-badge" class="badge badge-muted">PROCEDURAL BAY</span>
@@ -316,7 +316,7 @@
       <div class="modal-shell">
         <header class="modal-header">
           <div class="header-title-wrap">
-            <h1>Fszoom <span id="app-version-label" class="ver-tag">v3.5.2</span></h1>
+            <h1>Fszoom <span id="app-version-label" class="ver-tag">v3.5.3</span></h1>
             <p class="subtitle">Flight Simulator Zoom · WebXR &amp; Desktop</p>
             <span id="menu-status" class="menu-status-inline hidden"></span>
           </div>
@@ -465,7 +465,7 @@
             </div>
           </section>
 
-          <!-- Right Column: Scenery, Location & Google 3D Tiles API Key -->
+          <!-- Right Column: World, Location & Weather -->
           <section class="panel panel-compact">
             <div class="panel-heading-row">
               <h2>2. World &amp; Weather</h2>
@@ -482,82 +482,6 @@
                 <option value="enceladus">❄️ Enceladus (Saturn)</option>
                 <option value="europa">🧊 Europa (Jupiter)</option>
               </select>
-              <span id="bundled-key-pill" class="mini-status-pill hidden">Built-in key</span>
-            </div>
-
-            <div id="earth-key-wrap" class="field-group" style="margin-bottom: 0;">
-              <div
-                id="tip-google-key"
-                class="key-row"
-                data-tip="Stored locally in your browser only. Enable Map Tiles API in Google Cloud Console for Photorealistic 3D Cities. Leave blank to use the built-in Procedural Coastal Bay."
-              >
-                <label class="inline-slider-label" for="input-google-key">API Key</label>
-                <input
-                  id="input-google-key"
-                  type="password"
-                  placeholder="Enter yours if you like (AIza...)"
-                  autocomplete="off"
-                />
-                <button id="btn-toggle-key" class="btn-mini" type="button">Show</button>
-                <button
-                  id="btn-api-key-guide"
-                  class="btn-mini btn-key-guide"
-                  type="button"
-                  data-tip="Instructions for dummies: how to get your own free Google Map Tiles API key and cap the daily quota so you never pay a cent ever."
-                >? Free Key</button>
-              </div>
-            </div>
-
-            <div id="planetary-source-banner" class="planetary-banner hidden">
-              <span id="planetary-source-text">NASA Solar System Treks — Free 3D terrain &amp; elevation (no key required!)</span>
-              <input
-                id="input-cesium-token"
-                class="planetary-token-input hidden"
-                type="password"
-                placeholder="Optional Cesium ion Moon token"
-                autocomplete="off"
-              />
-            </div>
-
-            <div class="detail-bay-row">
-              <div
-                class="inline-select-row"
-                data-tip="Ultra: maximum building crispness (desktop / fast Wi-Fi). High: sharp skyline (recommended). Balanced: fastest streaming &amp; highest Quest 2 VR FPS."
-              >
-                <label class="inline-slider-label" for="select-tiles-quality">3D Detail</label>
-                <select id="select-tiles-quality">
-                  <option value="ultra">Ultra — Max Crispness</option>
-                  <option value="high" selected>High — Recommended</option>
-                  <option value="balanced">Balanced — Best VR FPS</option>
-                </select>
-              </div>
-              <label
-                class="checkbox-label"
-                style="white-space: nowrap;"
-                data-tip="Use the built-in 3D Procedural Coastal Bay instead of streaming Google Maps 3D Tiles."
-              >
-                <input type="checkbox" id="chk-procedural-bay" />
-                <span>Procedural Bay</span>
-              </label>
-            </div>
-
-            <div class="panel-divider"></div>
-
-            <div id="quick-coords-wrap" class="quick-coords-wrap">
-              <div class="inline-select-row quick-coords-row" data-tip="Paste Google Maps coordinates (e.g. 35.9825, 140.2204), a Google Maps URL, DMS coords, or type any address/landmark — press Enter or 🚀 Fly to spawn right there!">
-                <label class="inline-slider-label" for="input-quick-coords">📍 Jump To</label>
-                <div class="quick-coords-input-group">
-                  <input
-                    id="input-quick-coords"
-                    type="text"
-                    placeholder="Paste 35.9825, 140.2204 · Maps URL · or place..."
-                    autocomplete="off"
-                  />
-                  <button id="btn-quick-coords-set" class="btn-mini" type="button" data-tip="Parse coordinates or look up place and lock as your start point">Set</button>
-                  <button id="btn-quick-coords-fly" class="btn-mini btn-quick-fly" type="button" data-tip="Set start location and launch flight immediately!">🚀 Fly</button>
-                </div>
-              </div>
-              <div id="quick-coords-status" class="quick-coords-status hidden"></div>
             </div>
 
             <div class="env-grid" style="margin-bottom: 0;">
@@ -571,18 +495,30 @@
               </div>
             </div>
 
-            <div id="custom-coords-row" class="coords-row hidden">
-              <div>
-                <label for="input-lat">Lat</label>
-                <input id="input-lat" type="number" step="0.0001" placeholder="-33.8568 (or paste lat, lon)" value="-33.8568" />
+            <div id="custom-coords-row" class="custom-coords-box hidden">
+              <div class="custom-paste-row">
+                <input
+                  id="input-custom-paste"
+                  type="text"
+                  placeholder="Paste 35.9825, 140.2204 · Maps URL · or place..."
+                  autocomplete="off"
+                  data-tip="Paste Google Maps coordinates (e.g. 35.9825, 140.2204), DMS coords, a Google Maps URL, or type any place name and press Enter!"
+                />
+                <span id="custom-coords-status" class="quick-coords-status hidden"></span>
               </div>
-              <div>
-                <label for="input-lng">Lon</label>
-                <input id="input-lng" type="number" step="0.0001" value="151.2153" />
-              </div>
-              <div>
-                <label for="input-alt">AGL (m)</label>
-                <input id="input-alt" type="number" step="10" value="280" />
+              <div class="coords-row" style="margin-bottom: 0;">
+                <div>
+                  <label for="input-lat">Lat</label>
+                  <input id="input-lat" type="number" step="0.0001" placeholder="-33.8568 (or paste lat, lon)" value="-33.8568" />
+                </div>
+                <div>
+                  <label for="input-lng">Lon</label>
+                  <input id="input-lng" type="number" step="0.0001" value="151.2153" />
+                </div>
+                <div>
+                  <label for="input-alt">AGL (m)</label>
+                  <input id="input-alt" type="number" step="10" value="280" />
+                </div>
               </div>
             </div>
 
@@ -617,6 +553,67 @@
               <label class="inline-slider-label" for="input-time-slider">Time</label>
               <input id="input-time-slider" class="compact-range" type="range" min="0" max="23.75" step="0.25" value="13" />
               <span id="label-env-summary" class="slider-val compact-env-val">Live Sun &amp; Weather</span>
+            </div>
+          </section>
+
+          <!-- Full-width Bottom Row: API Key & 3D Rendering -->
+          <section class="panel panel-compact setup-rendering-panel">
+            <div class="panel-heading-row">
+              <h2>3. Setup &amp; Rendering</h2>
+              <span id="bundled-key-pill" class="mini-status-pill hidden">Built-in key</span>
+            </div>
+            <div id="planetary-source-banner" class="planetary-banner hidden">
+              <span id="planetary-source-text">NASA Solar System Treks — Free 3D terrain &amp; elevation (no key required!)</span>
+              <input
+                id="input-cesium-token"
+                class="planetary-token-input hidden"
+                type="password"
+                placeholder="Optional Cesium ion Moon token"
+                autocomplete="off"
+              />
+            </div>
+            <div class="setup-rendering-row">
+              <div id="earth-key-wrap" class="field-group" style="margin-bottom: 0;">
+                <div
+                  id="tip-google-key"
+                  class="key-row"
+                  data-tip="Stored locally in your browser only. Enable Map Tiles API in Google Cloud Console for Photorealistic 3D Cities. Leave blank to use the built-in Procedural Coastal Bay."
+                >
+                  <label class="inline-slider-label" for="input-google-key">API Key</label>
+                  <input
+                    id="input-google-key"
+                    type="password"
+                    placeholder="Enter yours if you like (AIza...)"
+                    autocomplete="off"
+                  />
+                  <button id="btn-toggle-key" class="btn-mini" type="button">Show</button>
+                  <button
+                    id="btn-api-key-guide"
+                    class="btn-mini btn-key-guide"
+                    type="button"
+                    data-tip="Instructions for dummies: how to get your own free Google Map Tiles API key and cap the daily quota so you never pay a cent ever."
+                  >? Free Key</button>
+                </div>
+              </div>
+              <div
+                class="inline-select-row setup-detail-col"
+                data-tip="Ultra: maximum building crispness &amp; best quality (default). High: sharp skyline. Balanced: fastest streaming &amp; highest Quest 2 VR FPS."
+              >
+                <label class="inline-slider-label" for="select-tiles-quality">3D Detail</label>
+                <select id="select-tiles-quality">
+                  <option value="ultra" selected>Ultra — Best Quality</option>
+                  <option value="high">High — Sharp Skyline</option>
+                  <option value="balanced">Balanced — Best VR FPS</option>
+                </select>
+              </div>
+              <label
+                class="checkbox-label"
+                style="white-space: nowrap;"
+                data-tip="Use the built-in 3D Procedural Coastal Bay instead of streaming Google Maps 3D Tiles."
+              >
+                <input type="checkbox" id="chk-procedural-bay" />
+                <span>Procedural Bay</span>
+              </label>
             </div>
           </section>
         </div>
