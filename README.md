@@ -1,13 +1,17 @@
 # Fszoom — Flight Simulator Zoom (VR & Desktop)
 
 **Live Demo:** https://rickusinggithub.github.io/fszoom/  
-**Current Release:** `v3.5.0`
+**Current Release:** `v3.5.1`
 
 A Meta Quest 1 / 2 / 3 WebXR and Desktop / Mac flight & superhero simulator powered by **Three.js** and **Google Maps Photorealistic 3D Tiles** (`3d-tiles-renderer`). Fly three fully modeled 3D cockpits or ditch the plane to soar across a curved Earth up to **100 km** high — with an automatic built-in 3D **Procedural Coastal Bay** fallback when flying offline or when an API quota runs out.
 
 ---
 
 ## Highlights
+
+### ⛰️ Optional Per-Waypoint Heights on Pathways (`v3.5.1`)
+- **Custom AGL per Stop:** In the **Pathway Builder**, every Start, Waypoint, and End row now includes an optional inline height (`m` AGL) field — leave it blank to inherit the route default, or enter `20–5000 m` for dramatic swoops, ridge clearances, and low-level valley skims!
+- **Zero-Overshoot Transitions & 3D Ribbon Shaping:** Autopilot smoothly eases between waypoint heights using C2 smoothstep interpolation, visibly lifts/lowers the 3D sky-ribbon and landmark labels (`Stop · 450m`), persists locally in `localStorage`, shows custom heights on 2D map pin tooltips, and stays backward-compatible in shareable `#route=` URL links.
 
 ### 📍 One-Paste GPS Coordinates, Maps URLs & Polished UI (`v3.5.0`)
 - **Universal Coordinate Parser (`📍 Jump To`):** Paste Google Maps decimal coordinates (e.g. `35.98248651206596, 140.2203711408657`), DMS (`35°58'56.9"N 140°13'13.3"E`), Google Maps / OpenStreetMap URLs, or type any city/landmark/moon right into the Hangar **`📍 Jump To`** bar, `#cog-popover` **Go To**, **Custom Pathway Builder**, or straight into the **`Lat`** box. Automatically fetches Open-Meteo ground elevation so hilly spots spawn cleanly above terrain, and supports shareable `?coords=lat,lon` / `?lat=...&lon=...` URLs.

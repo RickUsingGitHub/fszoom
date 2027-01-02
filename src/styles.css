@@ -1468,6 +1468,54 @@ input[type="range"] {
   color: #94a3b8;
 }
 
+.pw-stop-agl-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px 5px;
+  border-radius: 7px;
+  background: rgba(7, 15, 28, 0.85);
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  flex-shrink: 0;
+  transition: border-color 0.14s ease, box-shadow 0.14s ease;
+}
+
+.pw-stop-agl-wrap.has-custom-agl {
+  border-color: rgba(56, 189, 248, 0.78);
+  box-shadow: 0 0 0 1px rgba(56, 189, 248, 0.22);
+  background: rgba(14, 165, 233, 0.12);
+}
+
+.pw-stop-agl-input {
+  width: 52px !important;
+  padding: 2px 3px !important;
+  font-size: 11px !important;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  text-align: right;
+  background: transparent !important;
+  border: none !important;
+  color: #e0f2fe !important;
+  outline: none !important;
+  -moz-appearance: textfield;
+}
+
+.pw-stop-agl-input::-webkit-outer-spin-button,
+.pw-stop-agl-input::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+.pw-stop-agl-input::placeholder {
+  color: rgba(148, 163, 184, 0.65);
+}
+
+.pw-stop-agl-unit {
+  font-size: 10px;
+  font-weight: 700;
+  color: #7dd3fc;
+  user-select: none;
+}
+
 .pw-role-badge {
   font-size: 9.5px;
   font-weight: 800;

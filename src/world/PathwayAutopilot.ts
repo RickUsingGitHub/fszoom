@@ -29,6 +29,7 @@ interface SplineSample {
   lat: number;
   lon: number;
   elevM: number;
+  aglM: number;
   cumDistM: number;
   x: number;
   z: number;
@@ -39,6 +40,7 @@ interface PathwayLandmark {
   lat: number;
   lon: number;
   elevM: number;
+  aglM: number;
   cumDistM: number;
   sprite: THREE.Sprite;
   tex: THREE.CanvasTexture;
@@ -167,6 +169,8 @@ export class PathwayAutopilot {
   private turnaroundSign = 0;
   private smoothedGroundY = 0;
   private groundInit = false;
+  private smoothedAglM = 180;
+  private aglInit = false;
   private terrainSampleAccum = 0;
   private sampledAheadY = 0;
   private envelopeHoldBuffer: Array<{ t: number; y: number }> = [];
@@ -237,7 +241,7 @@ export class PathwayAutopilot {
   }
 
   public setTargetAglM(aglM: number): void {
-    this.targetAglM = Math.round(THREE.MathUtils.clamp(aglM, 40, 1500));
+    this.targetAglM = Math.round(THREE.MathUtils.clamp(aglM, 20, 5000));
     this.rebuildVisualPositions();
   }
 
@@ -267,6 +271,7 @@ export class PathwayAutopilot {
     this.manualOverrideTimer = 0;
     this.apAuthority = 0.2;
     this.groundInit = false;
+    this.aglInit = false;
     this.envelopeHoldBuffer.length = 0;
     this.envelopeClock = 0;
     this.currentVy = 0;
@@ -295,6 +300,7 @@ export class PathwayAutopilot {
     this.apAuthority = 1.0;
     this.currentBankRad = 0;
     this.groundInit = false;
+    this.aglInit = false;
     this.envelopeHoldBuffer.length = 0;
     this.envelopeClock = 0;
     this.currentVy = 0;
@@ -329,7 +335,7 @@ export class PathwayAutopilot {
       lat: p0.lat,
       lon: p0.lon,
       baseElevationM: p0.elevM,
-      startAltM: this.targetAglM,
+      startAltM: p0.aglM ?? this.targetAglM,
       headingDeg: hdg
     };
   }
@@ -398,24 +404,27 @@ export class PathwayAutopilot {
     const subdivisions = Math.max(18, Math.min(36, Math.round(210 / (n - 1))));
     const raw: SplineSample[] = [];
     let accDist = 0;
+    const wpAgl = (wp: PathwayWaypoint): number => wp.aglM ?? this.pathway.defaultAglM;
 
     for (let i = 0; i < n - 1; i++) {
       const p0 = wps[Math.max(0, i - 1)];
       const p1 = wps[i];
       const p2 = wps[i + 1];
       const p3 = wps[Math.min(n - 1, i + 2)];
-      const steps = i === n - 2 ? subdivisions : subdivisions;
+      const steps = subdivisions;
       for (let s = 0; s < steps; s++) {
         const t = s / steps;
         const lat = catmullRom(p0.lat, p1.lat, p2.lat, p3.lat, t);
         const lon = catmullRom(p0.lon, p1.lon, p2.lon, p3.lon, t);
         const elevM = Math.max(0, catmullRom(p0.elevM, p1.elevM, p2.elevM, p3.elevM, t));
+        // Zero-overshoot C2 smoothstep interpolation for optional per-waypoint AGL heights
+        const aglM = THREE.MathUtils.lerp(wpAgl(p1), wpAgl(p2), smootherstep(t));
         if (raw.length > 0) {
           const prev = raw[raw.length - 1];
           accDist += haversineM(prev.lat, prev.lon, lat, lon, getPlanetRadiusM(this.celestialBody));
         }
         const xz = this.latLonToLocalXZ(lat, lon);
-        raw.push({ lat, lon, elevM, cumDistM: accDist, x: xz.x, z: xz.z });
+        raw.push({ lat, lon, elevM, aglM, cumDistM: accDist, x: xz.x, z: xz.z });
       }
     }
 
@@ -428,6 +437,7 @@ export class PathwayAutopilot {
       lat: lastWp.lat,
       lon: lastWp.lon,
       elevM: lastWp.elevM,
+      aglM: wpAgl(lastWp),
       cumDistM: accDist,
       x: lastXz.x,
       z: lastXz.z
@@ -458,13 +468,15 @@ export class PathwayAutopilot {
           bestS = raw[k].cumDistM;
         }
       }
-      const { sprite, tex } = makeLandmarkLabel(wp.label, i === 0 || i === wps.length - 1);
+      const displayLabel = wp.aglM !== undefined ? `${wp.label} · ${wp.aglM}m` : wp.label;
+      const { sprite, tex } = makeLandmarkLabel(displayLabel, i === 0 || i === wps.length - 1);
       this.group.add(sprite);
       this.landmarks.push({
         name: wp.label,
         lat: wp.lat,
         lon: wp.lon,
         elevM: wp.elevM,
+        aglM: wpAgl(wp),
         cumDistM: bestS,
         sprite,
         tex
@@ -478,13 +490,15 @@ export class PathwayAutopilot {
     if (!this.ribbonGeo || this.samples.length === 0) return;
     const posAttr = this.ribbonGeo.attributes.position as THREE.BufferAttribute;
     const arr = posAttr.array as Float32Array;
-    const ribbonLift = Math.max(45, this.targetAglM * 0.48);
+    const aglOffsetM = this.targetAglM - this.pathway.defaultAglM;
 
     for (let i = 0; i < this.samples.length; i++) {
       const sp = this.samples[i];
       const xz = this.latLonToLocalXZ(sp.lat, sp.lon);
       sp.x = xz.x;
       sp.z = xz.z;
+      const sampleAgl = THREE.MathUtils.clamp(sp.aglM + aglOffsetM, 20, 5000);
+      const ribbonLift = Math.max(20, sampleAgl * 0.65);
       arr[i * 3 + 0] = sp.x;
       arr[i * 3 + 1] = sp.elevM - this.baseElevationM + ribbonLift;
       arr[i * 3 + 2] = sp.z;
@@ -493,7 +507,9 @@ export class PathwayAutopilot {
 
     for (const lm of this.landmarks) {
       const xz = this.latLonToLocalXZ(lm.lat, lm.lon);
-      lm.sprite.position.set(xz.x, lm.elevM - this.baseElevationM + ribbonLift + 65, xz.z);
+      const lmAgl = THREE.MathUtils.clamp(lm.aglM + aglOffsetM, 20, 5000);
+      const lmLift = Math.max(20, lmAgl * 0.65);
+      lm.sprite.position.set(xz.x, lm.elevM - this.baseElevationM + lmLift + 65, xz.z);
     }
   }
 
@@ -561,7 +577,7 @@ export class PathwayAutopilot {
     const clamped = THREE.MathUtils.clamp(targetS, 0, this.totalLengthM);
     const n = this.samples.length;
     if (n === 0) {
-      return { lat: 0, lon: 0, elevM: 0, cumDistM: 0, x: 0, z: 0 };
+      return { lat: 0, lon: 0, elevM: 0, aglM: this.targetAglM, cumDistM: 0, x: 0, z: 0 };
     }
     for (let i = 1; i < n; i++) {
       if (this.samples[i].cumDistM >= clamped) {
@@ -573,6 +589,7 @@ export class PathwayAutopilot {
           lat: THREE.MathUtils.lerp(a.lat, b.lat, t),
           lon: THREE.MathUtils.lerp(a.lon, b.lon, t),
           elevM: THREE.MathUtils.lerp(a.elevM, b.elevM, t),
+          aglM: THREE.MathUtils.lerp(a.aglM, b.aglM, t),
           cumDistM: clamped,
           x: THREE.MathUtils.lerp(a.x, b.x, t),
           z: THREE.MathUtils.lerp(a.z, b.z, t)
@@ -764,7 +781,9 @@ export class PathwayAutopilot {
       // Aim target: pure pursuit ahead along route (or gentle scenic orbit around finish landmark!)
       let aimX: number;
       let aimZ: number;
+      const aglOffsetM = this.targetAglM - this.pathway.defaultAglM;
       let aimSplineY: number;
+      let rawAglHere: number;
 
       if (this.completed) {
         const end = this.samples[this.samples.length - 1];
@@ -776,12 +795,31 @@ export class PathwayAutopilot {
         aimX = end.x + Math.cos(nextAng) * orbitR;
         aimZ = end.z + Math.sin(nextAng) * orbitR;
         aimSplineY = end.elevM - this.baseElevationM;
+        rawAglHere = THREE.MathUtils.clamp(end.aglM + aglOffsetM, 20, 5000);
       } else {
         const lookAheadM = THREE.MathUtils.clamp(crossTrackM * 1.35 + speedMps * 3.8, 280, 2600);
         const aimSample = this.sampleAtDistance(this.curS + lookAheadM);
+        const curSample = this.sampleAtDistance(this.curS);
+        const aglAheadSample = this.sampleAtDistance(this.curS + Math.min(lookAheadM * 0.45, 700));
         aimX = aimSample.x;
         aimZ = aimSample.z;
         aimSplineY = aimSample.elevM - this.baseElevationM;
+        rawAglHere = THREE.MathUtils.clamp(
+          curSample.aglM * 0.35 + aglAheadSample.aglM * 0.65 + aglOffsetM,
+          20,
+          5000
+        );
+      }
+
+      if (!this.aglInit) {
+        this.smoothedAglM = rawAglHere;
+        this.aglInit = true;
+      } else {
+        this.smoothedAglM = THREE.MathUtils.lerp(
+          this.smoothedAglM,
+          rawAglHere,
+          1 - Math.exp(-dt * 1.1)
+        );
       }
 
       const rawTargetFloor = Math.max(groundY, this.sampledAheadY, aimSplineY);
@@ -798,7 +836,7 @@ export class PathwayAutopilot {
           1 - Math.exp(-dt * rate)
         );
       }
-      const desiredAltY = this.smoothedGroundY + this.targetAglM;
+      const desiredAltY = this.smoothedGroundY + this.smoothedAglM;
 
       // Smooth angular-acceleration-limited bearing steering with U-turn sign latching!
       const toAimX = aimX - state.position.x;
@@ -902,8 +940,8 @@ export class PathwayAutopilot {
         THREE.MathUtils.lerp(state.position.z, blendedZ, auth)
       );
 
-      // Emergency hard ground-clearance reflex so sudden cliffs never clip
-      const floorY = groundY + Math.max(28, this.targetAglM * 0.32);
+      // Emergency hard ground-clearance reflex so sudden cliffs never clip (allows low 20-45m skims!)
+      const floorY = groundY + Math.max(18, Math.min(this.smoothedAglM * 0.55, 45));
       if (state.position.y < floorY) {
         state.position.y = THREE.MathUtils.lerp(state.position.y, floorY, auth);
         if (state.velocity.y < 0) state.velocity.y = 0;
@@ -946,7 +984,7 @@ export class PathwayAutopilot {
       totalKm: Math.round((this.totalLengthM / 1000) * 10) / 10,
       crossTrackM: Math.round(crossTrackM),
       targetSpeedKmh: this.targetSpeedKmh,
-      targetAglM: this.targetAglM,
+      targetAglM: Math.round(this.aglInit ? this.smoothedAglM : this.targetAglM),
       nextLandmark,
       distToNextLandmarkM: Math.round(distToNextLandmarkM),
       reversed: this.reversed,

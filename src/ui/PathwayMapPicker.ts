@@ -393,7 +393,8 @@ export class PathwayMapPicker {
         this.draggingPinIdx === i ? ' dragging' : ''
       }`;
       pin.textContent = isStart ? 'S' : isEnd ? 'E' : String(i + 1);
-      pin.title = wp.label || (isStart ? 'Start' : isEnd ? 'End' : `Waypoint ${i + 1}`);
+      const baseTitle = wp.label || (isStart ? 'Start' : isEnd ? 'End' : `Waypoint ${i + 1}`);
+      pin.title = wp.aglM !== undefined ? `${baseTitle} (${wp.aglM} m AGL)` : baseTitle;
       pin.style.transform = `translate3d(${sx.toFixed(1)}px, ${sy.toFixed(1)}px, 0) translate(-50%, -50%)`;
     }
 

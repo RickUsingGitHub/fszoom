@@ -2088,6 +2088,13 @@ class FszoomApp {
     });
     this.btnPwBuilderCloseTop.addEventListener('click', () => this.closePathwayBuilder());
     this.btnPwBuilderClose.addEventListener('click', () => this.closePathwayBuilder());
+    this.inputPwAgl.addEventListener('input', () => {
+      const defAgl = Math.round(Number(this.inputPwAgl.value) || 180);
+      this.pwStopsList.querySelectorAll<HTMLInputElement>('.pw-stop-agl-input').forEach((inp) => {
+        inp.placeholder = String(defAgl);
+        inp.dataset.tip = `Optional height AGL (m) at this stop. Leave blank to inherit route default (${defAgl} m).`;
+      });
+    });
     this.pathwayBuilderModal.addEventListener('click', (e) => {
       if (e.target === this.pathwayBuilderModal) this.closePathwayBuilder();
     });
@@ -3565,7 +3572,7 @@ class FszoomApp {
         lat: p0.lat,
         lon: p0.lon,
         baseElevationM: p0.elevM,
-        startAltM: pw.defaultAglM,
+        startAltM: p0.aglM ?? pw.defaultAglM,
         headingDeg: hdg
       };
     }
@@ -3918,6 +3925,18 @@ class FszoomApp {
       return;
     }
 
+    const routeDefaultAgl = Math.round(Number(this.inputPwAgl.value) || 180);
+    const updateSummaryText = () => {
+      if (this.draftWaypoints.length < 2) {
+        this.pwBuilderSummary.textContent = '1 stop added — add at least 1 more for the End stop.';
+      } else {
+        const km = computePathwayDistanceKm(this.draftWaypoints);
+        const customCount = this.draftWaypoints.filter((w) => w.aglM !== undefined).length;
+        const aglNote = customCount > 0 ? ` · ${customCount} custom height${customCount === 1 ? '' : 's'}` : '';
+        this.pwBuilderSummary.textContent = `${this.draftWaypoints.length} stops · ${km} km total${aglNote}`;
+      }
+    };
+
     this.draftWaypoints.forEach((wp, i) => {
       const row = document.createElement('div');
       row.className = 'pw-stop-item';
@@ -3944,6 +3963,39 @@ class FszoomApp {
 
       main.appendChild(labelInput);
       main.appendChild(coords);
+
+      // Optional per-waypoint height override (AGL meters)
+      const aglWrap = document.createElement('div');
+      aglWrap.className = `pw-stop-agl-wrap${wp.aglM !== undefined ? ' has-custom-agl' : ''}`;
+      const aglInput = document.createElement('input');
+      aglInput.type = 'number';
+      aglInput.className = 'pw-stop-agl-input';
+      aglInput.min = '20';
+      aglInput.max = '5000';
+      aglInput.step = '10';
+      aglInput.placeholder = String(routeDefaultAgl);
+      aglInput.value = wp.aglM !== undefined ? String(wp.aglM) : '';
+      aglInput.ariaLabel = `Optional height AGL in meters for ${wp.label || `stop ${i + 1}`}`;
+      aglInput.dataset.tip = `Optional height AGL (m) at this stop. Leave blank to inherit route default (${routeDefaultAgl} m).`;
+      aglInput.addEventListener('input', () => {
+        const raw = aglInput.value.trim();
+        if (!raw) {
+          delete wp.aglM;
+          aglWrap.classList.remove('has-custom-agl');
+        } else {
+          const parsed = Number(raw);
+          if (Number.isFinite(parsed) && parsed > 0) {
+            wp.aglM = Math.min(5000, Math.max(20, Math.round(parsed)));
+            aglWrap.classList.add('has-custom-agl');
+          }
+        }
+        updateSummaryText();
+        this.pathwayMapPicker.setWaypoints(this.draftWaypoints, false);
+      });
+      const aglUnit = document.createElement('span');
+      aglUnit.className = 'pw-stop-agl-unit';
+      aglUnit.textContent = 'm';
+      aglWrap.append(aglInput, aglUnit);
 
       const btns = document.createElement('div');
       btns.className = 'pw-item-btns';
@@ -3987,16 +4039,12 @@ class FszoomApp {
 
       row.appendChild(badge);
       row.appendChild(main);
+      row.appendChild(aglWrap);
       row.appendChild(btns);
       this.pwStopsList.appendChild(row);
     });
 
-    if (count < 2) {
-      this.pwBuilderSummary.textContent = '1 stop added — add at least 1 more for the End stop.';
-    } else {
-      const km = computePathwayDistanceKm(this.draftWaypoints);
-      this.pwBuilderSummary.textContent = `${count} stops · ${km} km total`;
-    }
+    updateSummaryText();
     this.pathwayMapPicker.setWaypoints(this.draftWaypoints, false);
   }
 

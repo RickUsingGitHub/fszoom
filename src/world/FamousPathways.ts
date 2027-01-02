@@ -6,6 +6,14 @@ export interface PathwayWaypoint {
   lon: number;
   elevM: number;
   label?: string;
+  /** Optional per-waypoint target height above ground (AGL, meters). Omit to inherit route defaultAglM. */
+  aglM?: number;
+}
+
+function sanitizeWaypointAgl(v: unknown): number | undefined {
+  const n = typeof v === 'number' ? v : Number(v);
+  if (!Number.isFinite(n) || n <= 0) return undefined;
+  return Math.min(5000, Math.max(20, Math.round(n)));
 }
 
 export type PathwayGroup =
@@ -611,11 +619,13 @@ export function loadCustomPathways(): FamousPathway[] {
         const elevM = Number(wp?.elevM ?? 0);
         if (!Number.isFinite(lat) || !Number.isFinite(lon)) continue;
         if (Math.abs(lat) > 90 || Math.abs(lon) > 180) continue;
+        const aglM = sanitizeWaypointAgl(wp?.aglM);
         wps.push({
           lat,
           lon,
           elevM: Number.isFinite(elevM) ? Math.max(0, Math.round(elevM)) : 0,
-          label: typeof wp?.label === 'string' && wp.label.trim() ? wp.label.trim() : undefined
+          label: typeof wp?.label === 'string' && wp.label.trim() ? wp.label.trim() : undefined,
+          ...(aglM !== undefined ? { aglM } : {})
         });
       }
       if (wps.length < 2) continue;
@@ -654,14 +664,18 @@ export function saveCustomPathway(input: {
   waypoints: PathwayWaypoint[];
 }): FamousPathway {
   const existing = loadCustomPathways();
-  const cleanWps = input.waypoints.map((wp, idx) => ({
-    lat: Math.round(wp.lat * 100000) / 100000,
-    lon: Math.round(wp.lon * 100000) / 100000,
-    elevM: Math.max(0, Math.round(wp.elevM || 0)),
-    label:
-      (wp.label || '').trim() ||
-      (idx === 0 ? 'Start' : idx === input.waypoints.length - 1 ? 'End' : `WP ${idx + 1}`)
-  }));
+  const cleanWps = input.waypoints.map((wp, idx) => {
+    const aglM = sanitizeWaypointAgl(wp.aglM);
+    return {
+      lat: Math.round(wp.lat * 100000) / 100000,
+      lon: Math.round(wp.lon * 100000) / 100000,
+      elevM: Math.max(0, Math.round(wp.elevM || 0)),
+      label:
+        (wp.label || '').trim() ||
+        (idx === 0 ? 'Start' : idx === input.waypoints.length - 1 ? 'End' : `WP ${idx + 1}`),
+      ...(aglM !== undefined ? { aglM } : {})
+    };
+  });
   const startLbl = cleanWps[0].label || 'Start';
   const endLbl = cleanWps[cleanWps.length - 1].label || 'End';
   const km = computePathwayDistanceKm(cleanWps);
@@ -826,7 +840,10 @@ export function encodePathwayToShareUrl(pw: {
       const lat = Math.round(wp.lat * 100000) / 100000;
       const lon = Math.round(wp.lon * 100000) / 100000;
       const elev = Math.max(0, Math.round(wp.elevM || 0));
-      return wp.label ? [lat, lon, elev, wp.label.trim().slice(0, 36)] : [lat, lon, elev];
+      const aglM = sanitizeWaypointAgl(wp.aglM);
+      const label = wp.label ? wp.label.trim().slice(0, 36) : '';
+      if (aglM !== undefined) return [lat, lon, elev, label, aglM];
+      return label ? [lat, lon, elev, label] : [lat, lon, elev];
     })
   };
   const json = JSON.stringify(payload);
@@ -861,11 +878,13 @@ export function decodePathwayFromHash(hash: string): {
       const elevM = Number(row[2] ?? 0);
       if (!Number.isFinite(lat) || !Number.isFinite(lon)) return null;
       if (Math.abs(lat) > 90 || Math.abs(lon) > 180) return null;
+      const aglM = row.length >= 5 ? sanitizeWaypointAgl(row[4]) : undefined;
       waypoints.push({
         lat: Math.round(lat * 100000) / 100000,
         lon: Math.round(lon * 100000) / 100000,
         elevM: Number.isFinite(elevM) ? Math.max(0, Math.round(elevM)) : 0,
-        label: typeof row[3] === 'string' && row[3].trim() ? row[3].trim().slice(0, 36) : undefined
+        label: typeof row[3] === 'string' && row[3].trim() ? row[3].trim().slice(0, 36) : undefined,
+        ...(aglM !== undefined ? { aglM } : {})
       });
     }
     if (waypoints.length < 2) return null;
